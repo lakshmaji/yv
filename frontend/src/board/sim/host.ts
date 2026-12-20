@@ -3,6 +3,7 @@
 // marked timed out, and the run is retried — so the trace shows "script
 // timed out" at the right hop instead of the app freezing.
 import type { Board, Workflow } from '../../types';
+import { customLatencies } from '../catalog/custom';
 import type { RunRequest, WorkerReply } from './protocol';
 import type { Trace } from './trace';
 
@@ -17,6 +18,8 @@ export interface WorkerLike {
 export interface SimRunnerOptions {
   timeoutMs?: number;
   maxRetries?: number;
+  /** Latencies the worker cannot look up itself; the user's components by default. */
+  latencies?: () => Record<string, number>;
 }
 
 export interface SimRunner {
@@ -34,6 +37,7 @@ type Attempt = { kind: 'done'; trace: Trace } | { kind: 'timeout'; culprit?: str
 export function createSimRunner(spawn: () => WorkerLike = spawnSimWorker, o: SimRunnerOptions = {}): SimRunner {
   const timeoutMs = o.timeoutMs ?? 3000;
   const maxRetries = o.maxRetries ?? 5;
+  const latencies = o.latencies ?? customLatencies;
 
   const attempt = (board: Board, workflow: Workflow, timedOut: string[]) =>
     new Promise<Attempt>((resolve, reject) => {
@@ -65,7 +69,7 @@ export function createSimRunner(spawn: () => WorkerLike = spawnSimWorker, o: Sim
         reject(new Error(e.message || 'simulation worker failed'));
       };
       // Plain JSON copies: the board may hold Solid store proxies.
-      w.postMessage(JSON.parse(JSON.stringify({ type: 'run', board, workflow, timedOut })));
+      w.postMessage(JSON.parse(JSON.stringify({ type: 'run', board, workflow, timedOut, latencies: latencies() })));
     });
 
   return {

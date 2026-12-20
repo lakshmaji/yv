@@ -13,6 +13,7 @@ self.onmessage = (e: MessageEvent<RunRequest>) => {
     const trace = simulate(req.board, req.workflow, {
       evaluator: functionEvaluator(),
       timedOut: new Set(req.timedOut),
+      latencies: req.latencies,
       // Posted before the code runs, so if it never returns the host
       // already knows which transform to blame.
       onUserCode: (transformId) => post({ type: 'user-code', transformId }),

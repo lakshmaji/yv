@@ -320,3 +320,18 @@ describe('transform scopes all apply', () => {
     expect(atDb.packet.headers).toMatchObject({ 'x-board': '1', 'x-sys': '1', 'x-rel': '1', 'x-wf': '1' });
   });
 });
+
+describe('latency', () => {
+  const arriveAt = (t: Trace, at: string) => t.frames.find((f) => f.kind === 'arrive' && f.at === at)!.t;
+  const b = board([el('a', { catalogId: 'custom.slow' }), el('b', { catalogId: 'generic.http-service' })], [rel('a', 'b')]);
+  const cases: { name: string; latencies?: Record<string, number>; wantA: number }[] = [
+    { name: 'an unknown catalog id costs 1ms', wantA: 1 },
+    { name: 'a latency from the host wins', latencies: { 'custom.slow': 250 }, wantA: 250 },
+    { name: 'zero is a latency, not a missing one', latencies: { 'custom.slow': 0 }, wantA: 0 },
+  ];
+  it.each(cases)('$name', ({ latencies, wantA }) => {
+    const t = run(b, wf('a', { request: {} }), { latencies });
+    expect(arriveAt(t, 'a')).toBe(wantA);
+    expect(arriveAt(t, 'b')).toBeGreaterThan(wantA);
+  });
+});

@@ -20,6 +20,8 @@ import type {
   ImportRecord,
   Board,
   BoardSnapshot,
+  CustomComponent,
+  IconPick,
   BoardImportResult,
 } from './types';
 
@@ -138,6 +140,14 @@ interface GoApp {
   ImportBoard(): Promise<BoardImportResult>;
   /** Asks where to save and writes YAML. The path, or "" when cancelled. */
   ExportBoard(board: Board): Promise<string>;
+  /** The user's own palette components, icons inlined as data: URLs. */
+  ListBoardComponents(): Promise<CustomComponent[]>;
+  /** Adds or replaces by id. "" on success, else one reason per line. */
+  SaveBoardComponent(c: CustomComponent): Promise<string>;
+  /** "" on success, else the reason. */
+  DeleteBoardComponent(id: string): Promise<string>;
+  /** Asks for an image, checks and stores it. All empty when cancelled. */
+  PickBoardComponentIcon(): Promise<IconPick>;
 }
 
 export type { GoApp };

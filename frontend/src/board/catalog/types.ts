@@ -6,7 +6,7 @@ export type ComponentKind =
   | 'network' | 'cluster' | 'service' | 'pod' | 'function' | 'vm' | 'worker' | 'job'
   | 'queue' | 'topic' | 'stream' | 'cache' | 'db' | 'store' | 'identity' | 'ws' | 'orchestrator';
 
-export type ProviderId = 'aws' | 'generic';
+export type ProviderId = 'aws' | 'generic' | 'custom';
 
 export interface CatalogEntry {
   /** provider.name — stored on the element as catalogId. */
@@ -29,6 +29,8 @@ export interface CatalogEntry {
   holds?: boolean;
   /** Behaviour for free: transforms a new element starts with, ids assigned on placement. */
   defaults: Omit<Transform, 'id'>[];
+  /** A user's own icon (a data: URL); bundled icons are found by id instead. */
+  iconUrl?: string;
 }
 
 export interface Provider {

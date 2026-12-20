@@ -38,6 +38,14 @@ describe('simulation worker', () => {
     expect(await r.run(board, wf)).toEqual(await r.run(board, wf));
   });
 
+  it("spends a user component's latency, which only the host knows", async () => {
+    const custom: Board = { ...board, elements: board.elements.map((e) => (e.id === 'db' ? { ...e, catalogId: 'custom.ledger' } : e)) };
+    const runner = createSimRunner(spawn, { latencies: () => ({ 'custom.ledger': 500 }) });
+    const t = await runner.run(custom, wf);
+    const arrive = (at: string) => t.frames.find((f) => f.kind === 'arrive' && f.at === at)!.t;
+    expect(arrive('db') - arrive('api')).toBeGreaterThanOrEqual(500);
+  });
+
   it('reports a simulation failure', async () => {
     await expect(createSimRunner(spawn).run(board, { ...wf, entry: 'ghost' })).rejects.toThrow(/not on the board/);
   });

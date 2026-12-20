@@ -4,6 +4,7 @@ import type { BoardElement, C4Level, Transform } from '../../types';
 import { clampLevel } from '../model/hierarchy';
 import { newId } from '../model/ids';
 import { aws } from './aws';
+import { customEntries, customEntry, customProvider } from './custom';
 import { generic } from './generic';
 import { bundledIcon, type IconRef } from './icons';
 import type { CatalogEntry, Provider } from './types';
@@ -13,12 +14,13 @@ export const providers: readonly Provider[] = [aws, generic];
 
 const byId = new Map(providers.flatMap((p) => p.entries.map((e) => [e.id, e] as const)));
 
+/** A built-in entry, or one of the user's; reactive to the user's list. */
 export function getEntry(id: string | undefined): CatalogEntry | undefined {
-  return id ? byId.get(id) : undefined;
+  return id ? byId.get(id) ?? customEntry(id) : undefined;
 }
 
 export function allEntries(): CatalogEntry[] {
-  return [...byId.values()];
+  return [...byId.values(), ...customEntries()];
 }
 
 /** Case-insensitive match on label, id, kind and description. */
@@ -67,7 +69,7 @@ export function instantiate(entry: CatalogEntry, o: PlaceOptions): BoardElement 
 
 /** The icon to draw for an entry, if it has one. */
 export function entryIcon(entry: CatalogEntry | undefined): IconRef | undefined {
-  return bundledIcon(entry?.id);
+  return bundledIcon(entry?.id) ?? (entry?.iconUrl ? { url: entry.iconUrl, plate: false } : undefined);
 }
 
 export interface PaletteGroup {
@@ -76,14 +78,14 @@ export interface PaletteGroup {
 }
 
 /**
- * Entries grouped by provider, then category, in catalog order. Providers and
- * categories with no matching entry are left out, so a search shows only
- * where its hits live.
+ * Entries grouped by provider, then category, in catalog order — the user's
+ * own first, then the built-ins. Providers and categories with no matching
+ * entry are left out, so a search shows only where its hits live.
  */
 export function paletteGroups(entries: readonly CatalogEntry[]): PaletteGroup[] {
   const wanted = new Set(entries.map((e) => e.id));
   const out: PaletteGroup[] = [];
-  for (const provider of providers) {
+  for (const provider of [customProvider(), ...providers]) {
     const cats = new Map<string, CatalogEntry[]>();
     for (const e of provider.entries) {
       if (!wanted.has(e.id)) continue;

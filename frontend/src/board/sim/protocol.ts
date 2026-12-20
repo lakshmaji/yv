@@ -8,6 +8,8 @@ export interface RunRequest {
   workflow: Workflow;
   /** Transform ids whose user code hung on an earlier attempt. */
   timedOut: string[];
+  /** Latency by catalog id for components the worker cannot look up: the user's own. */
+  latencies?: Record<string, number>;
 }
 
 export type WorkerReply =
