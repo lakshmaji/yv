@@ -1,0 +1,106 @@
+package models
+
+// The board types are the exchange format for yv board: what YAML export
+// writes, what import validates, and what crosses the Wails bridge. The
+// frontend's working copy lives in PGlite; these structs are how a board
+// leaves and enters it.
+//
+// Zero values mean "default" throughout (Disabled rather than Enabled, empty
+// Mode meaning sync), so a hand-written file can leave out everything it does
+// not care about.
+
+// BoardFormatVersion is the only board file version this build reads.
+const BoardFormatVersion = 1
+
+type Board struct {
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Version     int             `json:"version"`
+	Elements    []BoardElement  `json:"elements"`
+	Relations   []BoardRelation `json:"relations"`
+	// Transforms here apply to every hop of every workflow on the board.
+	Transforms []Transform `json:"transforms,omitempty"`
+	Workflows  []Workflow  `json:"workflows,omitempty"`
+}
+
+// BoardElement is one C4 box. ParentID builds the hierarchy; an element with
+// no parent is on the level the board opens at.
+type BoardElement struct {
+	ID          string         `json:"id"`
+	ParentID    string         `json:"parentId,omitempty"`
+	Level       string         `json:"level"` // context | container | component | code
+	CatalogID   string         `json:"catalogId,omitempty"`
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Technology  string         `json:"technology,omitempty"`
+	Props       map[string]any `json:"props,omitempty"`
+	X           float64        `json:"x,omitempty"`
+	Y           float64        `json:"y,omitempty"`
+	W           float64        `json:"w,omitempty"`
+	H           float64        `json:"h,omitempty"`
+	Transforms  []Transform    `json:"transforms,omitempty"`
+}
+
+// BoardRelation connects the two elements that actually talk, however deep.
+// Shallower views roll it up to the visible ancestors.
+type BoardRelation struct {
+	ID         string      `json:"id"`
+	From       string      `json:"from"`
+	To         string      `json:"to"`
+	Protocol   string      `json:"protocol,omitempty"`
+	Mode       string      `json:"mode,omitempty"` // "" (sync) | async
+	Label      string      `json:"label,omitempty"`
+	Transforms []Transform `json:"transforms,omitempty"`
+}
+
+// Transform changes a packet as it passes the scope it is attached to. Ops
+// are declarative; Script is an optional JS function body for anything they
+// cannot express, and runs only in the frontend's simulation worker.
+type Transform struct {
+	ID       string        `json:"id"`
+	Name     string        `json:"name,omitempty"`
+	Disabled bool          `json:"disabled,omitempty"`
+	When     string        `json:"when,omitempty"`
+	Ops      []TransformOp `json:"ops,omitempty"`
+	Script   string        `json:"script,omitempty"`
+}
+
+type TransformOp struct {
+	Op   string         `json:"op"`
+	Args map[string]any `json:"args,omitempty"`
+}
+
+// Workflow is a request entering the board at Entry, replayed hop by hop.
+type Workflow struct {
+	ID         string      `json:"id"`
+	Name       string      `json:"name"`
+	Entry      string      `json:"entry"`
+	Request    Packet      `json:"request"`
+	Seed       int64       `json:"seed,omitempty"`
+	Transforms []Transform `json:"transforms,omitempty"`
+}
+
+type Packet struct {
+	Kind     string            `json:"kind,omitempty"` // request | response | message | event
+	Protocol string            `json:"protocol,omitempty"`
+	Headers  map[string]string `json:"headers,omitempty"`
+	Body     any               `json:"body,omitempty"`
+	Meta     map[string]any    `json:"meta,omitempty"`
+}
+
+// BoardSnapshot carries the PGlite data directory as base64 gzip'd tar.
+// Notice is set when the stored snapshot could not be used and was moved
+// aside, so the frontend can say so instead of silently showing no boards.
+type BoardSnapshot struct {
+	Data   string `json:"data"`
+	Notice string `json:"notice,omitempty"`
+}
+
+// BoardImportResult is the outcome of reading a board file. Errors lists every
+// reason the file was rejected; Board is set only when there are none.
+type BoardImportResult struct {
+	Path   string   `json:"path,omitempty"`
+	Board  *Board   `json:"board,omitempty"`
+	Errors []string `json:"errors,omitempty"`
+}
