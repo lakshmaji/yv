@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cleanName, emptyDoc, MAX_ITEMS, MAX_POINTS, MAX_TEXT, sanitizeDoc, type DesignDoc, type DesignItem } from './doc';
 import { applyDesignEdit, commitDesign, hitItem, MAX_UNDO, redoDesign, startDesignHistory, undoDesign, type DesignEdit } from './edits';
 import { simplify } from './simplify';
+import { toDesign } from './pointer';
 import { designDataUrl, designSvg, strokePath } from './svg';
 
 const stroke = (id: string, points: number[], extra: Partial<DesignItem> = {}): DesignItem =>
@@ -158,4 +159,17 @@ describe('hitItem', () => {
     const over = doc(stroke('under', [0, 0, 10, 0]), stroke('over', [0, 0, 10, 0]));
     expect(hitItem(over, 5, 0)?.id).toBe('over');
   });
+});
+
+describe('toDesign', () => {
+  const r = { left: 100, top: 50, width: 512, height: 512 };
+  const cases: { name: string; rect?: typeof r; x: number; y: number; want: { x: number; y: number } }[] = [
+    { name: 'top-left corner', x: 100, y: 50, want: { x: 0, y: 0 } },
+    { name: 'centre', x: 356, y: 306, want: { x: 64, y: 64 } },
+    { name: 'bottom-right corner', x: 612, y: 562, want: { x: 128, y: 128 } },
+    { name: 'outside stays outside (a stroke may leave the canvas)', x: 50, y: 50, want: { x: -12.5, y: 0 } },
+    { name: 'at the drawn size', rect: { left: 0, top: 0, width: 128, height: 128 }, x: 10.123, y: 20, want: { x: 10.12, y: 20 } },
+    { name: 'a zero-size canvas does not divide by zero', rect: { left: 0, top: 0, width: 0, height: 0 }, x: 1, y: 1, want: { x: 128, y: 128 } },
+  ];
+  it.each(cases)('$name', ({ rect = r, x, y, want }) => expect(toDesign(rect, x, y)).toEqual(want));
 });

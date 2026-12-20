@@ -10,6 +10,7 @@ import Inspector from './Inspector';
 import { boardKeydown } from './keyboard';
 import Notice from './Notice';
 import Palette from './Palette';
+import DesignsPanel from './DesignsPanel';
 import ReplayDock from './ReplayDock';
 import Toolbar from './Toolbar';
 
@@ -28,6 +29,7 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
           <BoardList />
           <Show when={s.board()}>
             <Palette />
+            <DesignsPanel />
           </Show>
         </div>
         <div class="board-center">

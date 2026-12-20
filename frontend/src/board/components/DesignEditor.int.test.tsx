@@ -1,0 +1,248 @@
+// The design editor and panel end to end under jsdom: real PGlite, the real
+// store and repo, real pointer events; only Go is faked.
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CustomComponent } from '../../types';
+import { setCustomComponents, setDesignIcons } from '../catalog/custom';
+import { openBoardDb, type BoardDb } from '../db/client';
+import { createPersister } from '../db/persist';
+import { listDesigns } from '../db/repo';
+import type { DesignStroke, DesignText } from '../design/doc';
+import { simulate } from '../sim/engine';
+import { functionEvaluator } from '../sim/evaluator';
+import { createBoardStore, type BoardStore, type ComponentBridge } from '../store';
+import BoardWorkspace from './BoardWorkspace';
+
+let db: BoardDb;
+let store: BoardStore;
+let components: CustomComponent[];
+
+const bridge: ComponentBridge = {
+  async ListBoardComponents() { return components; },
+  async SaveBoardComponent(c) { components = [...components.filter((x) => x.id !== c.id), c]; return ''; },
+  async DeleteBoardComponent(id) { components = components.filter((x) => x.id !== id); return ''; },
+  async PickBoardComponentIcon() { return {}; },
+};
+
+beforeEach(async () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  // jsdom lays nothing out: make the drawing canvas 128px square at the origin,
+  // so a pointer at (x, y) is design point (x, y).
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const size = this.classList?.contains('de-canvas') ? 128 : 0;
+    return { left: 0, top: 0, right: size, bottom: size, width: size, height: size, x: 0, y: 0, toJSON() {} } as DOMRect;
+  });
+  components = [];
+  db = await openBoardDb();
+  store = createBoardStore({
+    db,
+    persister: createPersister({ dump: async () => '', save: async () => 'ok', delayMs: 60_000 }),
+    sim: { run: async (b, w) => simulate(b, w, { evaluator: functionEvaluator() }) },
+    bridge: { ImportBoard: async () => ({}), ExportBoard: async () => '' },
+    components: bridge,
+    saveDelayMs: 60_000,
+  });
+  await store.refresh();
+  render(() => <BoardWorkspace store={store} active={() => true} />);
+  fireEvent.click(await screen.findByText('Open the AWS sample'));
+  await waitFor(() => expect(store.board()).not.toBeNull());
+});
+afterEach(async () => {
+  cleanup();
+  vi.restoreAllMocks();
+  store.dispose();
+  setCustomComponents([]);
+  setDesignIcons(new Map());
+  await db.close();
+});
+
+const canvas = () => document.querySelector<SVGSVGElement>('.de-canvas')!;
+const editor = () => document.querySelector<HTMLElement>('.design-editor');
+const items = () => [...canvas().querySelectorAll('[data-item]')].map((n) => n.nodeName);
+const tool = (name: RegExp) => fireEvent.click(within(screen.getByRole('group', { name: 'Tool' })).getByRole('button', { name }));
+const pointer = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number, y: number) =>
+  fireEvent[type](canvas(), { clientX: x, clientY: y, button: 0, pointerId: 1 });
+function stroke(...pts: [number, number][]) {
+  pointer('pointerDown', ...pts[0]);
+  for (const p of pts.slice(1)) pointer('pointerMove', ...p);
+  pointer('pointerUp', ...pts[pts.length - 1]);
+}
+const openNew = () => fireEvent.click(screen.getByRole('button', { name: '+ New design' }));
+async function saveAs(name: string) {
+  fireEvent.input(screen.getByLabelText('Design name'), { target: { value: name } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save design' }));
+  await waitFor(() => expect(editor()).toBeNull());
+}
+
+describe('drawing', () => {
+  it('a pen stroke is saved to the database and shown in the panel', async () => {
+    openNew();
+    stroke([10, 10], [20, 12], [30, 30], [64, 64]);
+    expect(items()).toEqual(['path']);
+    await saveAs('Logo');
+
+    const [d] = await listDesigns(db);
+    expect(d.name).toBe('Logo');
+    const s = d.doc.items[0] as DesignStroke;
+    expect(s).toMatchObject({ kind: 'stroke', color: '#58a6ff', width: 6 });
+    expect(s.points.slice(0, 2)).toEqual([10, 10]);
+    expect(s.points.slice(-2)).toEqual([64, 64]);
+    const tile = screen.getByRole('button', { name: 'Logo' });
+    expect(tile.querySelector('img')!.getAttribute('src')).toMatch(/^data:image\/svg\+xml/);
+  });
+
+  it('text is placed where clicked, in the chosen colour, size and weight', async () => {
+    openNew();
+    tool(/Text/);
+    fireEvent.click(screen.getByRole('button', { name: 'Colour #f85149' }));
+    pointer('pointerDown', 12, 90);
+    const input = await screen.findByLabelText('Text to place');
+    fireEvent.input(input, { target: { value: 'yv' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(items()).toEqual(['text']);
+    await saveAs('Wordmark');
+    const t = (await listDesigns(db))[0].doc.items[0] as DesignText;
+    expect(t).toMatchObject({ kind: 'text', text: 'yv', x: 12, y: 90, size: 32, color: '#f85149', bold: true });
+  });
+
+  const tools: { name: string; act: () => void; want: string[] }[] = [
+    { name: 'the eraser removes what it touches', act: () => { tool(/Eraser/); pointer('pointerDown', 20, 20); pointer('pointerUp', 20, 20); }, want: ['path'] },
+    { name: 'select then Delete removes it', act: () => { tool(/Select/); pointer('pointerDown', 20, 20); pointer('pointerUp', 20, 20); fireEvent.keyDown(window, { key: 'Delete' }); }, want: ['path'] },
+    { name: 'clicking empty space selects nothing', act: () => { tool(/Select/); pointer('pointerDown', 120, 5); pointer('pointerUp', 120, 5); fireEvent.keyDown(window, { key: 'Delete' }); }, want: ['path', 'path'] },
+    { name: 'Clear all empties it', act: () => fireEvent.click(screen.getByRole('button', { name: 'Clear all' })), want: [] },
+  ];
+  it.each(tools)('$name', ({ act, want }) => {
+    openNew();
+    stroke([10, 20], [40, 20]);
+    stroke([10, 100], [40, 100]);
+    act();
+    expect(items()).toEqual(want);
+  });
+
+  it('select and drag moves an item by how far it was dragged', async () => {
+    openNew();
+    stroke([10, 20], [40, 20]);
+    tool(/Select/);
+    pointer('pointerDown', 20, 20);
+    pointer('pointerMove', 30, 50);
+    pointer('pointerUp', 30, 50);
+    await saveAs('Moved');
+    expect(((await listDesigns(db))[0].doc.items[0] as DesignStroke).points).toEqual([20, 50, 50, 50]);
+  });
+
+  it('undo and redo, by button and by keyboard', () => {
+    openNew();
+    stroke([10, 10], [20, 20]);
+    stroke([50, 50], [60, 60]);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(items()).toEqual(['path']);
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(items()).toEqual(['path', 'path']);
+    fireEvent.keyDown(window, { key: 'z', metaKey: true });
+    fireEvent.keyDown(window, { key: 'z', metaKey: true });
+    expect(items()).toEqual([]);
+    fireEvent.keyDown(window, { key: 'z', metaKey: true, shiftKey: true });
+    expect(items()).toEqual(['path']);
+  });
+
+  it('keys pick tools', () => {
+    openNew();
+    const pressed = () => within(screen.getByRole('group', { name: 'Tool' })).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')!.textContent;
+    for (const [key, want] of [['t', /Text/], ['e', /Eraser/], ['v', /Select/], ['p', /Pen/]] as const) {
+      fireEvent.keyDown(window, { key });
+      expect(pressed()).toMatch(want);
+    }
+  });
+
+  it('a background colour is part of the design', async () => {
+    openNew();
+    fireEvent.click(screen.getByRole('button', { name: 'Colour #3fb950' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use colour' }));
+    await saveAs('Badge');
+    expect((await listDesigns(db))[0].doc.background).toBe('#3fb950');
+  });
+});
+
+describe('closing', () => {
+  it('a clean editor closes on Escape and stores nothing', async () => {
+    openNew();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(editor()).toBeNull();
+    expect(await listDesigns(db)).toEqual([]);
+  });
+
+  it('unsaved changes ask first; Keep drawing stays, Discard closes without saving', async () => {
+    openNew();
+    stroke([10, 10], [20, 20]);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('alert').textContent).toMatch(/Close without saving/);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep drawing' }));
+    expect(items()).toEqual(['path']);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(editor()).toBeNull();
+    expect(await listDesigns(db)).toEqual([]);
+  });
+
+  it('Escape in the editor does not move the board behind it', async () => {
+    const focus = store.focus();
+    openNew();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(store.focus()).toBe(focus);
+  });
+});
+
+describe('designs as component pictures', () => {
+  async function componentFromNewDrawing() {
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Brand' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Draw…' }));
+    stroke([10, 10], [100, 100]);
+    await saveAs('Brand mark');
+    fireEvent.click(screen.getByRole('button', { name: 'Add to palette' }));
+    await waitFor(() => expect(document.querySelector('.component-editor')).toBeNull());
+  }
+
+  it('Draw… in the component editor makes a design the component refers to by id', async () => {
+    await componentFromNewDrawing();
+    const [d] = await listDesigns(db);
+    expect(components[0]).toMatchObject({ id: 'brand', design: d.id });
+    expect(components[0].icon).toBeUndefined(); // a picture or a design, never both
+    const item = within(document.querySelector<HTMLElement>('.palette')!).getByRole('button', { name: 'Brand' });
+    expect(decodeURIComponent(item.querySelector('img')!.getAttribute('src')!)).toContain('stroke="#58a6ff"');
+  });
+
+  it('redrawing the design redraws the component, without saving the component again', async () => {
+    await componentFromNewDrawing();
+    const saved = JSON.stringify(components);
+    fireEvent.click(screen.getByRole('button', { name: 'Brand mark' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Colour #f85149' }));
+    stroke([5, 120], [120, 5]);
+    await saveAs('Brand mark');
+    const item = within(document.querySelector<HTMLElement>('.palette')!).getByRole('button', { name: 'Brand' });
+    await waitFor(() => expect(decodeURIComponent(item.querySelector('img')!.getAttribute('src')!)).toContain('stroke="#f85149"'));
+    expect(JSON.stringify(components)).toBe(saved);
+  });
+
+  it('Escape in the drawing closes only the drawing, not the component editor', async () => {
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Draw…' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(editor()).toBeNull();
+    expect(document.querySelector('.component-editor')).not.toBeNull();
+  });
+
+  it('deleting a design names the components that use it, which fall back to their badge', async () => {
+    await componentFromNewDrawing();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Brand mark' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete Brand mark' });
+    expect(dialog.textContent).toContain('Brand');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await listDesigns(db)).toEqual([]);
+    // With no picture its badge joins its accessible name, so find it by its label.
+    const item = within(document.querySelector<HTMLElement>('.palette')!).getByText('Brand').closest('button')!;
+    expect(item.querySelector('img')).toBeNull();
+    expect(item.querySelector('.node-badge')).not.toBeNull();
+  });
+});

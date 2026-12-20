@@ -1,12 +1,12 @@
 // Every change to a design is one of these, applied by a pure reducer, so the
 // editor gets undo and redo by keeping the documents it has seen.
-import type { DesignDoc, DesignItem } from './doc';
+import type { DesignDoc, DesignItem, DesignStroke, DesignText } from './doc';
 
 export type DesignEdit =
   | { type: 'add'; item: DesignItem }
   | { type: 'remove'; ids: string[] }
   | { type: 'move'; ids: string[]; dx: number; dy: number }
-  | { type: 'update'; id: string; patch: Partial<Omit<DesignItem, 'kind' | 'id'>> }
+  | { type: 'update'; id: string; patch: Partial<Omit<DesignStroke, 'kind' | 'id'>> | Partial<Omit<DesignText, 'kind' | 'id'>> }
   | { type: 'raise'; id: string; to: 'front' | 'back' }
   | { type: 'background'; color?: string }
   | { type: 'clear' };

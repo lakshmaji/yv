@@ -12,6 +12,9 @@ import { COMPONENT_KINDS } from '../catalog/types';
 import { newId } from '../model/ids';
 import { useBoard } from './context';
 import { TransformList } from './TransformEditor';
+import DesignEditor from './DesignEditor';
+import type { Design } from '../design/doc';
+import { designDataUrl } from '../design/svg';
 
 const LEVELS: C4Level[] = ['context', 'container', 'component', 'code'];
 
@@ -25,6 +28,13 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
   const [errors, setErrors] = createSignal<string[]>([]);
   const [busy, setBusy] = createSignal(false);
   const [usage, setUsage] = createSignal<{ name: string; count: number }[] | null>(null);
+  const [drawing, setDrawing] = createSignal<Design | null>(null);
+  const designOf = () => (c().design ? s.designs().find((d) => d.id === c().design) : undefined);
+  /** What the component will look like: its design, its upload, or nothing. */
+  const pictureUrl = () => {
+    const d = designOf();
+    return d ? designDataUrl(d.doc) : c().design ? undefined : c().iconUrl;
+  };
   const patch = (x: Partial<CustomComponent>) => setC((prev) => ({ ...prev, ...x }));
 
   const categories = () =>
@@ -32,6 +42,8 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
 
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The drawing dialog on top of this one owns the keyboard while it is open.
+      if (drawing()) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         p.onClose();
@@ -46,7 +58,8 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
     if (r.error) setErrors([r.error]);
     else if (r.icon) {
       setErrors([]);
-      patch({ icon: r.icon, iconUrl: r.url });
+      // A picture or a design, never both: Go refuses a component with both.
+      patch({ icon: r.icon, iconUrl: r.url, design: undefined });
     }
   };
 
@@ -97,14 +110,28 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
 
         <div class="ce-top">
           <div class="ce-icon">
-            <Show when={c().iconUrl} fallback={<span class="node-badge badge-lg" data-kind={c().kind}>{c().badge || defaultBadge(c().label)}</span>}>
-              <img class="glyph glyph-lg" src={c().iconUrl} alt="" />
+            <Show when={pictureUrl()} fallback={<span class="node-badge badge-lg" data-kind={c().kind}>{c().badge || defaultBadge(c().label)}</span>}>
+              {(url) => <img class="glyph glyph-lg" src={url()} alt="" />}
             </Show>
             <button class="text-btn" onClick={() => void pickIcon()}>{c().icon ? 'Change image…' : 'Choose image…'}</button>
-            <Show when={c().icon}>
-              <button class="text-btn" onClick={() => patch({ icon: undefined, iconUrl: undefined })}>Remove image</button>
+            <button class="text-btn" onClick={() => setDrawing(designOf() ?? s.draftDesign())}>{designOf() ? 'Edit drawing…' : 'Draw…'}</button>
+            <Show when={s.designs().length}>
+              <select
+                aria-label="Use a design"
+                value={c().design ?? ''}
+                onChange={(e) => {
+                  const id = e.currentTarget.value;
+                  patch(id ? { design: id, icon: undefined, iconUrl: undefined } : { design: undefined });
+                }}
+              >
+                <option value="">No design</option>
+                <For each={s.designs()}>{(d) => <option value={d.id}>{d.name}</option>}</For>
+              </select>
             </Show>
-            <p class="muted small">SVG, PNG, JPEG or WebP, up to 512 KB. Kept in yv's folder on this computer.</p>
+            <Show when={c().icon || c().design}>
+              <button class="text-btn" onClick={() => patch({ icon: undefined, iconUrl: undefined, design: undefined })}>Remove picture</button>
+            </Show>
+            <p class="muted small">Draw one, or upload SVG, PNG, JPEG or WebP up to 512 KB. Kept on this computer.</p>
           </div>
           <div class="ce-fields">
             <label class="field">
@@ -197,6 +224,16 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
                 <button class="btn-danger" onClick={() => void confirmDelete()}>Delete</button>
               </div>
             </div>
+          )}
+        </Show>
+
+        <Show when={drawing()} keyed>
+          {(d) => (
+            <DesignEditor
+              design={d}
+              onClose={() => setDrawing(null)}
+              onSaved={(id) => patch({ design: id, icon: undefined, iconUrl: undefined })}
+            />
           )}
         </Show>
 
