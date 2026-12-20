@@ -91,6 +91,20 @@ Generic: `generic.person` `generic.external-system` `generic.system`
 An unknown `catalogId` of the right shape (`provider.name`) is accepted and
 drawn as a plain box, so a file written by a newer yv still opens.
 
+### Your own components — `custom.<id>`
+
+Components a user makes in the palette ("My components") are named
+`custom.<id>`, where `<id>` is 1–48 characters of `a-z 0-9 -`. They are not
+stored in the board: the definitions and their pictures live in yv's config
+directory on the machine that made them (see [Storage](#storage)). A board only
+names one, and — as with every catalog entry — its default transforms were
+copied onto the element when it was placed.
+
+So a board that uses them opens anywhere. On a machine that does not have the
+component, those elements draw as plain boxes with a text badge instead of the
+picture; their names, connections and behaviour are in the file and replay the
+same. yv says this before it exports such a board.
+
 ## Relations
 
 ```yaml
@@ -230,3 +244,16 @@ Boards live in a Postgres database (PGlite) inside the app, saved to
 snapshot that cannot be read is moved aside to `board.pgdata.tar.gz.corrupt-<time>`
 and yv says so, rather than quietly showing no boards. Past runs of each
 workflow are kept there too, so a replay can be reopened later.
+
+Your own components are kept beside it, outside any board:
+
+| Path | Holds |
+|---|---|
+| `board-components/components.json` | each component's name, kind, level, group, badge, latency, protocols and default transforms |
+| `board-components/icons/<sha256>.<ext>` | their pictures, named by the hash of their bytes |
+
+A picture is SVG, PNG, JPEG or WebP, at most 512 KB. Raster formats are
+recognised by their content, not their file name. An SVG is refused if it
+holds script, event handlers, `foreignObject`, a DOCTYPE or entities, or a
+link to anything outside itself — and every icon is drawn through `<img>`,
+where none of that could run anyway.
