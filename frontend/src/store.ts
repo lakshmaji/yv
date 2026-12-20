@@ -121,6 +121,12 @@ const updateBusy = createMemo(() => {
 // groups column.
 const [activeView, setActiveView] = createSignal<'commands' | 'dashboard' | 'discovery'>('commands');
 
+// Which app the window is showing: the command runner (every view above) or
+// the board designer. Separate from activeView so switching to the board and
+// back returns to whichever command view was open.
+export type AppMode = 'commands' | 'board';
+const [appMode, setAppMode] = createSignal<AppMode>('commands');
+
 // Discovery landscape. The seed lives here rather than in the panel so leaving
 // the view and coming back shows the same world instead of silently rerolling.
 const [discoverySeed, setDiscoverySeed] = createSignal(20260806);
@@ -509,6 +515,7 @@ export {
   updateState, setUpdateState, updateBusy,
   activeEnv, activeEnvVarCount,
   activeView, setActiveView,
+  appMode, setAppMode,
   discoverySeed, setDiscoverySeed,
   discoveryMotion, setDiscoveryMotion,
   waterMotion,

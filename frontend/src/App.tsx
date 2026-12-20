@@ -1,4 +1,4 @@
-import { onMount, onCleanup, createEffect, Match, Show, Switch } from 'solid-js';
+import { onMount, onCleanup, createEffect, createSignal, lazy, Match, Show, Suspense, Switch } from 'solid-js';
 import {
   projects, setProjects,
   selectedId, setSelectedId, setSelectedGroup,
@@ -12,6 +12,7 @@ import {
   aboutModalOpen, setAboutModalOpen,
   updateModalOpen, setUpdateModalOpen, setUpdateState,
   activeView, setActiveView,
+  appMode, setAppMode,
   settingsModalOpen, setSettingsModalOpen, loadAppSettings,
   scanModalOpen, setScanModalOpen, setScanHits,
   splashDone,
@@ -39,6 +40,11 @@ import IncomingShareModal from './components/modals/IncomingShareModal';
 import IncomingConnectModal from './components/modals/IncomingConnectModal';
 import DashboardPanel from './components/DashboardPanel';
 import DiscoveryPanel from './components/DiscoveryPanel';
+import AppTabs from './components/AppTabs';
+
+// Lazy so the command runner never downloads PGlite's WASM unless the Board
+// tab is opened.
+const BoardView = lazy(() => import('./board/components/BoardView'));
 import {
   setSidebarWidth, setGroupsWidth, setResourceStats,
 } from './store';
@@ -80,6 +86,11 @@ import {
  * there.
  */
 function applyColumnWidths() {
+  if (appMode() === 'board') {
+    // The board brings its own columns; the runner's collapse to nothing.
+    document.body.style.gridTemplateColumns = '0px 0px 1fr';
+    return;
+  }
   const effectiveSw = sidebarCollapsed() ? 48 : sidebarWidth();
   if (activeView() !== 'commands') {
     document.body.style.gridTemplateColumns = `${effectiveSw}px 0px 1fr`;
@@ -143,6 +154,12 @@ export default function App() {
       updateModalOpen() || scanModalOpen());
 
   function handleKeydown(e: KeyboardEvent) {
+    // ⌘1 / ⌘2 switch between the command runner and the board.
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '1' || e.key === '2')) {
+      e.preventDefault();
+      setAppMode(e.key === '1' ? 'commands' : 'board');
+      return;
+    }
     // ⌘K / ⌘F open the global Spotlight search from anywhere in the app.
     if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f')) {
       e.preventDefault();
@@ -239,6 +256,7 @@ export default function App() {
       setSettingsModalOpen(true);
     });
     unsubDashboard = runtime.EventsOn('open-dashboard', () => {
+      setAppMode('commands');
       setActiveView('dashboard');
     });
     unsubScan = runtime.EventsOn('open-scan', () => {
@@ -338,8 +356,19 @@ export default function App() {
   // switch all converge on the same code path.
   createEffect(applyColumnWidths);
 
+  // The board is mounted the first time its tab opens and then stays mounted
+  // (hidden by the body class), so switching tabs keeps the open board, the
+  // camera and a paused replay exactly where they were.
+  const [boardOpened, setBoardOpened] = createSignal(false);
+  createEffect(() => {
+    const board = appMode() === 'board';
+    if (board) setBoardOpened(true);
+    document.body.classList.toggle('board-mode', board);
+  });
+
   return (
     <>
+      <AppTabs />
       <Sidebar onResize={applyColumnWidths} />
       <Show when={activeView() === 'commands'}>
         <GroupsPanel onResize={applyColumnWidths} />
@@ -352,6 +381,11 @@ export default function App() {
           <DiscoveryPanel />
         </Match>
       </Switch>
+      <Show when={boardOpened()}>
+        <Suspense fallback={<div class="board-view board-loading">Opening boards…</div>}>
+          <BoardView active={() => appMode() === 'board'} />
+        </Suspense>
+      </Show>
       <StatusBar />
       <EditCommandModal />
       <DescriptionPreviewModal />
