@@ -1,0 +1,227 @@
+// The board store wired to real PGlite, the real repo, the real persister
+// and the real simulator (in-process), with only Go faked.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Board, BoardImportResult } from '../types';
+import { base64ToBlob, blobToBase64, dumpBoardDb, openBoardDb, type BoardDb } from './db/client';
+import { createPersister } from './db/persist';
+import { loadBoard } from './db/repo';
+import { createBoardStore, type BoardBridge, type BoardStore } from './store';
+import { simulate } from './sim/engine';
+import { functionEvaluator } from './sim/evaluator';
+import type { SimRunner } from './sim/host';
+import { sampleBoard } from './sample';
+
+const inProcessSim: SimRunner = { run: async (b, w) => simulate(b, w, { evaluator: functionEvaluator() }) };
+
+let db: BoardDb;
+let store: BoardStore;
+let snapshots: string[];
+let bridge: BoardBridge & { nextImport: BoardImportResult; exported: Board[] };
+
+beforeEach(async () => {
+  db = await openBoardDb();
+  snapshots = [];
+  bridge = {
+    nextImport: {},
+    exported: [],
+    async ImportBoard() { return this.nextImport; },
+    async ExportBoard(b) { this.exported.push(b); return '/tmp/out.board.yaml'; },
+  };
+  const persister = createPersister({
+    dump: async () => blobToBase64(await dumpBoardDb(db)),
+    save: async (b64) => { snapshots.push(b64); return 'ok'; },
+    delayMs: 5,
+  });
+  store = createBoardStore({ db, persister, sim: inProcessSim, bridge, saveDelayMs: 1 });
+});
+afterEach(async () => {
+  store.dispose();
+  await db.close();
+});
+
+describe('boards', () => {
+  it('creates, lists and opens a board', async () => {
+    const b = await store.create('Payments');
+    expect(store.board()?.name).toBe('Payments');
+    expect(store.boards().map((x) => x.id)).toEqual([b!.id]);
+  });
+
+  it('refuses an empty name', async () => {
+    await store.create('  ');
+    expect(store.notice()?.kind).toBe('error');
+    expect(store.board()).toBeNull();
+  });
+
+  it('opening the sample twice gives two boards', async () => {
+    await store.createSample();
+    await store.createSample();
+    expect(store.boards()).toHaveLength(2);
+    expect(new Set(store.boards().map((b) => b.id)).size).toBe(2);
+  });
+
+  it('removing the open board closes it', async () => {
+    const b = await store.create('Gone');
+    await store.remove(b!.id);
+    expect(store.board()).toBeNull();
+    expect(store.boards()).toEqual([]);
+  });
+});
+
+describe('edit → PGlite → snapshot → restore', () => {
+  it('an edit reaches the database and survives a snapshot restore', async () => {
+    const b = await store.create('Shop');
+    expect(store.edit({ type: 'addElement', element: { id: 'api', level: 'context', name: 'API' } })).toBe(true);
+    await store.flush();
+    expect((await loadBoard(db, b!.id))!.elements.map((e) => e.id)).toEqual(['api']);
+
+    // Restore the last snapshot into a brand new database.
+    const restored = await openBoardDb(base64ToBlob(snapshots.at(-1)!));
+    expect((await loadBoard(restored, b!.id))!.elements.map((e) => e.id)).toEqual(['api']);
+    await restored.close();
+  });
+
+  it('undo and redo are persisted too', async () => {
+    const b = await store.create('Shop');
+    store.edit({ type: 'addElement', element: { id: 'a', level: 'context', name: 'A' } });
+    store.edit({ type: 'addElement', element: { id: 'b', level: 'context', name: 'B' } });
+    store.undo();
+    await store.flush();
+    expect((await loadBoard(db, b!.id))!.elements.map((e) => e.id)).toEqual(['a']);
+    store.redo();
+    await store.flush();
+    expect((await loadBoard(db, b!.id))!.elements.map((e) => e.id)).toEqual(['a', 'b']);
+  });
+
+  it('a rejected edit leaves a notice and changes nothing', async () => {
+    await store.create('Shop');
+    expect(store.edit({ type: 'addRelation', relation: { id: 'r', from: 'x', to: 'y' } })).toBe(false);
+    expect(store.notice()?.text).toMatch(/both ends/);
+    expect(store.canUndo()).toBe(false);
+  });
+
+  it('deleting the focused element moves focus back to the root', async () => {
+    await store.createSample();
+    expect(store.drill('shop')).toBe(true);
+    store.edit({ type: 'deleteElement', id: 'shop' });
+    expect(store.focus()).toBeNull();
+  });
+});
+
+describe('navigation', () => {
+  const cases: { name: string; steps: (s: BoardStore) => void; focus: string | null }[] = [
+    { name: 'drill one level', steps: (s) => s.drill('shop'), focus: 'shop' },
+    { name: 'drill to code level', steps: (s) => { s.drill('shop'); s.drill('eks'); s.drill('orders'); }, focus: 'orders' },
+    { name: 'a leaf cannot be drilled', steps: (s) => { s.drill('customer'); }, focus: null },
+    { name: 'up from a level', steps: (s) => { s.drill('shop'); s.drill('eks'); s.up(); }, focus: 'shop' },
+    { name: 'up at the root stays', steps: (s) => { s.up(); }, focus: null },
+    { name: 'focusTo an unknown id goes to the root', steps: (s) => s.focusTo('ghost'), focus: null },
+  ];
+  it.each(cases)('$name', async ({ steps, focus }) => {
+    await store.createSample();
+    steps(store);
+    expect(store.focus()).toBe(focus);
+  });
+});
+
+describe('import and export', () => {
+  it('imports a valid board, keeping an existing one with the same id', async () => {
+    await store.createSample();
+    bridge.nextImport = { path: '/x.yaml', board: sampleBoard() };
+    await store.importFile();
+    expect(store.boards()).toHaveLength(2);
+    expect(store.board()?.name).toMatch(/\(copy\)$/);
+    expect(store.notice()?.kind).toBe('info');
+  });
+
+  it('shows every reason an import was rejected', async () => {
+    bridge.nextImport = { path: '/bad.yaml', errors: ['a', 'b'] };
+    await store.importFile();
+    expect(store.notice()).toMatchObject({ kind: 'error', details: ['a', 'b'] });
+    expect(store.boards()).toEqual([]);
+  });
+
+  it('a cancelled import does nothing', async () => {
+    bridge.nextImport = {};
+    await store.importFile();
+    expect(store.notice()).toBeNull();
+  });
+
+  it('exports the current board', async () => {
+    await store.createSample();
+    await store.exportCurrent();
+    expect(bridge.exported[0].id).toBe('aws-shop');
+    expect(store.notice()?.text).toMatch(/exported to/);
+  });
+});
+
+describe('workflows and the time machine', () => {
+  it('runs a workflow, records it, and replays it', async () => {
+    await store.createSample();
+    await store.runWorkflow('checkout');
+    const t = store.trace()!;
+    expect(t.outcome.status).toBe(200);
+    expect(store.timeline()).toMatchObject({ cursor: 0, length: t.frames.length });
+    expect(store.runs()).toHaveLength(1);
+
+    store.replay({ type: 'play' });
+    store.replay({ type: 'tick' });
+    store.replay({ type: 'tick' });
+    store.replay({ type: 'pause' });
+    expect(store.timeline()).toMatchObject({ cursor: 2, playing: false });
+    store.replay({ type: 'stepBack' });
+    expect(store.frame()!.index).toBe(1);
+    store.replay({ type: 'jumpTo', index: t.frames.length - 1 });
+    expect(store.frame()!.kind).toBe('end');
+  });
+
+  it('hot re-run: editing a transform keeps the cursor and changes the packet at that hop', async () => {
+    await store.createSample();
+    await store.runWorkflow('checkout');
+    const arriveAtDns = store.trace()!.frames.findIndex((f) => f.kind === 'arrive' && f.at === 'route53');
+    store.replay({ type: 'jumpTo', index: arriveAtDns + 1 });
+    const before = store.frame()!;
+    expect(before.packet.headers!['x-team']).toBeUndefined();
+
+    store.edit({
+      type: 'setTransforms', scope: { kind: 'board' },
+      transforms: [...(store.board()!.transforms ?? []), { id: 'team', ops: [{ op: 'setHeader', args: { name: 'x-team', value: 'shop' } }] }],
+    });
+    await store.rerun(); // the edit already queued one; await a fresh one for the test
+    expect(store.timeline().cursor).toBe(arriveAtDns + 1);
+    expect(store.frame()!.packet.headers!['x-team']).toBe('shop');
+    // A hot re-run is not a recorded run.
+    expect(store.runs()).toHaveLength(1);
+  });
+
+  it('a recorded run reopens exactly as it ran, even after edits', async () => {
+    await store.createSample();
+    await store.runWorkflow('checkout');
+    const original = structuredClone(store.trace());
+    store.setAutoRerun(false);
+    store.edit({ type: 'setTransforms', scope: { kind: 'board' }, transforms: [] });
+    await store.flush();
+    await store.openRun(store.runs()[0].id);
+    expect(store.trace()).toEqual(original);
+  });
+
+  it('follow mode moves focus to where the packet is', async () => {
+    await store.createSample();
+    await store.runWorkflow('checkout');
+    store.setFollow(true);
+    const idx = store.trace()!.frames.findIndex((f) => f.kind === 'arrive' && f.at === 'checkout-handler');
+    store.replay({ type: 'jumpTo', index: idx });
+    expect(store.focus()).toBe('orders');
+  });
+
+  it('runs survive the board being saved and reopened', async () => {
+    const b = await store.createSample();
+    await store.runWorkflow('checkout-no-token');
+    await store.flush();
+    await store.close();
+    await store.open(b!.id);
+    await store.selectWorkflow('checkout-no-token');
+    expect(store.runs()).toHaveLength(1);
+    await store.openRun(store.runs()[0].id);
+    expect(store.trace()!.outcome.status).toBe(401);
+  });
+});
