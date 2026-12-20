@@ -286,3 +286,31 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .palette-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pi-transform { font-size: 11px; color: var(--muted); }
 .hud-zoom, .hud-renderer { font-family: var(--mono); }
+
+/* ── the user's own components ─────────────────────────────────────────── */
+.palette li { display: flex; align-items: center; }
+.palette-new { margin: 4px 0 2px 20px; }
+/* Shown on hover or focus, so a long list stays quiet but keyboards can reach it. */
+.palette-edit { opacity: 0; flex-shrink: 0; }
+.palette li:hover .palette-edit, .palette-edit:focus-visible { opacity: 1; }
+
+.modal-box.component-editor { width: 640px; }
+.ce-top { display: flex; gap: 16px; }
+.ce-icon { width: 120px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.ce-icon .glyph-lg, .ce-icon .badge-lg { width: 64px; height: 64px; }
+.ce-icon .node-badge { background: var(--kind); display: flex; align-items: center; justify-content: center; font-size: 14px; border-radius: 10px; }
+.ce-fields { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ce-row { display: flex; gap: 8px; }
+.ce-row > .field { flex: 1; min-width: 0; }
+.ce-check { flex-direction: row; align-items: center; gap: 6px; font-size: 12px; }
+/* .modal-box input is width: 100% (a class plus an element); these name their ancestor to outrank it. */
+.component-editor .ce-check input, .component-editor .transform-head input[type='checkbox'] { width: auto; }
+.component-editor .transform-head .transform-name { flex: 1; width: auto; }
+.ce-errors { color: var(--red); font-size: 12px; padding-left: 16px; }
+.ce-confirm { border: 1px solid var(--red); border-radius: 6px; padding: 10px 12px; font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+.ce-confirm ul { padding-left: 16px; }
+.ce-confirm-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.ce-confirm-actions button { flex: 0 0 auto; }
+
+.export-warning ul { padding-left: 16px; font-size: 12px; }
+.export-warning p { font-size: 12px; color: var(--text); }

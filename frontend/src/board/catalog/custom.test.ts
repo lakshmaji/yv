@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CustomComponent } from '../../types';
-import { customLatencies, customUsedBy, defaultBadge, setCustomComponents, toEntry } from './custom';
+import { customLatencies, customUsedBy, defaultBadge, setCustomComponents, slugFor, toEntry } from './custom';
 import { allEntries, entryIcon, getEntry, instantiate, paletteGroups, searchEntries } from './registry';
 
 const ledger: CustomComponent = {
@@ -20,6 +20,22 @@ describe('defaultBadge', () => {
     ['a b c d e', 'ABC'],
     ['   ', '?'],
   ])('%j → %s', (label, want) => expect(defaultBadge(label)).toBe(want));
+});
+
+describe('slugFor', () => {
+  const cases: { label: string; taken?: string[]; want: string }[] = [
+    { label: 'Ledger DB', want: 'ledger-db' },
+    { label: '  Billing / Invoices (v2) ', want: 'billing-invoices-v2' },
+    { label: 'Ünïcode only ✨', want: 'n-code-only' },
+    { label: '✨✨', want: 'component' },
+    { label: 'ledger', taken: ['ledger', 'ledger-2'], want: 'ledger-3' },
+    { label: 'x'.repeat(80), taken: ['x'.repeat(44)], want: 'x'.repeat(44) + '-2' },
+  ];
+  it.each(cases)('$label → $want', ({ label, taken, want }) => {
+    const id = slugFor(label, new Set(taken));
+    expect(id).toBe(want);
+    expect(id).toMatch(/^[a-z0-9-]{1,48}$/); // what Go accepts
+  });
 });
 
 describe('toEntry', () => {

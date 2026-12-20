@@ -6,6 +6,15 @@ export type ComponentKind =
   | 'network' | 'cluster' | 'service' | 'pod' | 'function' | 'vm' | 'worker' | 'job'
   | 'queue' | 'topic' | 'stream' | 'cache' | 'db' | 'store' | 'identity' | 'ws' | 'orchestrator';
 
+/** Every kind, for pickers. The compiler fails if one above is missing here. */
+export const COMPONENT_KINDS = [
+  'person', 'external', 'dns', 'cdn', 'waf', 'gateway', 'lb', 'ingress',
+  'network', 'cluster', 'service', 'pod', 'function', 'vm', 'worker', 'job',
+  'queue', 'topic', 'stream', 'cache', 'db', 'store', 'identity', 'ws', 'orchestrator',
+] as const satisfies readonly ComponentKind[];
+const allKindsListed: [Exclude<ComponentKind, (typeof COMPONENT_KINDS)[number]>] extends [never] ? true : false = true;
+void allKindsListed;
+
 export type ProviderId = 'aws' | 'generic' | 'custom';
 
 export interface CatalogEntry {

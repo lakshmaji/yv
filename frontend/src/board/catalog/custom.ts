@@ -25,6 +25,20 @@ export function defaultBadge(label: string): string {
   return b.slice(0, 3).toUpperCase() || '?';
 }
 
+/** An id from a name: a-z 0-9 -, at most 48, not one already taken. */
+export function slugFor(label: string, taken: ReadonlySet<string>): string {
+  const base =
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 44)
+      .replace(/-+$/, '') || 'component';
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
 export function toEntry(c: CustomComponent): CatalogEntry {
   return {
     id: CUSTOM_PREFIX + c.id,

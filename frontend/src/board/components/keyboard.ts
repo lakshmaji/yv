@@ -10,6 +10,9 @@ function isTyping(t: EventTarget | null) {
 /** Board keyboard shortcuts, active only while the Board tab is showing. */
 export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
   if (isTyping(e.target)) return false;
+  // A dialog owns the keyboard: Escape closes it rather than leaving a level,
+  // and ⌘Z must not undo an edit on the board hidden behind it.
+  if (typeof document !== 'undefined' && document.querySelector('.modal-overlay')) return false;
   const mod = e.metaKey || e.ctrlKey;
   const hasTrace = !!s.trace();
   if (mod && e.key.toLowerCase() === 'z') {

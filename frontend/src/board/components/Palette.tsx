@@ -1,8 +1,13 @@
-// The prebuilt components, grouped by provider (AWS, Generic, and whichever
-// come next) and then by category. Drag onto the canvas, or click to add in
-// the middle of the view; either way it lands inside whatever level is open.
+// The components, grouped by provider (the user's own, AWS, Generic, and
+// whichever come next) and then by category. Drag onto the canvas, or click to
+// add in the middle of the view; either way it lands inside whatever level is
+// open. The user's own group is always there, empty or not, so making one is
+// never more than a click away.
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { paletteGroups, searchEntries } from '../catalog/registry';
+import type { CustomComponent } from '../../types';
+import { CUSTOM_PREFIX, customComponents } from '../catalog/custom';
+import { paletteGroups, searchEntries, type PaletteGroup } from '../catalog/registry';
+import ComponentEditor, { blankComponent } from './ComponentEditor';
 import { useBoard } from './context';
 import { CATALOG_MIME } from './BoardCanvas';
 import Glyph from './Glyph';
@@ -10,10 +15,23 @@ import Glyph from './Glyph';
 // Module-level, so collapsing a provider survives switching boards and tabs.
 const [collapsed, setCollapsed] = createSignal<ReadonlySet<string>>(new Set());
 
+const EMPTY_CUSTOM: PaletteGroup = { provider: { id: 'custom', label: 'My components', entries: [] }, categories: [] };
+
 export default function Palette() {
   const s = useBoard();
   const [query, setQuery] = createSignal('');
-  const groups = createMemo(() => paletteGroups(searchEntries(query())));
+  // Local, not module-level: an editor must not outlive the palette it opened from.
+  const [editing, setEditing] = createSignal<CustomComponent | null>(null);
+  const groups = createMemo(() => {
+    const gs = paletteGroups(searchEntries(query()));
+    // Browsing always shows the user's group; a search shows it only on a hit.
+    const keep = s.canEditComponents && !query().trim() && gs[0]?.provider.id !== 'custom';
+    return keep ? [EMPTY_CUSTOM, ...gs] : gs;
+  });
+  const edit = (catalogId: string) => {
+    const c = customComponents().find((x) => CUSTOM_PREFIX + x.id === catalogId);
+    if (c) setEditing(c);
+  };
   // A search opens every group that has a hit; collapsing is for browsing.
   const isOpen = (id: string) => query().trim() !== '' || !collapsed().has(id);
   const toggle = (id: string) =>
@@ -48,6 +66,9 @@ export default function Palette() {
                   <span class="palette-count">{g.categories.reduce((n, c) => n + c.entries.length, 0)}</span>
                 </button>
                 <Show when={isOpen(g.provider.id)}>
+                  <Show when={g.provider.id === 'custom' && s.canEditComponents}>
+                    <button class="text-btn palette-new" onClick={() => setEditing(blankComponent())}>+ New component</button>
+                  </Show>
                   <For each={g.categories}>
                     {(c) => (
                       <>
@@ -71,6 +92,9 @@ export default function Palette() {
                                   <Glyph entry={e} fallback={e.badge} />
                                   <span class="palette-label">{e.label}</span>
                                 </button>
+                                <Show when={e.provider === 'custom' && s.canEditComponents}>
+                                  <button class="icon-btn palette-edit" aria-label={`Edit ${e.label}`} title="Edit" onClick={() => edit(e.id)}>✎</button>
+                                </Show>
                               </li>
                             )}
                           </For>
@@ -84,6 +108,7 @@ export default function Palette() {
           </For>
         </Show>
       </div>
+      <Show when={editing()} keyed>{(c) => <ComponentEditor initial={c} onClose={() => setEditing(null)} />}</Show>
     </section>
   );
 }
