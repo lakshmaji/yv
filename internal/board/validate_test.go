@@ -1,0 +1,140 @@
+package board
+
+import (
+	"strings"
+	"testing"
+
+	"yv/internal/models"
+)
+
+func op(name string) models.TransformOp { return models.TransformOp{Op: name} }
+
+// validBoard is the smallest board exercising every collection.
+func validBoard() models.Board {
+	return models.Board{
+		ID: "shop", Name: "Shop", Version: models.BoardFormatVersion,
+		Elements: []models.BoardElement{
+			{ID: "sys", Level: "context", Name: "Shop"},
+			{ID: "api", ParentID: "sys", Level: "container", Name: "API", CatalogID: "aws.alb"},
+			{ID: "db", ParentID: "sys", Level: "container", Name: "DB",
+				Transforms: []models.Transform{{ID: "t-db", Ops: []models.TransformOp{op("log")}}}},
+		},
+		Relations:  []models.BoardRelation{{ID: "r1", From: "api", To: "db", Protocol: "sql"}},
+		Transforms: []models.Transform{{ID: "t-board", Ops: []models.TransformOp{op("setHeader")}}},
+		Workflows:  []models.Workflow{{ID: "w1", Name: "Checkout", Entry: "api"}},
+	}
+}
+
+func TestValidateAcceptsValidBoard(t *testing.T) {
+	b := validBoard()
+	if errs := Validate(&b); errs != nil {
+		t.Fatalf("Validate(valid) = %v, want nil", errs)
+	}
+}
+
+func TestValidateRejects(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(b *models.Board)
+		want   string
+	}{
+		{"wrong version", func(b *models.Board) { b.Version = 2 }, "version is 2"},
+		{"missing version", func(b *models.Board) { b.Version = 0 }, "version is 0"},
+		{"bad board id", func(b *models.Board) { b.ID = "has space" }, `id "has space"`},
+		{"missing board name", func(b *models.Board) { b.Name = "" }, "board: name is required"},
+		{"long board name", func(b *models.Board) { b.Name = strings.Repeat("x", MaxTextLen+1) }, "name is 513 bytes"},
+		{"duplicate element", func(b *models.Board) { b.Elements = append(b.Elements, b.Elements[0]) }, `element "sys": duplicate id`},
+		{"element without name", func(b *models.Board) { b.Elements[0].Name = "" }, `element "sys": name is required`},
+		{"unknown level", func(b *models.Board) { b.Elements[0].Level = "galaxy" }, `level "galaxy"`},
+		{"bad catalog id", func(b *models.Board) { b.Elements[1].CatalogID = "ALB" }, `catalogId "ALB"`},
+		{"negative size", func(b *models.Board) { b.Elements[1].W = -1 }, "size must not be negative"},
+		{"dangling parent", func(b *models.Board) { b.Elements[1].ParentID = "ghost" }, `parentId "ghost"`},
+		{"level shallower than parent", func(b *models.Board) { b.Elements[0].Level, b.Elements[1].Level = "container", "context" }, "a context cannot sit inside a container"},
+		{"parent cycle", func(b *models.Board) { b.Elements[0].ParentID = "api" }, "parent chain is a cycle"},
+		{"self parent", func(b *models.Board) { b.Elements[0].ParentID = "sys" }, "parent chain is a cycle"},
+		{"relation to ghost", func(b *models.Board) { b.Relations[0].To = "ghost" }, `to "ghost" is not an element`},
+		{"relation from ghost", func(b *models.Board) { b.Relations[0].From = "ghost" }, `from "ghost" is not an element`},
+		{"self relation", func(b *models.Board) { b.Relations[0].To = "api" }, "connects \"api\" to itself"},
+		{"duplicate relation", func(b *models.Board) { b.Relations = append(b.Relations, b.Relations[0]) }, `relation "r1": duplicate id`},
+		{"bad protocol", func(b *models.Board) { b.Relations[0].Protocol = "HTTP/2" }, `protocol "HTTP/2"`},
+		{"bad mode", func(b *models.Board) { b.Relations[0].Mode = "sometimes" }, `mode "sometimes"`},
+		{"workflow entry ghost", func(b *models.Board) { b.Workflows[0].Entry = "ghost" }, `entry "ghost"`},
+		{"workflow without name", func(b *models.Board) { b.Workflows[0].Name = "" }, `workflow "w1": name is required`},
+		{"duplicate workflow", func(b *models.Board) { b.Workflows = append(b.Workflows, b.Workflows[0]) }, `workflow "w1": duplicate id`},
+		{"unknown op", func(b *models.Board) { b.Transforms[0].Ops[0].Op = "rm -rf" }, `unknown op "rm -rf"`},
+		{"empty transform", func(b *models.Board) { b.Transforms[0].Ops = nil }, "needs at least one op or a script"},
+		{"duplicate transform id across scopes", func(b *models.Board) { b.Elements[2].Transforms[0].ID = "t-board" }, "duplicate transform id"},
+		{"script too large", func(b *models.Board) { b.Transforms[0].Script = strings.Repeat("x", MaxScriptBytes+1) }, "script is"},
+		{"when too large", func(b *models.Board) { b.Transforms[0].When = strings.Repeat("x", MaxWhenLen+1) }, "when is"},
+		{"too many ops", func(b *models.Board) {
+			b.Transforms[0].Ops = make([]models.TransformOp, MaxOpsPerTransform+1)
+		}, "ops, limit"},
+		{"too many transforms", func(b *models.Board) {
+			b.Transforms = make([]models.Transform, MaxTransformsPerSite+1)
+		}, "transforms, limit"},
+		{"too many elements", func(b *models.Board) {
+			b.Elements = make([]models.BoardElement, MaxElements+1)
+		}, "elements, limit"},
+		{"too many relations", func(b *models.Board) {
+			b.Relations = make([]models.BoardRelation, MaxRelations+1)
+		}, "relations, limit"},
+		{"too many workflows", func(b *models.Board) {
+			b.Workflows = make([]models.Workflow, MaxWorkflows+1)
+		}, "workflows, limit"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := validBoard()
+			tc.mutate(&b)
+			errs := Validate(&b)
+			for _, e := range errs {
+				if strings.Contains(e, tc.want) {
+					return
+				}
+			}
+			t.Errorf("Validate errors %q do not mention %q", errs, tc.want)
+		})
+	}
+}
+
+func TestValidateDepthLimit(t *testing.T) {
+	tests := []struct {
+		name    string
+		depth   int
+		wantErr bool
+	}{
+		{"at limit", MaxDepth, false},
+		{"one past limit", MaxDepth + 1, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := validBoard()
+			b.Relations, b.Workflows = nil, nil
+			b.Elements = nil
+			parent := ""
+			for i := 0; i < tc.depth; i++ {
+				id := "e" + string(rune('a'+i))
+				b.Elements = append(b.Elements, models.BoardElement{ID: id, ParentID: parent, Level: "code", Name: id})
+				parent = id
+			}
+			errs := Validate(&b)
+			got := false
+			for _, e := range errs {
+				got = got || strings.Contains(e, "nested deeper")
+			}
+			if got != tc.wantErr {
+				t.Errorf("depth %d: nested-deeper error = %v, want %v (%v)", tc.depth, got, tc.wantErr, errs)
+			}
+		})
+	}
+}
+
+func TestValidateReportsEveryProblem(t *testing.T) {
+	b := validBoard()
+	b.Name = ""
+	b.Relations[0].To = "ghost"
+	b.Workflows[0].Entry = "ghost"
+	if errs := Validate(&b); len(errs) != 3 {
+		t.Errorf("got %d errors %q, want 3", len(errs), errs)
+	}
+}
