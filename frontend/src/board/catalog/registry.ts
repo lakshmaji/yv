@@ -5,6 +5,7 @@ import { clampLevel } from '../model/hierarchy';
 import { newId } from '../model/ids';
 import { aws } from './aws';
 import { generic } from './generic';
+import { bundledIcon, type IconRef } from './icons';
 import type { CatalogEntry, Provider } from './types';
 
 export const providers: readonly Provider[] = [generic, aws];
@@ -61,4 +62,35 @@ export function instantiate(entry: CatalogEntry, o: PlaceOptions): BoardElement 
   if (o.parentId) el.parentId = o.parentId;
   if (transforms.length) el.transforms = transforms;
   return el;
+}
+
+/** The icon to draw for an entry, if it has one. */
+export function entryIcon(entry: CatalogEntry | undefined): IconRef | undefined {
+  return bundledIcon(entry?.icon);
+}
+
+export interface PaletteGroup {
+  provider: Provider;
+  categories: { name: string; entries: CatalogEntry[] }[];
+}
+
+/**
+ * Entries grouped by provider, then category, in catalog order. Providers and
+ * categories with no matching entry are left out, so a search shows only
+ * where its hits live.
+ */
+export function paletteGroups(entries: readonly CatalogEntry[]): PaletteGroup[] {
+  const wanted = new Set(entries.map((e) => e.id));
+  const out: PaletteGroup[] = [];
+  for (const provider of providers) {
+    const cats = new Map<string, CatalogEntry[]>();
+    for (const e of provider.entries) {
+      if (!wanted.has(e.id)) continue;
+      const list = cats.get(e.category) ?? [];
+      list.push(e);
+      cats.set(e.category, list);
+    }
+    if (cats.size) out.push({ provider, categories: [...cats].map(([name, list]) => ({ name, entries: list })) });
+  }
+  return out;
 }

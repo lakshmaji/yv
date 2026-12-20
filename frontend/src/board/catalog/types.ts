@@ -13,8 +13,12 @@ export interface CatalogEntry {
   id: string;
   provider: ProviderId;
   label: string;
-  /** Up to four characters drawn as the node's badge. */
+  /** Up to four characters drawn as the node's badge when it has no icon. */
   badge: string;
+  /** A bundled icon (a file in ./icons, without .svg), or a custom icon id. */
+  icon?: string;
+  /** The palette group inside its provider: "Databases", "Integration"… */
+  category: string;
   kind: ComponentKind;
   /** The C4 level it is usually drawn at; clamped to its parent's when placed. */
   level: C4Level;
