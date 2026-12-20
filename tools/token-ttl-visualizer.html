@@ -1,0 +1,915 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Token TTL Visualizer</title>
+<style>
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-1:      #1a1a19;
+    --page:           #0d0d0d;
+    --text-primary:   #ffffff;
+    --text-secondary: #c3c2b7;
+    --text-muted:     #898781;
+    --gridline:       #2c2c2a;
+    --baseline:       #383835;
+    --border:         rgba(255,255,255,0.10);
+    --good:           #0ca30c;
+    --warning:        #fab219;
+    --critical:       #e66767;
+    --seq-100: #cde2fb; --seq-250: #86b6ef; --seq-400: #3987e5;
+    --seq-450: #2a78d6; --seq-550: #1c5cab; --seq-650: #104281;
+    /* Categorical (dark column, palette.md) — fixed order, never cycled per-row. */
+    --cat-1: #3987e5; /* blue   */
+    --cat-2: #d95926; /* orange */
+    --cat-3: #199e70; /* aqua   */
+    --cat-4: #c98500; /* yellow */
+    --cat-5: #d55181; /* magenta */
+    --cat-6: #008300; /* green  */
+    --cat-7: #9085e9; /* violet */
+    --cat-8: #e66767; /* red    */
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--page);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    padding: 32px 20px 64px;
+  }
+
+  .wrap { max-width: 880px; margin: 0 auto; }
+
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  .subtitle { color: var(--text-secondary); font-size: 14px; margin: 0 0 24px; }
+
+  .panel {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 20px;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 110px;
+    resize: vertical;
+    background: var(--page);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  textarea::placeholder { color: var(--text-muted); }
+
+  .field-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  .field-row label { font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+  .field-row input[type="text"] {
+    flex: 1 1 220px;
+    min-width: 160px;
+    background: var(--page);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .hint { color: var(--text-muted); font-size: 12px; margin-top: 6px; }
+
+  .error-box {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(230,103,103,0.12);
+    border: 1px solid rgba(230,103,103,0.35);
+    color: #ffb3b3;
+    font-size: 13px;
+  }
+
+  /* ---- Markers panel (add-many datetime pickers) ---- */
+  .marker-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .marker-row:first-of-type { margin-top: 14px; }
+  .swatch {
+    flex: 0 0 12px;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+  .marker-row input[type="datetime-local"] {
+    flex: 1 1 240px;
+    background: var(--page);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+    color-scheme: dark;
+  }
+  .icon-btn {
+    flex: 0 0 auto;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    border-radius: 8px;
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .icon-btn:hover { color: var(--text-primary); border-color: var(--text-muted); }
+  .add-btn {
+    margin-top: 12px;
+    background: transparent;
+    border: 1px dashed var(--border);
+    color: var(--text-secondary);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .add-btn:hover { color: var(--text-primary); border-color: var(--text-muted); }
+
+  /* ---- Legend ---- */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 16px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-item .swatch { border-radius: 50%; }
+
+  /* ---- Gantt chart ---- */
+  .gantt-wrap { position: relative; }
+  .gantt-rows { display: flex; flex-direction: column; gap: 14px; }
+  .gantt-row { display: flex; align-items: center; gap: 12px; }
+  .gantt-label {
+    flex: 0 0 112px;
+    width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .gantt-remaining {
+    flex: 0 0 112px;
+    width: 112px;
+    font: 600 12px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .gantt-remaining.good { color: var(--seq-250); }
+  .gantt-remaining.warn { color: var(--warning); }
+  .gantt-remaining.expired { color: var(--critical); }
+  .gantt-track {
+    position: relative;
+    flex: 1 1 auto;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--gridline);
+  }
+  .gantt-bar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    transition: left 0.4s ease, width 0.4s ease;
+  }
+  .gantt-bar .elapsed, .gantt-bar .remaining-fill {
+    position: absolute;
+    top: 0; bottom: 0;
+  }
+  .gantt-expired-flag {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 11px;
+  }
+
+  .gantt-overlay {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 124px;
+    right: 0;
+    pointer-events: none;
+  }
+  .gantt-vline {
+    position: absolute;
+    top: -20px;
+    bottom: 0;
+    width: 2px;
+    transform: translateX(-50%);
+  }
+  .gantt-vline .tag {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+    padding: 1px 6px;
+    border-radius: 999px;
+    color: #0d0d0d;
+  }
+  .gantt-vline.now-line { background: var(--text-primary); }
+  .gantt-vline.now-line .tag { background: var(--text-primary); }
+
+  .gantt-axis {
+    display: flex;
+    justify-content: space-between;
+    margin: 10px 124px 0;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  /* ---- Marker result badges ---- */
+  .results { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+  .result-group { font-size: 12px; }
+  .result-head { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); margin-bottom: 6px; }
+  .result-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .badge.good { background: rgba(12,163,12,0.16); color: #6be06b; }
+  .badge.critical { background: rgba(230,103,103,0.16); color: #ff9d9d; }
+
+  .empty {
+    color: var(--text-muted);
+    font-size: 13px;
+    text-align: center;
+    padding: 24px 0;
+  }
+
+  /* ---- Refresh action + ghost/invalidated segments ---- */
+  .gantt-label-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .gantt-label-row .gantt-label { flex: 1 1 auto; width: auto; min-width: 0; }
+  .refresh-btn {
+    flex: 0 0 auto;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    border-radius: 6px;
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+  }
+  .refresh-btn:hover:not(:disabled) { color: var(--text-primary); border-color: var(--text-muted); }
+  .refresh-btn:disabled { opacity: 0.25; cursor: default; }
+
+  .gantt-remaining.invalidated { color: var(--cat-7); }
+
+  .ghost-segment {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.22) 0 4px, transparent 4px 8px);
+    opacity: 0.45;
+  }
+  .invalidated-cut {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    background: var(--cat-7);
+    box-shadow: 0 0 4px var(--cat-7);
+  }
+  .gen-note {
+    color: var(--text-muted);
+    font-size: 11px;
+    margin-left: 4px;
+  }
+
+  /* ---- Refresh toast (drawn via HTML-in-canvas when supported, or as plain DOM) ---- */
+  .refresh-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .refresh-toast-dom {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 272px;
+    box-sizing: border-box;
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 12px;
+    line-height: 1.5;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+  }
+  .refresh-toast-dom .tt-title { font-weight: 700; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+  .refresh-toast-dom .tt-line { color: var(--text-secondary); }
+  .refresh-toast-dom .tt-line.bad { color: var(--critical); }
+  .refresh-toast-dom .tt-line.good { color: #6be06b; }
+
+  @keyframes toast-in-out {
+    0%   { opacity: 0; transform: translateY(8px); }
+    8%   { opacity: 1; transform: translateY(0); }
+    82%  { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-8px); }
+  }
+  .refresh-toast-dom.animate { animation: toast-in-out 3.2s ease forwards; }
+</style>
+</head>
+<body>
+  <div class="wrap" id="app"></div>
+
+  <script type="module">
+    import { createSignal, createMemo, createEffect, onMount, For, Show } from "https://esm.sh/solid-js@1.8.17";
+    import { render } from "https://esm.sh/solid-js@1.8.17/web";
+    import html from "https://esm.sh/solid-js@1.8.17/html";
+
+    // ---- JWT / input parsing -------------------------------------------------
+
+    function base64UrlDecode(segment) {
+      const padded = segment.replace(/-/g, "+").replace(/_/g, "/");
+      const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
+      const binary = atob(padded + pad);
+      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+
+    function decodeJwt(token) {
+      const parts = token.split(".");
+      if (parts.length < 2) throw new Error("not a JWT (expected 3 dot-separated segments)");
+      const payload = JSON.parse(base64UrlDecode(parts[1]));
+      if (typeof payload.iat !== "number" || typeof payload.exp !== "number") {
+        throw new Error("payload has no iat/exp");
+      }
+      return payload;
+    }
+
+    function looksLikeJwt(s) {
+      return typeof s === "string" && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/.test(s.trim());
+    }
+
+    // Returns an array of { label, token, payload } or throws with a message.
+    function parseInput(raw) {
+      const text = raw.trim();
+      if (!text) return [];
+
+      // Try JSON blob shape first.
+      if (text.startsWith("{")) {
+        let obj;
+        try {
+          obj = JSON.parse(text);
+        } catch (e) {
+          throw new Error("looks like JSON but failed to parse: " + e.message);
+        }
+        const fields = [
+          ["token", "Access token"],
+          ["idToken", "ID token"],
+        ];
+        const out = [];
+        for (const [key, label] of fields) {
+          const val = obj[key];
+          if (looksLikeJwt(val)) {
+            out.push({ label, token: val, payload: decodeJwt(val) });
+          }
+        }
+        if (out.length === 0) {
+          throw new Error("no `token` or `idToken` JWT fields found in JSON");
+        }
+        return out;
+      }
+
+      // Otherwise treat as a single raw JWT.
+      if (!looksLikeJwt(text)) {
+        throw new Error("doesn't look like a JWT (xxx.yyy.zzz) or a JSON blob");
+      }
+      return [{ label: "Token", token: text, payload: decodeJwt(text) }];
+    }
+
+    // ---- time helpers ---------------------------------------------------------
+
+    function fmtClock(local) {
+      return local.toLocaleString(undefined, {
+        month: "short", day: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+      });
+    }
+
+    function fmtDuration(totalSeconds) {
+      const sign = totalSeconds < 0 ? "-" : "";
+      let s = Math.abs(Math.round(totalSeconds));
+      const d = Math.floor(s / 86400); s -= d * 86400;
+      const h = Math.floor(s / 3600); s -= h * 3600;
+      const m = Math.floor(s / 60); s -= m * 60;
+      const parts = [];
+      if (d) parts.push(d + "d");
+      if (h || d) parts.push(h + "h");
+      parts.push(m + "m");
+      if (!d && !h) parts.push(s + "s");
+      return sign + parts.join(" ");
+    }
+
+    // ---- time helpers (datetime-local <-> epoch ms) ----------------------
+
+    function pad2(n) { return String(n).padStart(2, "0"); }
+
+    // "YYYY-MM-DDTHH:mm" in LOCAL time, as <input type="datetime-local"> needs.
+    function toInputValue(ms) {
+      const d = new Date(ms);
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    }
+
+    // A bare "YYYY-MM-DDTHH:mm" (no zone) parses as local time per the Date
+    // Time String spec, matching what <input type="datetime-local"> produces.
+    function fromInputValue(value) {
+      if (!value) return null;
+      const ms = new Date(value).getTime();
+      return Number.isNaN(ms) ? null : ms;
+    }
+
+    // ---- UI ---------------------------------------------------------------
+
+    const CAT_COLORS = [
+      "var(--cat-1)", "var(--cat-2)", "var(--cat-3)", "var(--cat-4)",
+      "var(--cat-5)", "var(--cat-6)", "var(--cat-7)", "var(--cat-8)",
+    ];
+    // Deliberately offset from the token colors (slots 1–2, blue/orange) so a
+    // marker line is never mistaken for a token's own bar.
+    const MARKER_COLORS = ["var(--cat-7)", "var(--cat-5)", "var(--cat-4)", "var(--cat-3)"];
+
+    // Module-level signals: Solid's `html` tagged-template auto-invokes any
+    // function-valued prop (it treats it as a reactive attribute setter), so
+    // signal accessors can't be threaded through as component props the way
+    // JSX normally does. Components close over these directly instead.
+    const [now, setNow] = createSignal(Date.now());
+    setInterval(() => setNow(Date.now()), 1000);
+
+    let nextMarkerId = 1;
+    const [markers, setMarkers] = createSignal([]);
+
+    function addMarker() {
+      const id = nextMarkerId++;
+      const color = MARKER_COLORS[(id - 1) % MARKER_COLORS.length];
+      setMarkers((prev) => [...prev, { id, value: toInputValue(now() + 30 * 60000), color }]);
+    }
+
+    function removeMarker(id) {
+      setMarkers((prev) => prev.filter((m) => m.id !== id));
+    }
+
+    function updateMarker(id, value) {
+      setMarkers((prev) => prev.map((m) => (m.id === id ? { ...m, value } : m)));
+    }
+
+    // Hoisted to module scope for the same reason as `now`/`markers` above —
+    // GanttChart/GanttRow read these directly rather than receiving them as
+    // component props.
+    const [raw, setRaw] = createSignal("");
+
+    const parsed = createMemo(() => {
+      try {
+        const tokens = parseInput(raw());
+        return { tokens, error: null };
+      } catch (e) {
+        return { tokens: [], error: e.message };
+      }
+    });
+
+    // ---- Refresh simulation ---------------------------------------------------
+    // Keyed by the raw token string, so pasting the same token keeps its
+    // simulated refresh history while a different token starts fresh. Each
+    // lineage is the chain of generations produced by clicking "Refresh":
+    // the previous generation is invalidated *immediately* (not at its
+    // original exp) and a new one is issued with the lineage's original TTL,
+    // which is the standard access-token-refresh contract this is simulating.
+    const [lineages, setLineages] = createSignal({});
+
+    function baseGen(payload) {
+      return { iat: payload.iat * 1000, exp: payload.exp * 1000, invalidatedAt: null };
+    }
+
+    function gensFor(token, payload) {
+      return lineages()[token] || [baseGen(payload)];
+    }
+
+    function refreshLineage(token, payload) {
+      const gens = gensFor(token, payload);
+      const last = gens[gens.length - 1];
+      if (last.invalidatedAt != null) return; // already superseded
+      const ttl = gens[0].exp - gens[0].iat;
+      const refreshAt = Date.now();
+      const nextGen = { iat: refreshAt, exp: refreshAt + ttl, invalidatedAt: null };
+      const updated = gens.map((g, i) => (i === gens.length - 1 ? { ...g, invalidatedAt: refreshAt } : g));
+      setLineages((prev) => ({ ...prev, [token]: [...updated, nextGen] }));
+
+      const cutShort = Math.max(0, (last.exp - refreshAt) / 1000);
+      const thisToastId = ++toastSeq;
+      setToast({
+        id: thisToastId,
+        title: `Refreshed`,
+        lines: [
+          {
+            cls: "bad",
+            text: cutShort > 0.5
+              ? `Old access token invalidated now — cut short by ${fmtDuration(cutShort)} (would've expired ${fmtClock(new Date(last.exp))})`
+              : `Old access token invalidated at its natural expiry`,
+          },
+          { cls: "good", text: `New access token valid for ${fmtDuration(ttl / 1000)}, until ${fmtClock(new Date(nextGen.exp))}` },
+          { cls: "good", text: `Session extended — refresh token now covers the new window too` },
+        ],
+      });
+      // Matches the 3.2s CSS fade; only clears if a newer toast hasn't replaced it.
+      setTimeout(() => {
+        setToast((cur) => (cur && cur.id === thisToastId ? null : cur));
+      }, 3300);
+    }
+
+    let toastSeq = 0;
+    const [toast, setToast] = createSignal(null);
+
+    const HTML_IN_CANVAS_SUPPORTED = (() => {
+      if (typeof document === "undefined") return false;
+      try {
+        const c = document.createElement("canvas");
+        c.setAttribute("content", "drawable");
+        return c.content === "drawable";
+      } catch {
+        return false;
+      }
+    })();
+
+    const rows = createMemo(() => {
+      const out = [];
+      parsed().tokens.forEach((entry, i) => {
+        const color = CAT_COLORS[i % CAT_COLORS.length];
+        const gens = gensFor(entry.token, entry.payload);
+        gens.forEach((g, gi) => {
+          out.push({
+            entry,
+            color,
+            iatMs: g.iat,
+            expMs: g.exp,
+            invalidatedAt: g.invalidatedAt,
+            gen: gi,
+            isLastGen: gi === gens.length - 1,
+            genCount: gens.length,
+            onRefresh: () => refreshLineage(entry.token, entry.payload),
+          });
+        });
+      });
+      return out;
+    });
+
+    // One entry per pasted token (not per refresh generation) — used for the
+    // legend, which should never grow when a token is refreshed.
+    const baseRows = createMemo(() =>
+      parsed().tokens.map((entry, i) => ({ entry, color: CAT_COLORS[i % CAT_COLORS.length] }))
+    );
+
+    const domain = createMemo(() => {
+      const rs = rows();
+      const ms = markers();
+      let lo = now();
+      let hi = now();
+      for (const r of rs) {
+        lo = Math.min(lo, r.iatMs);
+        hi = Math.max(hi, r.expMs);
+      }
+      for (const m of ms) {
+        const t = fromInputValue(m.value);
+        if (t != null) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
+      }
+      const span = Math.max(hi - lo, 60000);
+      const pad = span * 0.06;
+      return { lo: lo - pad, hi: hi + pad };
+    });
+
+    function pct(ms) {
+      const { lo, hi } = domain();
+      const span = hi - lo || 1;
+      return Math.min(100, Math.max(0, ((ms - lo) / span) * 100));
+    }
+
+    function App() {
+      function onInput(e) {
+        setRaw(e.target.value);
+      }
+
+      return html`
+        <h1>Token TTL Visualizer</h1>
+        <p class="subtitle">
+          Paste a JWT or the <code>{ token, idToken }</code> JSON blob. Decoded
+          locally in your browser — nothing is sent anywhere.
+        </p>
+
+        <div class="panel">
+          <textarea
+            placeholder="Paste a JWT, or the { token, idToken, refreshToken, expiresAfter } JSON blob..."
+            onInput=${onInput}
+            onPaste=${(e) => setTimeout(() => setRaw(e.target.value), 0)}
+          ></textarea>
+
+          ${() => parsed().error ? html`<div class="error-box">⚠️ ${parsed().error}</div>` : null}
+        </div>
+
+        <div class="panel">
+          <div class="card-title">Planned activities</div>
+          <div class="hint">
+            Pick a date/time for each API call (or other activity) you're
+            planning. Every one you add gets its own line across the chart
+            below, so you can see at a glance which tokens will still be
+            valid at that moment.
+          </div>
+
+          <${For} each=${markers}>
+            ${(m) => html`
+              <div class="marker-row">
+                <span class="swatch" style=${`background: ${m.color}`}></span>
+                <input
+                  type="datetime-local"
+                  value=${m.value}
+                  onInput=${(e) => updateMarker(m.id, e.target.value)}
+                />
+                <button class="icon-btn" title="Remove" onClick=${() => removeMarker(m.id)}>×</button>
+              </div>
+            `}
+          <//>
+
+          <button class="add-btn" onClick=${addMarker}>+ Add planned time</button>
+        </div>
+
+        <${Show} when=${() => parsed().tokens.length > 0} fallback=${html`<div class="empty">Paste a token above to see its lifetime.</div>`}>
+          <div class="panel">
+            <${GanttChart} />
+          </div>
+        <//>
+      `;
+    }
+
+    function GanttChart() {
+      return html`
+        <div class="legend">
+          <${For} each=${baseRows}>
+            ${(r) => html`<div class="legend-item"><span class="swatch" style=${`background:${r.color}`}></span>${r.entry.label}</div>`}
+          <//>
+        </div>
+
+        <div class="gantt-wrap">
+          <div class="gantt-rows">
+            <${For} each=${rows}>
+              ${(r) => html`<${GanttRow} row=${r} />`}
+            <//>
+          </div>
+
+          <div class="gantt-overlay">
+            <div
+              class="gantt-vline now-line"
+              style=${() => `left: ${pct(now())}%;`}
+              title=${() => "Now — " + fmtClock(new Date(now()))}
+            >
+              <span class="tag">now</span>
+            </div>
+            <${For} each=${markers}>
+              ${(m) => {
+                const t = fromInputValue(m.value);
+                if (t == null) return null;
+                return html`
+                  <div
+                    class="gantt-vline"
+                    style=${() => `left: ${pct(t)}%; background:${m.color};`}
+                    title=${fmtClock(new Date(t))}
+                  >
+                    <span class="tag" style=${`background:${m.color}`}>${fmtClock(new Date(t))}</span>
+                  </div>
+                `;
+              }}
+            <//>
+          </div>
+
+          <${RefreshOverlay} />
+        </div>
+
+        <div class="gantt-axis">
+          <span>${() => fmtClock(new Date(domain().lo))}</span>
+          <span>${() => fmtClock(new Date(domain().hi))}</span>
+        </div>
+
+        <${Show} when=${() => markers().length > 0}>
+          <div class="results">
+            <${For} each=${markers}>
+              ${(m) => {
+                const t = fromInputValue(m.value);
+                return html`
+                  <div class="result-group">
+                    <div class="result-head">
+                      <span class="swatch" style=${`background:${m.color}`}></span>
+                      <span>Planned activity — ${t == null ? "invalid date" : fmtClock(new Date(t))}</span>
+                    </div>
+                    <div class="result-chips">
+                      <${For} each=${rows}>
+                        ${(r) => {
+                          if (t == null) return null;
+                          const delta = (r.expMs - t) / 1000;
+                          const ok = delta >= 0;
+                          return html`
+                            <span class=${`badge ${ok ? "good" : "critical"}`}>
+                              ${ok ? "✅" : "⚠️"} ${r.entry.label}:
+                              ${ok ? `expires ${fmtDuration(delta)} after` : `expired ${fmtDuration(-delta)} before`}
+                            </span>
+                          `;
+                        }}
+                      <//>
+                    </div>
+                  </div>
+                `;
+              }}
+            <//>
+          </div>
+        <//>
+      `;
+    }
+
+    function GanttRow(props) {
+      const r = props.row;
+      const remainingSeconds = () => (r.expMs - now()) / 1000;
+      const ttlSeconds = () => (r.expMs - r.iatMs) / 1000;
+      const label = r.gen > 0 ? `${r.entry.label} ↻${r.gen}` : r.entry.label;
+
+      const state = createMemo(() => {
+        if (r.invalidatedAt != null) return "invalidated";
+        const rem = remainingSeconds();
+        if (rem <= 0) return "expired";
+        const frac = rem / Math.max(ttlSeconds(), 1);
+        return frac <= 0.2 ? "warn" : "good";
+      });
+
+      const barLeft = () => pct(r.iatMs);
+      const barWidth = () => Math.max(0.5, pct(r.expMs) - pct(r.iatMs));
+      // Elapsed/active portion stops at invalidation (refresh), expiry, or now —
+      // whichever comes first; a ghost segment fills the gap up to the token's
+      // original exp so you can see how much lifetime the refresh cut away.
+      const activeEndMs = () => Math.min(r.invalidatedAt ?? Infinity, now(), r.expMs);
+      const elapsedWidth = createMemo(() => {
+        const span = r.expMs - r.iatMs;
+        if (span <= 0) return 100;
+        const frac = (activeEndMs() - r.iatMs) / span;
+        return Math.min(100, Math.max(0, frac * 100));
+      });
+      const ghostLeft = () => elapsedWidth();
+      const ghostWidth = createMemo(() => {
+        if (r.invalidatedAt == null) return 0;
+        const span = r.expMs - r.iatMs;
+        if (span <= 0) return 0;
+        const frac = (r.expMs - activeEndMs()) / span;
+        return Math.min(100, Math.max(0, frac * 100));
+      });
+
+      return html`
+        <div class="gantt-row">
+          <div class="gantt-label-row" style="flex: 0 0 112px; width: 112px;">
+            <div class="gantt-label" title=${label}>${label}</div>
+            ${() => r.isLastGen ? html`
+              <button
+                class="refresh-btn"
+                title=${() => r.invalidatedAt != null ? "Superseded" : "Simulate a refresh: invalidate this access token now and issue a new one"}
+                disabled=${() => r.invalidatedAt != null}
+                onClick=${r.onRefresh}
+              >⟳</button>
+            ` : null}
+          </div>
+          <div class=${() => `gantt-remaining ${state()}`}>
+            ${() => {
+              if (r.invalidatedAt != null) return "invalidated";
+              return remainingSeconds() > 0 ? fmtDuration(remainingSeconds()) + " left" : "expired " + fmtDuration(-remainingSeconds()) + " ago";
+            }}
+          </div>
+          <div
+            class="gantt-track"
+            title=${() => `${label} — issued ${fmtClock(new Date(r.iatMs))}, ${r.invalidatedAt != null ? "invalidated " + fmtClock(new Date(r.invalidatedAt)) + " (would've expired " + fmtClock(new Date(r.expMs)) + ")" : "expires " + fmtClock(new Date(r.expMs))}`}
+          >
+            <div class="gantt-bar" style=${() => `left: ${barLeft()}%; width: ${barWidth()}%; background: ${r.color};`}>
+              <div class="elapsed" style=${() => `left:0; width:${elapsedWidth()}%; background:${r.color};`}></div>
+              ${() => r.invalidatedAt == null ? html`<div class="remaining-fill" style=${() => `left:${elapsedWidth()}%; right:0; background:${r.color}; opacity:0.35;`}></div>` : null}
+              ${() => ghostWidth() > 0 ? html`<div class="ghost-segment" style=${() => `left:${ghostLeft()}%; width:${ghostWidth()}%;`}></div>` : null}
+              ${() => r.invalidatedAt != null ? html`<div class="invalidated-cut" style=${() => `left:${elapsedWidth()}%;`}></div>` : null}
+              ${() => state() === "expired" ? html`<span class="gantt-expired-flag" title="Expired">⚠️</span>` : null}
+              ${() => state() === "invalidated" ? html`<span class="gantt-expired-flag" title="Invalidated by refresh">🔁</span>` : null}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ---- Refresh toast: HTML-in-canvas when supported, plain DOM otherwise ----
+    // See https://developer.chrome.com/docs/web-platform/html-in-canvas — a
+    // <canvas content="drawable"> composites its `drawable` descendants via
+    // ctx.drawElementImage() instead of rasterizing them yourself. Shipped in
+    // Chrome 157+; everywhere else we just show the same toast as a normal
+    // absolutely-positioned element with a CSS animation.
+    function RefreshOverlay() {
+      // Solid's `html` tagged template auto-invokes any function-valued prop
+      // (the same gotcha `now`/`markers` were hoisted to module scope for
+      // above) — so a `ref=${fn}` callback gets called with no arguments
+      // instead of the element. Fixed ids + onMount/getElementById sidestep
+      // it; only one RefreshOverlay is ever mounted at a time.
+      onMount(() => {
+        const canvasEl = document.getElementById("refresh-canvas");
+        if (!canvasEl) return; // HTML-in-canvas unsupported — DOM fallback branch rendered instead
+
+        canvasEl.setAttribute("content", "drawable");
+        const ctx = canvasEl.getContext("2d");
+
+        // CSS-pixel-sized backing store (no devicePixelRatio scaling): keeps
+        // drawElementImage's dx/dy directly comparable to getBoundingClientRect,
+        // which is what we use below to mirror the live element exactly.
+        const resize = () => {
+          const rect = canvasEl.parentElement.getBoundingClientRect();
+          canvasEl.width = Math.max(1, Math.round(rect.width));
+          canvasEl.height = Math.max(1, Math.round(rect.height));
+        };
+        resize();
+        new ResizeObserver(resize).observe(canvasEl.parentElement);
+
+        canvasEl.addEventListener("paint", () => {
+          ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+          const toastEl = document.getElementById("refresh-toast");
+          if (toast() && toastEl) {
+            const cr = canvasEl.getBoundingClientRect();
+            const tr = toastEl.getBoundingClientRect();
+            ctx.drawElementImage(toastEl, tr.left - cr.left, tr.top - cr.top);
+          }
+        });
+
+        let pumping = false;
+        createEffect(() => {
+          if (toast() && !pumping) {
+            pumping = true;
+            const step = () => {
+              if (!toast()) { pumping = false; return; }
+              canvasEl.requestPaint();
+              requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+          }
+        });
+      });
+
+      return html`
+        <${Show}
+          when=${() => HTML_IN_CANVAS_SUPPORTED}
+          fallback=${html`
+            <${For} each=${() => (toast() ? [toast()] : [])}>
+              ${(t) => html`
+                <div class="refresh-toast-dom animate">
+                  <div class="tt-title">🔄 ${t.title}</div>
+                  <${For} each=${t.lines}>
+                    ${(line) => html`<div class=${`tt-line ${line.cls}`}>${line.text}</div>`}
+                  <//>
+                </div>
+              `}
+            <//>
+          `}
+        >
+          <canvas id="refresh-canvas" class="refresh-canvas"></canvas>
+          <${For} each=${() => (toast() ? [toast()] : [])}>
+            ${(t) => html`
+              <div id="refresh-toast" class="refresh-toast-dom animate" drawable>
+                <div class="tt-title">🔄 ${t.title}</div>
+                <${For} each=${t.lines}>
+                  ${(line) => html`<div class=${`tt-line ${line.cls}`}>${line.text}</div>`}
+                <//>
+              </div>
+            `}
+          <//>
+        <//>
+      `;
+    }
+
+    render(() => html`<${App} />`, document.getElementById("app"));
+  </script>
+</body>
+</html>
