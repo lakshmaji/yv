@@ -5,9 +5,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "vitest run"
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration --project ui"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@sentry/browser": "^10.73.0",
     "animejs": "^4.5.0",
     "chart.js": "^4.5.1",
@@ -17,6 +19,8 @@
   },
   "devDependencies": {
     "@sentry/vite-plugin": "^5.4.0",
+    "@solidjs/testing-library": "^0.8.10",
+    "@vitest/web-worker": "^3",
     "jsdom": "^30.0.1",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",

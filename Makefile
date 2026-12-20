@@ -28,7 +28,7 @@ else
   WEBKIT_DEV := libwebkit2gtk-4.0-dev
 endif
 
-.PHONY: run install fmt test test-go test-frontend build dmg dmg-background \
+.PHONY: run install fmt test test-go test-frontend test-integration build dmg dmg-background \
         appicon build-windows installer-windows embed-update-key \
         deps-linux build-linux run-linux deb install-linux uninstall-linux \
         doctor-linux update-keys appimage
@@ -46,7 +46,7 @@ endif
 fmt:
 	gofmt -w $(shell find . -name "*.go" -not -path "*/wailsjs/*")
 
-test: test-go test-frontend
+test: test-go test-frontend test-integration
 
 # ./... rather than ./internal/... so the root package's tests run too — the
 # Wails-bound facade has logic worth covering (share payload construction).
@@ -58,6 +58,11 @@ test-go:
 
 test-frontend:
 	cd frontend && bun run test
+
+# Frontend modules wired together for real: PGlite running in Node, the
+# simulation worker, and components rendered into jsdom.
+test-integration:
+	cd frontend && bun run test:integration
 
 build: $(WAILS)
 	$(WAILS) build -platform darwin/arm64 -ldflags "$(LDFLAGS)"

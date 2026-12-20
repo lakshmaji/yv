@@ -1,0 +1,140 @@
+import type { PGliteInterface } from '@electric-sql/pglite';
+
+// Versioned schema for the board database.
+//
+// Append only: a released migration is never edited, because a snapshot on
+// someone's disk has already run it. Each migration runs in its own
+// transaction together with the schema_version bump, so a failure leaves the
+// database at the previous version rather than half migrated.
+
+export interface Migration {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+
+export const migrations: Migration[] = [
+  {
+    version: 1,
+    name: 'boards',
+    sql: `
+      CREATE TABLE boards (
+        id          text PRIMARY KEY,
+        name        text NOT NULL,
+        description text NOT NULL DEFAULT '',
+        created_at  timestamptz NOT NULL DEFAULT now(),
+        updated_at  timestamptz NOT NULL DEFAULT now()
+      );
+
+      -- (board_id, id) keys: element ids are only unique within a board,
+      -- which is what lets an imported board keep its file's ids.
+      CREATE TABLE elements (
+        board_id    text NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+        id          text NOT NULL,
+        parent_id   text,
+        level       text NOT NULL CHECK (level IN ('context','container','component','code')),
+        catalog_id  text,
+        name        text NOT NULL,
+        description text,
+        technology  text,
+        props       jsonb,
+        x real, y real, w real, h real,
+        ord         integer NOT NULL,
+        PRIMARY KEY (board_id, id),
+        FOREIGN KEY (board_id, parent_id) REFERENCES elements(board_id, id) ON DELETE CASCADE
+      );
+      CREATE INDEX elements_parent ON elements(board_id, parent_id);
+
+      CREATE TABLE relations (
+        board_id  text NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+        id        text NOT NULL,
+        from_id   text NOT NULL,
+        to_id     text NOT NULL,
+        protocol  text,
+        mode      text CHECK (mode IS NULL OR mode IN ('', 'async')),
+        label     text,
+        ord       integer NOT NULL,
+        PRIMARY KEY (board_id, id),
+        FOREIGN KEY (board_id, from_id) REFERENCES elements(board_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (board_id, to_id)   REFERENCES elements(board_id, id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE workflows (
+        board_id  text NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+        id        text NOT NULL,
+        name      text NOT NULL,
+        entry_id  text NOT NULL,
+        request   jsonb NOT NULL,
+        seed      bigint,
+        ord       integer NOT NULL,
+        PRIMARY KEY (board_id, id),
+        FOREIGN KEY (board_id, entry_id) REFERENCES elements(board_id, id) ON DELETE CASCADE
+      );
+
+      -- One column per scope rather than a polymorphic scope_id, so deleting
+      -- an element, relation or workflow cascades to its transforms.
+      CREATE TABLE transforms (
+        board_id    text NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+        id          text NOT NULL,
+        scope_kind  text NOT NULL CHECK (scope_kind IN ('board','element','relation','workflow')),
+        element_id  text,
+        relation_id text,
+        workflow_id text,
+        position    integer NOT NULL,
+        name        text,
+        disabled    boolean NOT NULL DEFAULT false,
+        when_expr   text,
+        ops         jsonb,
+        script      text,
+        PRIMARY KEY (board_id, id),
+        FOREIGN KEY (board_id, element_id)  REFERENCES elements(board_id, id)  ON DELETE CASCADE,
+        FOREIGN KEY (board_id, relation_id) REFERENCES relations(board_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (board_id, workflow_id) REFERENCES workflows(board_id, id) ON DELETE CASCADE,
+        CHECK (
+          (scope_kind = 'board'    AND element_id IS NULL AND relation_id IS NULL AND workflow_id IS NULL) OR
+          (scope_kind = 'element'  AND element_id IS NOT NULL AND relation_id IS NULL AND workflow_id IS NULL) OR
+          (scope_kind = 'relation' AND relation_id IS NOT NULL AND element_id IS NULL AND workflow_id IS NULL) OR
+          (scope_kind = 'workflow' AND workflow_id IS NOT NULL AND element_id IS NULL AND relation_id IS NULL)
+        )
+      );
+
+      -- Past replays, so the time machine can reopen one exactly as it ran.
+      CREATE TABLE runs (
+        board_id    text NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+        id          text NOT NULL,
+        workflow_id text NOT NULL,
+        created_at  timestamptz NOT NULL DEFAULT now(),
+        seed        bigint,
+        trace       jsonb NOT NULL,
+        PRIMARY KEY (board_id, id),
+        FOREIGN KEY (board_id, workflow_id) REFERENCES workflows(board_id, id) ON DELETE CASCADE
+      );
+    `,
+  },
+];
+
+/** The version a fully migrated database reports. */
+export const latestVersion = migrations[migrations.length - 1].version;
+
+/**
+ * Brings db up to latestVersion. Safe to call on every open: applied
+ * migrations are skipped. A database newer than this build is refused rather
+ * than written to — an older build touching a newer schema loses data.
+ */
+export async function migrate(db: PGliteInterface): Promise<number> {
+  await db.exec(`CREATE TABLE IF NOT EXISTS schema_version (version integer NOT NULL)`);
+  const { rows } = await db.query<{ version: number }>(`SELECT max(version) AS version FROM schema_version`);
+  const current = rows[0]?.version ?? 0;
+  if (current > latestVersion) {
+    throw new Error(`board database is schema v${current}; this build understands up to v${latestVersion}`);
+  }
+  for (const m of migrations) {
+    if (m.version <= current) continue;
+    await db.transaction(async (tx) => {
+      await tx.exec(m.sql);
+      await tx.query(`INSERT INTO schema_version (version) VALUES ($1)`, [m.version]);
+    });
+  }
+  return latestVersion;
+}

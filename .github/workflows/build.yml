@@ -135,6 +135,10 @@ jobs:
         working-directory: frontend
         run: bun run test
 
+      - name: Frontend integration tests
+        working-directory: frontend
+        run: bun run test:integration
+
   # ── Builds ──────────────────────────────────────────────────────────────
   build:
     name: Build ${{ matrix.name }}

@@ -38,9 +38,43 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
   },
-  // Unit tests cover pure logic only (no DOM), so the node environment is enough.
+  // PGlite ships its own WASM and data bundles and loads them relative to its
+  // module URL; pre-bundling would rewrite that URL and break the load.
+  optimizeDeps: {
+    exclude: ['@electric-sql/pglite'],
+  },
+  worker: {
+    format: 'es',
+  },
   test: {
-    environment: 'node',
-    include: ['src/**/*.test.ts'],
+    projects: [
+      // Pure logic, no DOM.
+      {
+        extends: true,
+        test: { name: 'unit', environment: 'node', include: ['src/**/*.test.ts'] },
+      },
+      // Real modules wired together: PGlite in Node, the simulation worker.
+      {
+        extends: true,
+        test: {
+          name: 'integration',
+          environment: 'node',
+          include: ['src/**/*.int.test.ts'],
+          testTimeout: 30000,
+          hookTimeout: 30000,
+        },
+      },
+      // Components rendered into jsdom.
+      {
+        extends: true,
+        resolve: { conditions: ['development', 'browser'] },
+        test: {
+          name: 'ui',
+          environment: 'jsdom',
+          include: ['src/**/*.int.test.tsx'],
+          testTimeout: 30000,
+        },
+      },
+    ],
   },
 });
