@@ -1,35 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import notice from './icons/NOTICE.md?raw';
-import { bundledIcon, bundledIconSlugs } from './icons';
+import { bundledIcon, bundledIconIds } from './icons';
 import { allEntries, entryIcon, paletteGroups, providers, searchEntries } from './registry';
 
 const entries = allEntries();
-const used = new Set(entries.map((e) => e.icon).filter(Boolean));
+const ids = new Set(entries.map((e) => e.id));
 
 describe('bundled icons', () => {
-  it.each(entries.filter((e) => e.icon).map((e) => [e.id, e.icon!] as const))('%s draws %s, which is bundled', (_, slug) => {
-    expect(bundledIcon(slug)?.url).toBeTruthy();
-  });
-
   it('every AWS component has its icon', () => {
     const missing = entries.filter((e) => e.provider === 'aws' && !entryIcon(e)).map((e) => e.id);
     expect(missing).toEqual([]);
   });
 
-  it.each(bundledIconSlugs())('%s is used by an entry and has a licence in NOTICE.md', (slug) => {
-    expect(used.has(slug), 'an unused icon is weight with no purpose').toBe(true);
-    const row = notice.split('\n').find((l) => l.startsWith(`| \`${slug}.svg\``));
+  it.each(bundledIconIds())('%s belongs to a catalog entry and has a licence in NOTICE.md', (id) => {
+    expect(ids.has(id), 'an icon no entry uses is weight with no purpose').toBe(true);
+    const row = notice.split('\n').find((l) => l.startsWith(`| \`${id}.svg\``));
     expect(row, 'every shipped icon must be attributed').toBeDefined();
     expect(row!.split('|')[3].trim()).not.toBe('');
   });
 
-  const plates: { slug: string; plate: boolean }[] = [
-    { slug: 'apache-kafka', plate: true },
-    { slug: 'traefik', plate: true },
-    { slug: 'aws-amazon-simple-storage-service', plate: false },
+  const plates: { id: string; plate: boolean }[] = [
+    { id: 'generic.kafka', plate: true },
+    { id: 'generic.traefik', plate: true },
+    { id: 'aws.s3', plate: false },
   ];
-  it.each(plates)('$slug plate=$plate', ({ slug, plate }) => {
-    expect(bundledIcon(slug)?.plate).toBe(plate);
+  it.each(plates)('$id plate=$plate', ({ id, plate }) => {
+    expect(bundledIcon(id)?.plate).toBe(plate);
+  });
+
+  it('no catalog file names the source library', async () => {
+    // The seam that lets yv replace thesvg: only the fetch script knows it.
+    const sources = import.meta.glob(['./*.ts', '!./*.test.ts', '!./icons.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    for (const [file, text] of Object.entries(sources)) expect(text, file).not.toMatch(/thesvg|aws-amazon-|aws-aws-/);
   });
 
   it('an unknown or missing icon is undefined, so the badge is drawn instead', () => {

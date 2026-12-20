@@ -15,8 +15,6 @@ export interface CatalogEntry {
   label: string;
   /** Up to four characters drawn as the node's badge when it has no icon. */
   badge: string;
-  /** A bundled icon (a file in ./icons, without .svg), or a custom icon id. */
-  icon?: string;
   /** The palette group inside its provider: "Databases", "Integration"… */
   category: string;
   kind: ComponentKind;

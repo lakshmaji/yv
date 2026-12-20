@@ -67,7 +67,7 @@ export function instantiate(entry: CatalogEntry, o: PlaceOptions): BoardElement 
 
 /** The icon to draw for an entry, if it has one. */
 export function entryIcon(entry: CatalogEntry | undefined): IconRef | undefined {
-  return bundledIcon(entry?.icon);
+  return bundledIcon(entry?.id);
 }
 
 export interface PaletteGroup {

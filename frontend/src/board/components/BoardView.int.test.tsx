@@ -241,7 +241,7 @@ describe('icons and palette groups', () => {
     fireEvent.click(card('Shop Platform'));
     await waitFor(() => expect(visible()).toContain('Cognito'));
     const img = card('Cognito').querySelector<HTMLImageElement>('img.glyph');
-    expect(img?.getAttribute('src')).toMatch(/aws-amazon-cognito\.svg/);
+    expect(img?.getAttribute('src')).toMatch(/aws\.cognito\.svg/);
     expect(card('Notification worker').querySelector('img.glyph')).toBeNull();
     expect(card('Notification worker').querySelector('.node-badge')?.textContent).toBe('WRK');
   });
