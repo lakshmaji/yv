@@ -1,7 +1,16 @@
+import { createSignal, Show } from 'solid-js';
+import { customUsedBy } from '../catalog/custom';
 import { useBoard } from './context';
+import ExportDialog from './ExportDialog';
 
 export default function Toolbar() {
   const s = useBoard();
+  const [warn, setWarn] = createSignal<{ id: string; label: string }[] | null>(null);
+  const exportBoard = () => {
+    const used = customUsedBy(s.board()?.elements ?? []);
+    if (used.length) setWarn(used);
+    else void s.exportCurrent();
+  };
   const mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
   const mod = mac ? '⌘' : 'Ctrl+';
   return (
@@ -27,7 +36,19 @@ export default function Toolbar() {
       <button class="icon-btn" disabled={!s.focus()} onClick={() => s.up()} title="Up a level (Esc)">↑</button>
       <button class="icon-btn" disabled={!s.canUndo()} onClick={() => s.undo()} title={`Undo (${mod}Z)`}>↶</button>
       <button class="icon-btn" disabled={!s.canRedo()} onClick={() => s.redo()} title={`Redo (${mod}⇧Z)`}>↷</button>
-      <button class="text-btn" onClick={() => void s.exportCurrent()} title="Export as YAML">Export</button>
+      <button class="text-btn" onClick={exportBoard} title="Export as YAML">Export</button>
+      <Show when={warn()}>
+        {(w) => (
+          <ExportDialog
+            components={w()}
+            onCancel={() => setWarn(null)}
+            onExport={() => {
+              setWarn(null);
+              void s.exportCurrent();
+            }}
+          />
+        )}
+      </Show>
     </div>
   );
 }

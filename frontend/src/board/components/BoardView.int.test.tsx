@@ -1,13 +1,15 @@
 // The board UI end to end under jsdom: real PGlite, the real repo, store and
 // simulator (in-process), the DOM-overlay renderer, and only Go faked.
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openBoardDb, type BoardDb } from '../db/client';
 import { createPersister } from '../db/persist';
 import { loadBoard } from '../db/repo';
 import { simulate } from '../sim/engine';
 import { functionEvaluator } from '../sim/evaluator';
-import { createBoardStore, type BoardStore } from '../store';
+import type { CustomComponent } from '../../types';
+import { setCustomComponents } from '../catalog/custom';
+import { createBoardStore, type BoardStore, type ComponentBridge } from '../store';
 import BoardWorkspace from './BoardWorkspace';
 import { boardKeydown } from './keyboard';
 
@@ -296,5 +298,140 @@ describe('box style toggle', () => {
     expect(style()).toBe('card');
     await store.flush();
     expect((await loadBoard(db, store.board()!.id))!.nodeStyle).toBeUndefined();
+  });
+});
+
+describe("the user's own components", () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  let list: CustomComponent[];
+  let exported: number;
+  let pickError = '';
+
+  const bridge: ComponentBridge = {
+    async ListBoardComponents() {
+      return list.map((c) => ({ ...c, iconUrl: c.icon ? PNG : undefined }));
+    },
+    async SaveBoardComponent(c) {
+      if (c.kind === 'person' && !c.icon) return 'component: a person needs a picture\ncomponent: second reason';
+      list = [...list.filter((x) => x.id !== c.id), c];
+      return '';
+    },
+    async DeleteBoardComponent(id) {
+      list = list.filter((x) => x.id !== id);
+      return '';
+    },
+    async PickBoardComponentIcon() {
+      return pickError ? { error: pickError } : { icon: 'a'.repeat(64) + '.png', url: PNG };
+    },
+  };
+
+  // Remount with a store that has Go's component store behind it.
+  beforeEach(async () => {
+    cleanup();
+    store.dispose();
+    list = [];
+    exported = 0;
+    pickError = '';
+    store = createBoardStore({
+      db,
+      persister: createPersister({ dump: async () => '', save: async () => 'ok', delayMs: 60_000 }),
+      sim: { run: async (b, w) => simulate(b, w, { evaluator: functionEvaluator() }) },
+      bridge: { ImportBoard: async () => ({}), ExportBoard: async () => { exported++; return ''; } },
+      components: bridge,
+      saveDelayMs: 60_000,
+    });
+    await store.refresh();
+    render(() => <BoardWorkspace store={store} active={() => true} />);
+  });
+  afterEach(() => setCustomComponents([]));
+
+  const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+  const palette = () => document.querySelector<HTMLElement>('.palette')!;
+
+  async function makeLedger() {
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    fireEvent.input(field('Name'), { target: { value: 'Ledger DB' } });
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'db' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose image…' }));
+    await waitFor(() => expect(document.querySelector('.ce-icon img')?.getAttribute('src')).toBe(PNG));
+    fireEvent.click(screen.getByRole('button', { name: 'Add to palette' }));
+    await waitFor(() => expect(document.querySelector('.component-editor')).toBeNull());
+  }
+
+  it('makes one, which sits first in the palette with its picture and places like any other', async () => {
+    await openSample();
+    expect(screen.getByRole('button', { name: /My components/ })).toBeTruthy();
+    await makeLedger();
+    expect(list[0]).toMatchObject({ id: 'ledger-db', label: 'Ledger DB', kind: 'db', icon: 'a'.repeat(64) + '.png' });
+    expect(list[0]).not.toHaveProperty('iconUrl');
+
+    const item = within(palette()).getByRole('button', { name: 'Ledger DB' });
+    expect(item.closest('[data-provider]')?.getAttribute('data-provider')).toBe('custom');
+    expect(item.querySelector('img.glyph')?.getAttribute('src')).toBe(PNG);
+
+    fireEvent.click(item);
+    await waitFor(() => expect(visible()).toContain('Ledger DB'));
+    expect(card('Ledger DB').querySelector('img.glyph')?.getAttribute('src')).toBe(PNG);
+  });
+
+  it('shows every reason Go refused a save, and a refused picture', async () => {
+    await openSample();
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    fireEvent.input(field('Name'), { target: { value: 'Someone' } });
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'person' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to palette' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('a person needs a picture'));
+    expect(screen.getByRole('alert').textContent).toContain('second reason');
+    pickError = 'the SVG contains <script>, which icons may not';
+    fireEvent.click(screen.getByRole('button', { name: 'Choose image…' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('<script>'));
+    expect(list).toEqual([]);
+  });
+
+  it('Escape closes the editor without leaving the level behind it', async () => {
+    await openSample();
+    fireEvent.click(card('Shop Platform'));
+    await waitFor(() => expect(store.focus()).toBe('shop'));
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    // The board listens on document, the dialog on window: both see this.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(document.querySelector('.component-editor')).toBeNull();
+    expect(store.focus()).toBe('shop');
+  });
+
+  it('deleting says which boards use it; the boxes stay, without the picture', async () => {
+    await openSample();
+    await makeLedger();
+    fireEvent.click(within(palette()).getByRole('button', { name: 'Ledger DB' }));
+    await waitFor(() => expect(visible()).toContain('Ledger DB'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Ledger DB' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete…' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/Shop on AWS: 1 box/));
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(document.querySelector('.component-editor')).toBeNull());
+
+    expect(within(palette()).queryByRole('button', { name: 'Ledger DB' })).toBeNull();
+    expect(card('Ledger DB').querySelector('img.glyph')).toBeNull();
+    expect(card('Ledger DB').querySelector('.node-badge')).not.toBeNull();
+  });
+
+  it('export warns when the board uses one, and only then', async () => {
+    await openSample();
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    await waitFor(() => expect(exported).toBe(1));
+    expect(document.querySelector('.export-warning')).toBeNull();
+
+    await makeLedger();
+    fireEvent.click(within(palette()).getByRole('button', { name: 'Ledger DB' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    const dialog = await screen.findByRole('dialog', { name: /Export with your own components/ });
+    expect(dialog.textContent).toContain('Ledger DB');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(exported).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export anyway' }));
+    await waitFor(() => expect(exported).toBe(2));
   });
 });
