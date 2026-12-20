@@ -1,0 +1,336 @@
+// The zoomable canvas: picks a renderer, owns the camera, and turns pointer
+// input into navigation and edits. Everything it shows comes from the pure
+// Scene; everything it changes goes through the store.
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
+import { isUnder, type FocusId } from '../model/hierarchy';
+import { newId } from '../model/ids';
+import { getEntry } from '../catalog/registry';
+import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera } from '../render/camera';
+import { chooseRenderMode } from '../render/detect';
+import { center, type Point } from '../render/geometry';
+import { edgeAt } from '../render/hit';
+import { buildScene, focusShowing } from '../render/scene';
+import { frameInterval } from '../replay/timeline';
+import { useBoard } from './context';
+import { createReducedMotion } from './motion';
+import NodeCard from './NodeCard';
+import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
+
+export const CATALOG_MIME = 'application/x-yv-catalog';
+
+const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+export default function BoardCanvas() {
+  const s = useBoard();
+  const reduced = createReducedMotion();
+  const renderMode = chooseRenderMode(document);
+
+  let host!: HTMLDivElement;
+  const [size, setSize] = createSignal({ w: 0, h: 0 });
+  const [camera, setCamera] = createSignal<Camera>(identity);
+  const [progress, setProgress] = createSignal(1);
+  const [connect, setConnect] = createSignal<{ from: string; to: Point } | null>(null);
+  let userMoved = false;
+
+  const scene = createMemo(() => {
+    const b = s.board();
+    return b ? buildScene(b, s.hierarchy(), s.focus(), s.frame() ?? undefined, progress()) : null;
+  });
+  const nodeIds = createMemo(() => scene()?.nodes.map((n) => n.id) ?? [], [], { equals: sameIds });
+  const nodeById = createMemo(() => new Map(scene()?.nodes.map((n) => [n.id, n]) ?? []));
+
+  const toWorld = (e: { clientX: number; clientY: number }): Point => {
+    const r = host.getBoundingClientRect();
+    return screenToWorld(camera(), { x: e.clientX - r.left, y: e.clientY - r.top });
+  };
+
+  // ── size ──────────────────────────────────────────────────────────────
+  onMount(() => {
+    const measure = () => setSize({ w: host.clientWidth, h: host.clientHeight });
+    measure();
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(host);
+      onCleanup(() => ro.disconnect());
+    }
+  });
+
+  // ── camera: fit on focus change, with a drill tween ───────────────────
+  let raf = 0;
+  const cancelTween = () => raf && cancelAnimationFrame(raf);
+  onCleanup(cancelTween);
+
+  const tween = (from: Camera, to: Camera, ms = 320) => {
+    cancelTween();
+    if (reduced() || typeof requestAnimationFrame !== 'function') return setCamera(to);
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / ms);
+      setCamera(lerpCamera(from, to, t));
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    setCamera(from);
+    raf = requestAnimationFrame(step);
+  };
+
+  const fit = () => {
+    const sc = untrack(scene);
+    if (!sc || !size().w) return;
+    userMoved = false;
+    setCamera(fitRect(sc.bounds, size()));
+  };
+
+  let lastFocus: FocusId | undefined;
+  let lastBoard: string | undefined;
+  createEffect(
+    on([() => s.focus(), () => s.board()?.id], ([focus, boardId]) => {
+      const sc = untrack(scene);
+      const v = untrack(size);
+      if (!sc || !v.w) return;
+      const target = fitRect(sc.bounds, v);
+      const prev = lastFocus;
+      const sameBoard = lastBoard === boardId;
+      lastFocus = focus;
+      lastBoard = boardId;
+      userMoved = false;
+      if (!sameBoard || prev === undefined || prev === focus) return setCamera(target);
+      // Going down zooms in from further out; going up zooms out from closer.
+      const h = untrack(s.hierarchy);
+      const deeper = focus !== null && (prev === null || isUnder(h, focus, prev));
+      const mid = { x: v.w / 2, y: v.h / 2 };
+      tween(zoomAt(target, mid, deeper ? 0.55 : 1.8), target);
+    }),
+  );
+  // First real size, and resizes while the user has not moved the view.
+  createEffect(on(size, (v) => {
+    if (v.w && (!userMoved || lastFocus === undefined)) {
+      if (lastFocus === undefined) {
+        lastFocus = untrack(s.focus);
+        lastBoard = untrack(() => s.board()?.id);
+      }
+      fit();
+    }
+  }));
+
+  // ── playback ──────────────────────────────────────────────────────────
+  createEffect(() => {
+    if (!s.timeline().playing || typeof requestAnimationFrame !== 'function') {
+      setProgress(1);
+      return;
+    }
+    let start = performance.now();
+    let id = 0;
+    const loop = (now: number) => {
+      const t = (now - start) / frameInterval(untrack(s.timeline).speed);
+      if (t >= 1) {
+        start = now;
+        s.replay({ type: 'tick' });
+        setProgress(reduced() ? 1 : 0);
+      } else {
+        setProgress(reduced() ? 1 : t);
+      }
+      id = requestAnimationFrame(loop);
+    };
+    setProgress(reduced() ? 1 : 0);
+    id = requestAnimationFrame(loop);
+    onCleanup(() => cancelAnimationFrame(id));
+  });
+
+  // ── pointer: pan, select edges ────────────────────────────────────────
+  const onBackgroundPointerDown = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    const start = { x: e.clientX, y: e.clientY };
+    let last = start;
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 3) moved = true;
+      if (!moved) return;
+      setCamera((c) => pan(c, ev.clientX - last.x, ev.clientY - last.y));
+      last = { x: ev.clientX, y: ev.clientY };
+      userMoved = true;
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (moved) return;
+      const sc = scene();
+      const hit = sc && edgeAt(sc, toWorld(ev), 8 / camera().k);
+      s.setSelection(hit ? { kind: 'relation', id: hit.relationIds[0] } : null);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const r = host.getBoundingClientRect();
+    setCamera((c) => zoomAt(c, { x: e.clientX - r.left, y: e.clientY - r.top }, Math.exp(-e.deltaY * 0.0015)));
+    userMoved = true;
+  };
+
+  // ── nodes: open, select, move, connect ────────────────────────────────
+  let suppressClick = false;
+
+  const onActivate = (id: string) => {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    const n = nodeById().get(id);
+    if (!n) return;
+    if (n.ghost) {
+      // A neighbour from outside: go to where it lives.
+      s.focusTo(focusShowing(s.hierarchy(), id));
+      s.setSelection({ kind: 'element', id });
+      return;
+    }
+    if (s.mode() === 'edit' || !s.drill(id)) s.setSelection({ kind: 'element', id });
+  };
+
+  const onOpen = (id: string) => {
+    if (!s.drill(id)) s.setSelection({ kind: 'element', id });
+  };
+
+  const onDragStart = (id: string, e: PointerEvent) => {
+    const n = nodeById().get(id);
+    if (!n) return;
+    const start = { x: e.clientX, y: e.clientY };
+    const origin = { x: n.rect.x, y: n.rect.y };
+    const key = `drag:${id}:${performance.now()}`;
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      const dx = (ev.clientX - start.x) / camera().k;
+      const dy = (ev.clientY - start.y) / camera().k;
+      if (!moved && Math.hypot(dx, dy) < 3) return;
+      moved = true;
+      s.edit({ type: 'moveElement', id, x: Math.round(origin.x + dx), y: Math.round(origin.y + dy) }, key);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (moved) suppressClick = true;
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const onConnectStart = (from: string, e: PointerEvent) => {
+    setConnect({ from, to: toWorld(e) });
+    const move = (ev: PointerEvent) => setConnect({ from, to: toWorld(ev) });
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setConnect(null);
+      const target = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)
+        ?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
+      const b = s.board();
+      if (!target || target === from || !b) return;
+      const id = newId(`${from}-${target}`, new Set(b.relations.map((r) => r.id)));
+      const protocol = getEntry(s.hierarchy().byId.get(from)?.catalogId)?.protocols[0];
+      if (s.edit({ type: 'addRelation', relation: { id, from, to: target, protocol } })) {
+        s.setSelection({ kind: 'relation', id });
+      }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const drawConnect = (ctx: CanvasRenderingContext2D) => {
+    const c = connect();
+    const n = c && nodeById().get(c.from);
+    if (!c || !n) return;
+    const a = center(n.rect);
+    ctx.save();
+    ctx.strokeStyle = '#58a6ff';
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(c.to.x, c.to.y);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  // ── palette drop ──────────────────────────────────────────────────────
+  const onDragOver = (e: DragEvent) => {
+    if (e.dataTransfer?.types.includes(CATALOG_MIME)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  };
+  const onDrop = (e: DragEvent) => {
+    const id = e.dataTransfer?.getData(CATALOG_MIME);
+    if (!id) return;
+    e.preventDefault();
+    const p = toWorld(e);
+    s.place(id, { x: p.x - 100, y: p.y - 48 });
+  };
+
+  // Where the palette's click-to-add puts things: the middle of the view.
+  s.setPlacementHint(() => {
+    const v = size();
+    const p = screenToWorld(camera(), { x: v.w / 2, y: v.h / 2 });
+    return { x: p.x - 100 + Math.round(Math.random() * 40), y: p.y - 48 + Math.round(Math.random() * 40) };
+  });
+
+  const surface = renderMode === 'html-in-canvas' ? HtmlInCanvasSurface : DomOverlaySurface;
+
+  return (
+    <div class="board-canvas" ref={host} onWheel={onWheel} onDragOver={onDragOver} onDrop={onDrop}>
+      <Show when={scene()}>
+        {(sc) => (
+          <>
+            <Dynamic
+              component={surface}
+              scene={sc()}
+              camera={camera()}
+              size={size()}
+              overlay={drawConnect}
+              nodeIds={nodeIds()}
+              nodeRect={(id: string) => nodeById().get(id)?.rect ?? { x: 0, y: 0, w: 0, h: 0 }}
+              renderNode={(id: string) => (
+                <Show when={nodeById().get(id)}>
+                  {(n) => (
+                    <NodeCard
+                      node={n()}
+                      selected={s.selection()?.kind === 'element' && (s.selection() as { id: string }).id === id}
+                      editing={s.mode() === 'edit'}
+                      onActivate={onActivate}
+                      onOpen={onOpen}
+                      onDragStart={onDragStart}
+                      onConnectStart={onConnectStart}
+                    />
+                  )}
+                </Show>
+              )}
+              onBackgroundPointerDown={onBackgroundPointerDown}
+            />
+            <Show when={sc().nodes.filter((n) => !n.ghost).length === 0}>
+              <div class="board-hint">
+                Nothing here yet. Drag a component from the palette, or click one to add it.
+              </div>
+            </Show>
+            <Show when={sc().offscreen}>
+              {(id) => (
+                <div class="board-hint board-hint-packet">
+                  The packet is at <b>{s.hierarchy().byId.get(id())?.name ?? id()}</b>, not visible from here.{' '}
+                  <button class="link" onClick={() => s.focusTo(focusShowing(s.hierarchy(), id()))}>Go there</button>
+                </div>
+              )}
+            </Show>
+          </>
+        )}
+      </Show>
+      <div class="board-hud">
+        <span class="hud-renderer" title={renderMode === 'html-in-canvas'
+          ? 'Drawn with HTML-in-Canvas'
+          : 'This webview has no HTML-in-Canvas, so boxes are HTML laid over a canvas'}>
+          {renderMode === 'html-in-canvas' ? 'HTML-in-Canvas' : 'HTML overlay'}
+        </span>
+        <span class="hud-zoom">{Math.round(camera().k * 100)}%</span>
+        <button class="hud-btn" onClick={fit} title="Fit to view">Fit</button>
+      </div>
+    </div>
+  );
+}
