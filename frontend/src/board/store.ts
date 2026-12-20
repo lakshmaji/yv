@@ -136,6 +136,9 @@ export function createBoardStore(deps: BoardStoreDeps) {
         setHistory(startHistory(b));
         resetView();
       });
+      // A board with workflows opens ready to run its first one.
+      const first = b.workflows?.[0];
+      if (first) await selectWorkflow(first.id);
     };
 
     const close = async () => {
