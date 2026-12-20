@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CustomComponent } from '../../types';
-import { customLatencies, customUsedBy, defaultBadge, setCustomComponents, slugFor, toEntry } from './custom';
+import { customLatencies, customUsedBy, defaultBadge, setCustomComponents, setDesignIcons, slugFor, toEntry } from './custom';
 import { allEntries, entryIcon, getEntry, instantiate, paletteGroups, searchEntries } from './registry';
 
 const ledger: CustomComponent = {
@@ -10,7 +10,10 @@ const ledger: CustomComponent = {
 };
 const plain: CustomComponent = { id: 'relay', label: 'relay', kind: 'service', level: 'component', category: 'Edge' };
 
-afterEach(() => setCustomComponents([]));
+afterEach(() => {
+  setCustomComponents([]);
+  setDesignIcons(new Map());
+});
 
 describe('defaultBadge', () => {
   it.each([
@@ -103,5 +106,27 @@ describe('customUsedBy', () => {
   it.each(cases)('$name', ({ loaded, elements, want }) => {
     setCustomComponents(loaded);
     expect(customUsedBy(elements)).toEqual(want);
+  });
+});
+
+describe('a component drawn from a design', () => {
+  const drawn: CustomComponent = { id: 'mark', label: 'Mark', kind: 'service', level: 'container', design: 'd1' };
+  const cases: { name: string; icons: [string, string][]; c: CustomComponent; want: string | undefined }[] = [
+    { name: 'shows its design', icons: [['d1', 'data:image/svg+xml,A']], c: drawn, want: 'data:image/svg+xml,A' },
+    { name: 'a missing design shows the badge, not the upload', icons: [], c: { ...drawn, iconUrl: 'data:image/png,X' }, want: undefined },
+    { name: 'no design uses the upload', icons: [['d1', 'data:A']], c: { ...drawn, design: undefined, iconUrl: 'data:image/png,X' }, want: 'data:image/png,X' },
+  ];
+  it.each(cases)('$name', ({ icons, c, want }) => {
+    setDesignIcons(new Map(icons));
+    setCustomComponents([c]);
+    expect(getEntry('custom.mark')?.iconUrl).toBe(want);
+  });
+
+  it('redrawing the design updates the entry, without reloading components', () => {
+    setCustomComponents([drawn]);
+    setDesignIcons(new Map([['d1', 'data:v1']]));
+    expect(getEntry('custom.mark')?.iconUrl).toBe('data:v1');
+    setDesignIcons(new Map([['d1', 'data:v2']]));
+    expect(getEntry('custom.mark')?.iconUrl).toBe('data:v2');
   });
 });

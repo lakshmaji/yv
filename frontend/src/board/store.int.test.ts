@@ -2,7 +2,8 @@
 // and the real simulator (in-process), with only Go faked.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Board, BoardImportResult, CustomComponent } from '../types';
-import { customComponents, setCustomComponents } from './catalog/custom';
+import { customComponents, setCustomComponents, setDesignIcons } from './catalog/custom';
+import { getEntry } from './catalog/registry';
 import { base64ToBlob, blobToBase64, dumpBoardDb, openBoardDb, type BoardDb } from './db/client';
 import { createPersister } from './db/persist';
 import { loadBoard } from './db/repo';
@@ -38,6 +39,7 @@ beforeEach(async () => {
 afterEach(async () => {
   store.dispose();
   setCustomComponents([]);
+  setDesignIcons(new Map());
   await db.close();
 });
 
@@ -395,5 +397,68 @@ describe("the user's own components", () => {
     await store.loadComponents();
     expect(await store.saveComponent(ledger)).toEqual(['components are not available here']);
     expect((await store.pickComponentIcon()).error).toMatch(/not available/);
+  });
+});
+
+describe('designs', () => {
+  const drawn = (color: string) => ({
+    v: 1 as const,
+    items: [{ kind: 'stroke' as const, id: 's', points: [0, 0, 64, 64], color, width: 6 }],
+  });
+
+  it('a draft is not stored until saved', async () => {
+    const d = store.draftDesign();
+    expect(d.id).toMatch(/^design-[a-z0-9]{6}$/);
+    expect(d.doc.items).toEqual([]);
+    expect(store.designs()).toEqual([]);
+    expect(await store.saveDesign({ ...d, name: 'Logo' })).toBe(true);
+    expect(store.designs().map((x) => x.name)).toEqual(['Logo']);
+  });
+
+  it('saving schedules a snapshot, and the design survives a restart', async () => {
+    const d = store.draftDesign();
+    await store.saveDesign({ ...d, name: 'Mark', doc: drawn('#ff0000') });
+    await store.flush();
+    const restored = await openBoardDb(base64ToBlob(snapshots.at(-1)!));
+    const again = createBoardStore({
+      db: restored, persister: createPersister({ dump: async () => '', save: async () => 'ok', delayMs: 60_000 }),
+      sim: inProcessSim, bridge,
+    });
+    await again.refresh();
+    expect(again.designs().map((x) => [x.name, x.doc])).toEqual([['Mark', drawn('#ff0000')]]);
+    again.dispose();
+    await restored.close();
+  });
+
+  it("a component drawn from a design follows it, and loses it when it is deleted", async () => {
+    const d = store.draftDesign();
+    await store.saveDesign({ ...d, name: 'Mark', doc: drawn('#ff0000') });
+    setCustomComponents([{ id: 'mark', label: 'Mark', kind: 'service', level: 'container', design: d.id }]);
+    const url = () => getEntry('custom.mark')?.iconUrl ?? '';
+    expect(decodeURIComponent(url())).toContain('stroke="#ff0000"');
+
+    await store.saveDesign({ ...d, name: 'Mark', doc: drawn('#00ff00') });
+    expect(decodeURIComponent(url())).toContain('stroke="#00ff00"');
+    expect(store.designUsers(d.id).map((c) => c.id)).toEqual(['mark']);
+
+    await store.deleteDesign(d.id);
+    expect(url()).toBe('');
+    expect(store.designs()).toEqual([]);
+  });
+
+  const renames: { name: string; to: string; want: string }[] = [
+    { name: 'renames', to: 'Brand', want: 'Brand' },
+    { name: 'trims', to: '  Brand  ', want: 'Brand' },
+    { name: 'a blank name gets a default', to: '   ', want: 'Untitled design' },
+  ];
+  it.each(renames)('rename $name', async ({ to, want }) => {
+    const d = store.draftDesign();
+    await store.saveDesign({ ...d, name: 'Logo' });
+    expect(await store.renameDesign(d.id, to)).toBe(true);
+    expect(store.designs()[0].name).toBe(want);
+  });
+
+  it('renaming a missing design reports false', async () => {
+    expect(await store.renameDesign('ghost', 'x')).toBe(false);
   });
 });

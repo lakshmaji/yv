@@ -498,6 +498,8 @@ export interface CustomComponent {
   defaults?: Transform[];
   /** Stored icon file name, `<sha256>.<ext>`. */
   icon?: string;
+  /** Id of a drawn design (board database) used as the picture instead. */
+  design?: string;
   /** The icon as a data: URL; filled in when listed, never stored. */
   iconUrl?: string;
 }

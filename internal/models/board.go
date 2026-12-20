@@ -126,6 +126,9 @@ type CustomComponent struct {
 	Defaults    []Transform `json:"defaults,omitempty"`
 	// Icon is a file in the icons folder, named by the SHA-256 of its bytes.
 	Icon string `json:"icon,omitempty"`
+	// Design is the id of a drawn design (kept in the board database) used as
+	// the picture instead of an uploaded icon.
+	Design string `json:"design,omitempty"`
 	// IconURL is the icon as a data: URL, filled in when listing for the
 	// frontend and never stored.
 	IconURL string `json:"iconUrl,omitempty"`
