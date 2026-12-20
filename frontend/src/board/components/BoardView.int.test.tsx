@@ -190,3 +190,40 @@ describe('renderer', () => {
     expect(store.focus()).toBe('shop');
   });
 });
+
+describe('board list', () => {
+  const nameInList = (name: string) => [...document.querySelectorAll('.board-item-name')].some((n) => n.textContent === name);
+
+  const cases: { name: string; how: 'pencil' | 'double-click'; finish: 'Enter' | 'blur' }[] = [
+    { name: 'pencil + Enter', how: 'pencil', finish: 'Enter' },
+    { name: 'double-click + blur', how: 'double-click', finish: 'blur' },
+  ];
+  it.each(cases)('renames a board with $name', async ({ how, finish }) => {
+    await openSample();
+    const item = document.querySelector<HTMLElement>('.board-item')!;
+    if (how === 'pencil') fireEvent.click(screen.getByLabelText('Rename Shop on AWS'));
+    else fireEvent.dblClick(item);
+    const input = screen.getByLabelText<HTMLInputElement>('New board name');
+    fireEvent.input(input, { target: { value: 'My shop' } });
+    if (finish === 'Enter') fireEvent.keyDown(input, { key: 'Enter' });
+    else fireEvent.blur(input);
+    await waitFor(() => expect(nameInList('My shop')).toBe(true));
+    expect(store.board()?.name).toBe('My shop');
+  });
+
+  it('Escape cancels a rename', async () => {
+    await openSample();
+    fireEvent.click(screen.getByLabelText('Rename Shop on AWS'));
+    const input = screen.getByLabelText<HTMLInputElement>('New board name');
+    fireEvent.input(input, { target: { value: 'Nope' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(nameInList('Shop on AWS')).toBe(true);
+    expect(store.board()?.name).toBe('Shop on AWS');
+  });
+
+  it('opens the chat sample from the empty list', async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the chat app sample' }));
+    await waitFor(() => expect(store.board()?.name).toBe('Chat app'));
+    expect(visible()).toContain('Chat Platform');
+  });
+});

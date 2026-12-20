@@ -61,6 +61,12 @@ export async function insertBoard(db: PGliteInterface, board: Board): Promise<vo
   });
 }
 
+/** Renames a stored board without touching its contents. False when it does not exist. */
+export async function renameBoard(db: Tx, id: string, name: string): Promise<boolean> {
+  const { affectedRows } = await db.query(`UPDATE boards SET name = $2 WHERE id = $1`, [id, name]);
+  return (affectedRows ?? 0) > 0;
+}
+
 /** Replaces a stored board with this one, creating it if missing. */
 export async function saveBoard(db: PGliteInterface, board: Board): Promise<void> {
   await db.transaction(async (tx) => {

@@ -171,6 +171,24 @@ export function createBoardStore(deps: BoardStoreDeps) {
 
     const createSample = (id: SampleId = 'aws') => insertFresh(sampleBoard(id));
 
+    /**
+     * Renames any board in the list. The open one goes through the edit
+     * pipeline, so the rename can be undone and is saved with its contents;
+     * any other is renamed in place without being opened.
+     */
+    const rename = async (id: string, name: string) => {
+      const next = name.trim();
+      if (!next) return fail('a board needs a name');
+      if (board()?.id === id) {
+        if (next !== board()!.name) edit({ type: 'renameBoard', name: next });
+        await flush();
+      } else {
+        if (!(await repo.renameBoard(db, id, next))) return fail(`board ${id} no longer exists`);
+        persister.schedule();
+      }
+      await refresh();
+    };
+
     const remove = async (id: string) => {
       if (board()?.id === id) await close();
       await repo.deleteBoard(db, id);
@@ -433,7 +451,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       // setters for plain UI state
       setMode, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
       // actions
-      refresh, open, close, create, createSample, remove, importFile, exportCurrent,
+      refresh, open, close, create, createSample, rename, remove, importFile, exportCurrent,
       edit, undo: doUndo, redo: doRedo, flush, place, setPlacementHint, transformIds,
       drill, up, focusTo,
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,

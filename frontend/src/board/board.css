@@ -67,6 +67,9 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
   width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
   border-radius: 4px; padding: 4px 6px; font: inherit;
 }
+.board-rename { visibility: hidden; }
+.board-list li:hover .board-rename, .board-rename:focus-visible { visibility: visible; }
+.board-rename-input { flex: 1; margin: 3px 0; background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; padding: 3px 6px; font: inherit; }
 .board-list-empty { padding: 12px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); }
 .board-samples { display: flex; gap: 4px; margin: 4px 8px 8px; }
 .board-list-empty .primary-btn { align-self: flex-start; }

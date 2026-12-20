@@ -6,6 +6,17 @@ export default function BoardList() {
   const [naming, setNaming] = createSignal(false);
   const [name, setName] = createSignal('');
   const [confirming, setConfirming] = createSignal<string | null>(null);
+  const [renaming, setRenaming] = createSignal<string | null>(null);
+
+  // The open board's name is live: a rename in the inspector shows here at once.
+  const shownName = (b: { id: string; name: string }) => (s.board()?.id === b.id ? s.board()!.name : b.name);
+
+  const finishRename = async (b: { id: string; name: string }, value: string) => {
+    if (renaming() !== b.id) return; // Enter already saved; this is the blur that follows
+    setRenaming(null);
+    // An emptied field cancels rather than erroring: the old name stays.
+    if (value.trim() && value.trim() !== shownName(b)) await s.rename(b.id, value);
+  };
 
   const submit = async () => {
     if (!name().trim()) return;
@@ -38,10 +49,35 @@ export default function BoardList() {
         <For each={s.boards()}>
           {(b) => (
             <li classList={{ active: s.board()?.id === b.id }}>
-              <button class="board-item" onClick={() => void s.open(b.id)} title={b.description}>
-                <span class="board-item-name">{b.name}</span>
-                <span class="board-item-meta">{b.elementCount}</span>
-              </button>
+              <Show
+                when={renaming() === b.id}
+                fallback={
+                  <>
+                    <button
+                      class="board-item"
+                      onClick={() => s.board()?.id !== b.id && void s.open(b.id)}
+                      onDblClick={() => setRenaming(b.id)}
+                      title={b.description ? `${b.description}\n\nDouble-click to rename` : 'Double-click to rename'}
+                    >
+                      <span class="board-item-name">{shownName(b)}</span>
+                      <span class="board-item-meta">{b.elementCount}</span>
+                    </button>
+                    <button class="icon-btn board-rename" title="Rename board" aria-label={`Rename ${shownName(b)}`} onClick={() => setRenaming(b.id)}>✎</button>
+                  </>
+                }
+              >
+                <input
+                  class="board-rename-input"
+                  aria-label="New board name"
+                  value={shownName(b)}
+                  ref={(el) => queueMicrotask(() => { el.focus(); el.select(); })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void finishRename(b, e.currentTarget.value);
+                    if (e.key === 'Escape') setRenaming(null);
+                  }}
+                  onBlur={(e) => void finishRename(b, e.currentTarget.value)}
+                />
+              </Show>
               <Show
                 when={confirming() === b.id}
                 fallback={<button class="icon-btn danger" title="Delete board" onClick={() => setConfirming(b.id)}>✕</button>}

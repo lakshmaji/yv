@@ -3,6 +3,7 @@ import type { Board } from '../../types';
 import { openBoardDb, type BoardDb } from './client';
 import {
   ancestorIds, boardExists, deleteBoard, deleteRun, insertBoard, listBoards, listRuns,
+  renameBoard,
   loadBoard, loadRun, parentFirst, saveBoard, saveRun,
 } from './repo';
 import type { Trace } from '../sim/trace';
@@ -100,6 +101,14 @@ describe('repo', () => {
     bad.relations.push({ id: 'r3', from: 'pod', to: 'ghost' });
     await expect(saveBoard(db, bad)).rejects.toThrow();
     expect(await loadBoard(db, 'shop')).toEqual(board());
+  });
+
+  it('renames a board without touching its contents', async () => {
+    await insertBoard(db, board());
+    expect(await renameBoard(db, 'shop', 'Storefront')).toBe(true);
+    const got = await loadBoard(db, 'shop');
+    expect(got).toEqual({ ...board(), name: 'Storefront' });
+    expect(await renameBoard(db, 'nope', 'X')).toBe(false);
   });
 
   it('lists boards with element counts', async () => {

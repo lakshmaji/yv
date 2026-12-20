@@ -67,6 +67,34 @@ describe('boards', () => {
   });
 });
 
+describe('rename', () => {
+  const cases: { name: string; open: boolean; to: string; want: string; error?: boolean }[] = [
+    { name: 'the open board', open: true, to: 'Storefront', want: 'Storefront' },
+    { name: 'a board that is not open', open: false, to: 'Storefront', want: 'Storefront' },
+    { name: 'trims whitespace', open: false, to: '  Storefront  ', want: 'Storefront' },
+    { name: 'refuses an empty name', open: true, to: '   ', want: 'Shop', error: true },
+  ];
+  it.each(cases)('$name', async ({ open, to, want, error }) => {
+    const b = (await store.create('Shop'))!;
+    if (!open) await store.close();
+    await store.rename(b.id, to);
+    expect(store.boards().find((x) => x.id === b.id)?.name).toBe(want);
+    expect((await loadBoard(db, b.id))!.name).toBe(want);
+    expect(store.notice()?.kind === 'error').toBe(!!error);
+    // Renaming never opens or closes a board.
+    expect(store.board()?.id ?? null).toBe(open ? b.id : null);
+  });
+
+  it('renaming the open board can be undone', async () => {
+    const b = (await store.create('Shop'))!;
+    await store.rename(b.id, 'Storefront');
+    store.undo();
+    await store.flush();
+    expect(store.board()?.name).toBe('Shop');
+    expect((await loadBoard(db, b.id))!.name).toBe('Shop');
+  });
+});
+
 describe('edit → PGlite → snapshot → restore', () => {
   it('an edit reaches the database and survives a snapshot restore', async () => {
     const b = await store.create('Shop');
