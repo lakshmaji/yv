@@ -1,11 +1,12 @@
 // The board store wired to real PGlite, the real repo, the real persister
 // and the real simulator (in-process), with only Go faked.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { Board, BoardImportResult } from '../types';
+import type { Board, BoardImportResult, CustomComponent } from '../types';
+import { customComponents, setCustomComponents } from './catalog/custom';
 import { base64ToBlob, blobToBase64, dumpBoardDb, openBoardDb, type BoardDb } from './db/client';
 import { createPersister } from './db/persist';
 import { loadBoard } from './db/repo';
-import { createBoardStore, type BoardBridge, type BoardStore } from './store';
+import { createBoardStore, type BoardBridge, type BoardStore, type ComponentBridge } from './store';
 import { simulate } from './sim/engine';
 import { functionEvaluator } from './sim/evaluator';
 import type { SimRunner } from './sim/host';
@@ -36,6 +37,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   store.dispose();
+  setCustomComponents([]);
   await db.close();
 });
 
@@ -296,5 +298,95 @@ describe('workflows and the time machine', () => {
     expect(store.runs()).toHaveLength(1);
     await store.openRun(store.runs()[0].id);
     expect(store.trace()!.outcome.status).toBe(401);
+  });
+});
+
+/** Go's component store, in memory, refusing what Go would refuse. */
+function fakeComponents(): ComponentBridge & { saved: CustomComponent[] } {
+  let list: CustomComponent[] = [];
+  return {
+    saved: [],
+    async ListBoardComponents() {
+      return list.map((c) => ({ ...c, iconUrl: c.icon ? `data:image/png;base64,${c.icon}` : undefined }));
+    },
+    async SaveBoardComponent(c) {
+      if (!c.label.trim()) return 'component: a name is required';
+      this.saved.push(c);
+      list = [...list.filter((x) => x.id !== c.id), c];
+      return '';
+    },
+    async DeleteBoardComponent(id) {
+      if (!list.some((c) => c.id === id)) return `no component "${id}"`;
+      list = list.filter((c) => c.id !== id);
+      return '';
+    },
+    async PickBoardComponentIcon() {
+      return { icon: 'abc.png', url: 'data:image/png;base64,abc' };
+    },
+  };
+}
+
+describe("the user's own components", () => {
+  let comps: ReturnType<typeof fakeComponents>;
+  const ledger: CustomComponent = {
+    id: 'ledger', label: 'Ledger', kind: 'db', level: 'container', icon: 'abc.png',
+    defaults: [{ id: 'd', name: 'stamp', ops: [{ op: 'setHeader', args: { name: 'x-ledger', value: '1' } }] }],
+  };
+
+  beforeEach(() => {
+    store.dispose();
+    comps = fakeComponents();
+    const persister = createPersister({ dump: async () => '', save: async () => 'ok', delayMs: 60_000 });
+    store = createBoardStore({ db, persister, sim: inProcessSim, bridge, components: comps, saveDelayMs: 1 });
+  });
+
+  it('saves, lists with icons, and the catalog follows', async () => {
+    expect(await store.saveComponent({ ...ledger, iconUrl: 'data:stale' })).toEqual([]);
+    expect(comps.saved[0]).not.toHaveProperty('iconUrl');
+    expect(customComponents().map((c) => c.iconUrl)).toEqual(['data:image/png;base64,abc.png']);
+  });
+
+  it('returns every reason a save was refused, and loads nothing', async () => {
+    expect(await store.saveComponent({ ...ledger, label: ' ' })).toEqual(['component: a name is required']);
+    expect(customComponents()).toEqual([]);
+  });
+
+  it('places one like a built-in, then counts where it is used, open board from memory', async () => {
+    await store.saveComponent(ledger);
+    const other = await store.create('Other');
+    store.place('custom.ledger', { x: 0, y: 0 });
+    await store.flush();
+    const open = await store.create('Open');
+    const id = store.place('custom.ledger', { x: 0, y: 0 })!;
+    store.place('custom.ledger', { x: 300, y: 0 });
+    expect(store.board()!.elements.find((e) => e.id === id)!.transforms?.[0].ops?.[0].op).toBe('setHeader');
+
+    const usage = await store.componentUsage('ledger');
+    expect(usage).toEqual([
+      { boardId: open!.id, name: 'Open', count: 2 },
+      { boardId: other!.id, name: 'Other', count: 1 },
+    ]);
+  });
+
+  it('deleting keeps the placed boxes and their behaviour', async () => {
+    await store.saveComponent(ledger);
+    await store.create('B');
+    const id = store.place('custom.ledger', { x: 0, y: 0 })!;
+    expect(await store.deleteComponent('ledger')).toBeNull();
+    expect(customComponents()).toEqual([]);
+    const el = store.board()!.elements.find((e) => e.id === id)!;
+    expect(el.catalogId).toBe('custom.ledger');
+    expect(el.transforms).toHaveLength(1);
+    expect(await store.deleteComponent('ledger')).toMatch(/no component/);
+  });
+
+  it('without a bridge, offers nothing and says so', async () => {
+    store.dispose();
+    const persister = createPersister({ dump: async () => '', save: async () => 'ok', delayMs: 60_000 });
+    store = createBoardStore({ db, persister, sim: inProcessSim, bridge });
+    expect(store.canEditComponents).toBe(false);
+    await store.loadComponents();
+    expect(await store.saveComponent(ledger)).toEqual(['components are not available here']);
+    expect((await store.pickComponentIcon()).error).toMatch(/not available/);
   });
 });

@@ -8,7 +8,8 @@
 // time machine indexes.
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { batch, createMemo, createRoot, createSignal } from 'solid-js';
-import type { Board, BoardImportResult } from '../types';
+import type { Board, BoardImportResult, CustomComponent, IconPick } from '../types';
+import { CUSTOM_PREFIX, setCustomComponents } from './catalog/custom';
 import type { Persister } from './db/persist';
 import * as repo from './db/repo';
 import { commit, EditError, redo, startHistory, undo, type EditOp, type History } from './model/edits';
@@ -28,11 +29,21 @@ export interface BoardBridge {
   ExportBoard(board: Board): Promise<string>;
 }
 
+/** Go's store of the user's own components; see internal/board/components.go. */
+export interface ComponentBridge {
+  ListBoardComponents(): Promise<CustomComponent[]>;
+  SaveBoardComponent(c: CustomComponent): Promise<string>;
+  DeleteBoardComponent(id: string): Promise<string>;
+  PickBoardComponentIcon(): Promise<IconPick>;
+}
+
 export interface BoardStoreDeps {
   db: PGliteInterface;
   persister: Persister;
   sim: SimRunner;
   bridge: BoardBridge;
+  /** Absent in tests that do not need it: the palette then offers no editor. */
+  components?: ComponentBridge;
   /** Delay before an edit is written to PGlite. */
   saveDelayMs?: number;
   /** Delay before an edit re-runs the loaded workflow. */
@@ -312,6 +323,53 @@ export function createBoardStore(deps: BoardStoreDeps) {
       return el.id;
     };
 
+    // ── the user's own components ───────────────────────────────────────
+
+    const components = deps.components;
+
+    const loadComponents = async () => {
+      if (!components) return;
+      try {
+        setCustomComponents(await components.ListBoardComponents());
+      } catch (e) {
+        fail(e, 'could not load your components: ');
+      }
+    };
+
+    /** Saves c. Every reason it was refused, or [] once saved and reloaded. */
+    const saveComponent = async (c: CustomComponent): Promise<string[]> => {
+      if (!components) return ['components are not available here'];
+      const { iconUrl: _derived, ...stored } = c;
+      const msg = await components.SaveBoardComponent(stored);
+      if (msg) return msg.split('\n');
+      await loadComponents();
+      return [];
+    };
+
+    const deleteComponent = async (id: string): Promise<string | null> => {
+      if (!components) return 'components are not available here';
+      const msg = await components.DeleteBoardComponent(id);
+      if (msg) return msg;
+      await loadComponents();
+      return null;
+    };
+
+    const pickComponentIcon = async (): Promise<IconPick> =>
+      components ? components.PickBoardComponentIcon() : { error: 'components are not available here' };
+
+    /**
+     * Where boxes placed from component id sit, board by board. The open
+     * board is counted from memory: its latest edits may not be written yet.
+     */
+    const componentUsage = async (id: string) => {
+      const catalogId = CUSTOM_PREFIX + id;
+      const open = board();
+      const rows = (await repo.catalogUsage(db, catalogId)).filter((r) => r.boardId !== open?.id);
+      const here = open?.elements.filter((e) => e.catalogId === catalogId).length ?? 0;
+      if (open && here) rows.unshift({ boardId: open.id, name: open.name, count: here });
+      return rows;
+    };
+
     // ── navigation ──────────────────────────────────────────────────────
 
     const drill = (id: string) => {
@@ -455,6 +513,8 @@ export function createBoardStore(deps: BoardStoreDeps) {
       edit, undo: doUndo, redo: doRedo, flush, place, setPlacementHint, transformIds,
       drill, up, focusTo,
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
+      canEditComponents: !!components,
+      loadComponents, saveComponent, deleteComponent, pickComponentIcon, componentUsage,
     };
   });
 }

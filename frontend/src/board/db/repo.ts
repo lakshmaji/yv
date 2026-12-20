@@ -282,6 +282,18 @@ export async function ancestorIds(db: Tx, boardId: string, elementId: string): P
   return rows.map((r) => r.id);
 }
 
+/** Boards with boxes placed from a catalog entry, and how many each has. */
+export async function catalogUsage(db: Tx, catalogId: string): Promise<{ boardId: string; name: string; count: number }[]> {
+  const { rows } = await db.query<{ board_id: string; name: string; n: number }>(
+    `SELECT e.board_id, b.name, count(*)::int AS n
+     FROM elements e JOIN boards b ON b.id = e.board_id
+     WHERE e.catalog_id = $1
+     GROUP BY e.board_id, b.name ORDER BY b.name`,
+    [catalogId],
+  );
+  return rows.map((r) => ({ boardId: r.board_id, name: r.name, count: r.n }));
+}
+
 // ── Runs ───────────────────────────────────────────────────────────────
 
 export async function saveRun(db: Tx, boardId: string, run: { id: string; workflowId: string; seed?: number; trace: Trace }) {
