@@ -19,6 +19,17 @@ on:
       - "RELEASING.md"
   workflow_dispatch:
 
+# One group per PR: a new push to a PR cancels the run it supersedes, since
+# nobody reads the result of a commit that is no longer the PR's head.
+# Pushes to main share a group so Pages deploys never run out of order; they
+# are never cancelled mid-deploy, and a newer pending push replacing an older
+# pending one is fine because it deploys the newer tree. The event name is in
+# the key because a manual dispatch builds but cannot deploy: sharing the push
+# group, it could replace a pending push and leave Pages on stale content.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Read-only by default; only the deploy job widens this to publish to Pages.
 permissions:
   contents: read
