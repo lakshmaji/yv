@@ -4,6 +4,40 @@ A visual tour of what yv can do.
 
 ---
 
+## Board — design a system, replay a request through it
+
+The **Board** tab (`⌘2`; `⌘1` goes back to Commands) is a C4 system designer.
+A board opens on its top level — people and systems. Click a box to open it and
+see the containers inside, then the components inside those, down to code;
+breadcrumbs and `Esc` go back up.
+
+- **Prebuilt components.** A palette of AWS services (Route 53, CloudFront, WAF,
+  API Gateway, ALB/NLB, EKS, ECS, Lambda, RDS, DynamoDB, ElastiCache, S3, SQS,
+  SNS, EventBridge, Kinesis, MSK, Cognito, Step Functions…) and generic ones
+  (Traefik, Nginx, HTTP/gRPC services, WebSocket gateways, workers, cron jobs,
+  Kafka, RabbitMQ, Redis, Postgres, OIDC). Drag one onto the board; it arrives
+  with sensible behaviour — a cache looks up, a queue enqueues, Cognito checks
+  the token.
+- **Connections** between the two things that actually talk, however deep; at
+  higher levels they roll up to the boxes you can see.
+- **Transforms anywhere** — on the board, any box at any level, any connection
+  or any workflow: declarative ops (set a header, check auth, cache lookup,
+  route by weight, enqueue, fan out, delay, fail, rate-limit…) or a JavaScript
+  snippet, run in a sandboxed worker.
+- **Workflows, replayed packet by packet.** Define a request and where it
+  enters, press Run, and step through every hop like a time-travel debugger:
+  play, pause, resume, step back and forward, scrub, change speed, loop, jump
+  to any frame. The inspector shows the packet at that frame, what changed and
+  which transform changed it. Edit a transform mid-replay and the replay
+  re-runs, keeping your place. Runs are saved and can be reopened.
+- **Export and import** boards as YAML — see the [board format](./docs/board.md).
+
+On webviews that support Chrome's HTML-in-Canvas API the boxes are drawn into
+the canvas; elsewhere (WebKit on macOS and Linux today) the same boxes are laid
+over it as HTML. The HUD says which one you are on.
+
+---
+
 ## Device discovery and sharing
 
 yv finds other yv instances on the same local network over mDNS. Nearby devices appear as dinosaurs on a procedurally generated island map, surveyed by a scanning drone.
@@ -122,6 +156,7 @@ Environments are always excluded from exports, so a config you share carries no 
 
 | Shortcut | Action |
 |---|---|
+| `⌘1` / `⌘2` | Commands / Board |
 | `⌘K` or `⌘F` | Open Spotlight search |
 | `⌘D` | Open Dashboard |
 | `⌘,` | Open Settings |

@@ -1,0 +1,58 @@
+// Board keyboard shortcuts as a pure function of the store and the event, so
+// every binding is testable without a DOM to dispatch into.
+import type { BoardStore } from '../store';
+
+function isTyping(t: EventTarget | null) {
+  const el = t as HTMLElement | null;
+  return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+}
+
+/** Board keyboard shortcuts, active only while the Board tab is showing. */
+export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
+  if (isTyping(e.target)) return false;
+  const mod = e.metaKey || e.ctrlKey;
+  const hasTrace = !!s.trace();
+  if (mod && e.key.toLowerCase() === 'z') {
+    if (e.shiftKey) s.redo();
+    else s.undo();
+    return true;
+  }
+  if (mod && e.key.toLowerCase() === 'y') {
+    s.redo();
+    return true;
+  }
+  if (mod) return false;
+  switch (e.key) {
+    case ' ':
+      if (!hasTrace) return false;
+      s.replay({ type: 'toggle' });
+      return true;
+    case 'ArrowRight':
+      if (!hasTrace) return false;
+      s.replay({ type: 'stepForward' });
+      return true;
+    case 'ArrowLeft':
+      if (!hasTrace) return false;
+      s.replay({ type: 'stepBack' });
+      return true;
+    case 'Home':
+      if (!hasTrace) return false;
+      s.replay({ type: 'first' });
+      return true;
+    case 'End':
+      if (!hasTrace) return false;
+      s.replay({ type: 'last' });
+      return true;
+    case 'Escape':
+      return s.up();
+    case 'Delete':
+    case 'Backspace': {
+      const sel = s.selection();
+      if (s.mode() !== 'edit' || !sel) return false;
+      if (sel.kind === 'element') return s.edit({ type: 'deleteElement', id: sel.id });
+      if (sel.kind === 'relation') return s.edit({ type: 'deleteRelation', id: sel.id });
+      return false;
+    }
+  }
+  return false;
+}

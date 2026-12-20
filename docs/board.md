@@ -1,0 +1,231 @@
+# Board files — the yv board format
+
+[← back to the README](https://github.com/lakshmaji/yv/blob/main/README.md)
+
+A board is a C4 model of a system — people and systems at the top, containers
+inside them, components inside those, code at the bottom — plus **workflows**:
+requests that enter the system somewhere and are replayed hop by hop, packet by
+packet, through gateways, load balancers, pods, caches, queues and identity
+providers.
+
+yv keeps boards in its own database. A board **file** is how one leaves the app
+and comes back: **Export** writes one, **Import** reads one. It is YAML, meant to
+be read in review and committed beside the code it describes.
+
+The complete, working example is [`examples/board.yaml`](./examples/board.yaml).
+It is not just an illustration: `internal/board/spec_test.go` parses and
+validates it, and `frontend/src/board/spec.test.ts` replays its workflow and
+checks what this page says it does.
+
+## The shortest useful file
+
+```yaml
+id: shop
+name: Shop
+version: 1
+elements:
+  - { id: web, level: context, name: Web shop }
+relations: []
+```
+
+## Top level
+
+| Key | Required | Meaning |
+|---|---|---|
+| `id` | yes | 1–64 characters of `A-Z a-z 0-9 _ . : -`. Importing a board whose `id` is already taken creates a copy with a fresh id — an import never overwrites a board. |
+| `name` | yes | Shown in the board list. |
+| `description` | | Free text. |
+| `version` | yes | The format version. This build reads `1`. |
+| `elements` | yes | The boxes, at every level. |
+| `relations` | yes | Who calls whom. |
+| `transforms` | | Board-wide transforms: they run at every element, first. |
+| `workflows` | | Requests to replay. |
+
+Keys are the JSON field names, matched case-insensitively.
+
+## Elements
+
+```yaml
+- id: api
+  parentId: orders-system      # omit for the top level
+  level: container             # context | container | component | code
+  catalogId: generic.http-service
+  name: Orders API
+  technology: Go
+  description: Takes orders.
+  props: { replicas: 3 }       # free-form, shown in the inspector
+  x: 40                        # position and size on the canvas; optional,
+  y: 120                       # laid out automatically when absent
+  w: 200
+  h: 96
+  transforms: [...]
+```
+
+- **The hierarchy is `parentId`.** Opening a board shows the elements with no
+  parent; opening an element shows its children; and so on down.
+- **Levels never get shallower going down**: a `component` can sit in a
+  `container` or another `component`, never the other way round. At most 8
+  levels deep, and no cycles.
+- **`catalogId`** names a prebuilt component (`aws.alb`, `generic.worker`, …):
+  it chooses the badge, the colour and the simulated latency. Behaviour does
+  **not** come from the catalog at replay time — a catalog entry's default
+  transforms are copied into the element when it is placed from the palette, so
+  everything an element does is written in the file. A board that says what it
+  does is one a reviewer can read.
+
+### Catalog
+
+AWS: `aws.route53` `aws.cloudfront` `aws.waf` `aws.api-gateway` `aws.alb`
+`aws.nlb` `aws.vpc` `aws.subnet` `aws.eks` `aws.eks-nodegroup` `aws.eks-pod`
+`aws.ecs-service` `aws.lambda` `aws.ec2` `aws.rds` `aws.dynamodb`
+`aws.elasticache` `aws.s3` `aws.sqs` `aws.sns` `aws.eventbridge` `aws.kinesis`
+`aws.msk` `aws.cognito` `aws.step-functions`.
+
+Generic: `generic.person` `generic.external-system` `generic.system`
+`generic.traefik` `generic.nginx` `generic.http-service` `generic.grpc-service`
+`generic.ws-gateway` `generic.component` `generic.worker` `generic.cron-job`
+`generic.kafka` `generic.rabbitmq` `generic.redis` `generic.postgres`
+`generic.oidc`.
+
+An unknown `catalogId` of the right shape (`provider.name`) is accepted and
+drawn as a plain box, so a file written by a newer yv still opens.
+
+## Relations
+
+```yaml
+- id: r-handler-db
+  from: handler      # any element, at any depth
+  to: db
+  protocol: sql      # short lowercase token: https, grpc, tcp, ws, amqp, kafka, sql, redis…
+  mode: async        # omit for a synchronous call
+  label: INSERT order
+  transforms: [...]  # run on the packet as it crosses
+```
+
+**Declare a relation between the two things that actually talk**, however deep
+they are. When you look at a higher level, yv rolls it up to the nearest visible
+ancestors, merges duplicates and shows a count — the usual C4 behaviour. An
+element outside the one you have opened appears as a dashed "ghost" so a call
+leaving it is still visible.
+
+## Transforms
+
+A transform changes a packet at the place it is attached. **They can be attached
+anywhere**: the board, any element at any level, any relation, any workflow.
+
+```yaml
+- id: request-id                 # unique across the whole board
+  name: Stamp a request id
+  disabled: false
+  when: headers['x-request-id'] === undefined   # optional JS expression
+  ops:
+    - op: setHeader
+      args: { name: X-Request-Id, value: $id }
+  script: |                      # optional, runs after the ops
+    packet.meta.seenBy = ctx.elementId;
+    return packet;
+```
+
+**Order at an element** is fixed, so you can predict a packet anywhere:
+
+> board → each ancestor (outermost first) → the element → the workflow
+
+A transform on a system therefore applies to every packet passing through
+anything inside it. A relation's transforms run when a packet crosses it.
+
+### Ops
+
+| Op | Args | Does |
+|---|---|---|
+| `setHeader` | `name`, `value` (`$id` = a fresh id) | Sets a header (names are lowercased). |
+| `removeHeader` | `name` | |
+| `setField` | `path` (dotted), `value` | Sets a body field. |
+| `removeField` | `path` | |
+| `setMeta` | `key`, `value` | Sets packet metadata; meta set by a callee flows back to the caller. |
+| `authCheck` | `header` (`authorization`), `status` (401) | Fails unless the header is present; sets `meta.authenticated`. |
+| `cacheLookup` | `hitRate` (0.5), `respondOnHit` | Sets `meta.cacheHit`, randomly at that rate. |
+| `route` | `to` (list of element ids) or `weights` (`{id: weight}`) | Restricts where the request goes next. |
+| `fanOut` | | Answers 202 and delivers to **every** subscriber on async lanes. |
+| `enqueue` | | Answers 202 and delivers to **one** consumer on an async lane. |
+| `delay` | `ms`, `jitter` | Adds simulated time. |
+| `fail` | `status` (500), `probability` (1), `message` | Fails the request. |
+| `respond` | `status` (200), `body` | Answers now; nothing further at this element runs. |
+| `rateLimit` | `rejectRate`, `status` (429) | Rejects at that rate. |
+| `skip` | | Ends this visit without calling anything further. |
+| `log` | `message` | Adds a line to the frame log. |
+
+Randomness (`hitRate`, `probability`, `weights`, `jitter`) is drawn from the
+workflow's seed, so a replay is reproducible.
+
+### `when` and `script`
+
+`when` is a JavaScript expression over `packet`, `headers`, `body` and `meta`;
+the transform runs only when it is truthy.
+
+`script` is a JavaScript function body called as `(packet, ctx)`, where `ctx`
+has `elementId`, `transformId`, `t` (simulated ms) and `rng()` (seeded). Return
+the packet, or nothing to keep the one you changed in place.
+
+Scripts **never run on import**. They run only when you press Run (or edit with
+auto re-run on), inside a Web Worker with no access to the page or to yv. A
+script that does not return in 3 seconds is stopped and reported as an error on
+its frame.
+
+## Workflows
+
+```yaml
+- id: create-order
+  name: Create an order
+  entry: customer        # the element the request starts at
+  seed: 42
+  request:
+    kind: request        # request | response | message | event
+    protocol: https
+    headers: { authorization: Bearer demo }
+    body: { items: [book, pen] }
+    meta: {}
+  transforms: [...]      # run at every element, last
+```
+
+How a request moves:
+
+1. It **arrives** at an element and spends its latency.
+2. The element's transforms run, in the order above. `fail`, `respond` and
+   `skip` end the visit; `route` narrows where it goes next.
+3. An element **with children** hands the request to one of them — an entry
+   child, one no sibling calls.
+4. Otherwise it **calls** each outgoing relation in order — its own, or, for a
+   child with none, its nearest ancestor's — and the response's meta merges
+   back, so a later call can see, say, `meta.cacheHit`.
+5. `mode: async` relations, `enqueue` and `fanOut` start **async lanes**, which
+   run after the request lane finishes, the way a queue consumer runs after the
+   producer has answered.
+
+A loop, or nesting deeper than 32 calls, ends the request with 508.
+
+## Validation
+
+A board file may have come from anyone, so import validates every axis and
+**rejects rather than repairs**, listing every reason at once:
+
+| Limit | |
+|---|---|
+| File size | 4 MiB |
+| Elements / relations / workflows | 2000 / 5000 / 200 |
+| Nesting depth | 8 |
+| Transforms per place / ops per transform | 32 / 32 |
+| Script / `when` | 16 KiB / 512 bytes |
+| Names, labels, technology | 512 bytes |
+
+Also rejected: duplicate ids (elements, relations, workflows, and transforms
+across the whole board), a `parentId`, `from`, `to` or `entry` that names no
+element, a relation from an element to itself, an unknown op, a transform with
+neither ops nor a script, and a `version` this build does not read.
+
+## Storage
+
+Boards live in a Postgres database (PGlite) inside the app, saved to
+`board.pgdata.tar.gz` in yv's config directory a moment after each change. A
+snapshot that cannot be read is moved aside to `board.pgdata.tar.gz.corrupt-<time>`
+and yv says so, rather than quietly showing no boards. Past runs of each
+workflow are kept there too, so a replay can be reopened later.

@@ -1,0 +1,115 @@
+package board
+
+import (
+	"os"
+	"reflect"
+	"testing"
+)
+
+// specExample is the complete example in docs/board.md. It is read from the
+// docs tree rather than copied here: a specification that drifts from the
+// parser is worse than none, and the only way to stop that is to make the
+// parser read it.
+const specExample = "../../docs/examples/board.yaml"
+
+func TestDocumentedExample(t *testing.T) {
+	data, err := os.ReadFile(specExample)
+	if err != nil {
+		t.Fatalf("the documented example is missing: %v", err)
+	}
+	res := Parse(data)
+	if len(res.Errors) > 0 {
+		t.Fatalf("the documented example is rejected: %v", res.Errors)
+	}
+	b := res.Board
+
+	if b.ID != "orders" || b.Name != "Orders" || b.Version != 1 || b.Description == "" {
+		t.Errorf("board header: got %q %q v%d %q", b.ID, b.Name, b.Version, b.Description)
+	}
+	if len(b.Elements) != 10 || len(b.Relations) != 7 || len(b.Workflows) != 1 || len(b.Transforms) != 1 {
+		t.Fatalf("counts: %d elements, %d relations, %d workflows, %d transforms",
+			len(b.Elements), len(b.Relations), len(b.Workflows), len(b.Transforms))
+	}
+
+	el := map[string]int{}
+	for i, e := range b.Elements {
+		el[e.ID] = i
+	}
+	// Every field the doc shows must survive parsing; a silently ignored key
+	// is exactly the failure this guards.
+	elementCases := []struct {
+		id, parent, level, catalog string
+	}{
+		{"customer", "", "context", "generic.person"},
+		{"gateway", "orders-system", "container", "aws.api-gateway"},
+		{"handler", "api", "component", "generic.component"},
+	}
+	for _, tc := range elementCases {
+		e := b.Elements[el[tc.id]]
+		if e.ParentID != tc.parent || e.Level != tc.level || e.CatalogID != tc.catalog {
+			t.Errorf("%s: got parent %q level %q catalog %q", tc.id, e.ParentID, e.Level, e.CatalogID)
+		}
+	}
+	api := b.Elements[el["api"]]
+	if api.Technology != "Go" || api.Props["replicas"] != float64(3) { // numbers decode as JSON numbers
+		t.Errorf("api: technology %q props %v", api.Technology, api.Props)
+	}
+
+	gw := b.Elements[el["gateway"]].Transforms
+	if len(gw) != 1 || gw[0].Name != "Stamp a request id" ||
+		!reflect.DeepEqual(gw[0].Ops[0].Args, map[string]any{"name": "X-Request-Id", "value": "$id"}) {
+		t.Errorf("gateway transform: %+v", gw)
+	}
+	price := b.Elements[el["handler"]].Transforms[0]
+	if price.When == "" || price.Script == "" || len(price.Ops) != 0 {
+		t.Errorf("handler script transform: %+v", price)
+	}
+
+	rels := map[string]int{}
+	for i, r := range b.Relations {
+		rels[r.ID] = i
+	}
+	if r := b.Relations[rels["r-customer-gateway"]]; r.Protocol != "https" || r.Label != "POST /orders" {
+		t.Errorf("r-customer-gateway: %+v", r)
+	}
+	if r := b.Relations[rels["r-events-mailer"]]; r.Mode != "async" {
+		t.Errorf("r-events-mailer mode: %q", r.Mode)
+	}
+	if r := b.Relations[rels["r-handler-events"]]; len(r.Transforms) != 1 || r.Transforms[0].Ops[0].Op != "setField" {
+		t.Errorf("r-handler-events transforms: %+v", r.Transforms)
+	}
+
+	w := b.Workflows[0]
+	if w.Entry != "customer" || w.Seed != 42 || w.Request.Kind != "request" ||
+		w.Request.Headers["authorization"] != "Bearer demo" || len(w.Transforms) != 1 {
+		t.Errorf("workflow: %+v", w)
+	}
+	if !reflect.DeepEqual(w.Request.Body, map[string]any{"items": []any{"book", "pen"}}) {
+		t.Errorf("workflow body: %#v", w.Request.Body)
+	}
+}
+
+// TestDocumentedExampleRoundTrips pins that exporting the example and reading
+// it back loses nothing, so the doc's file and an exported file agree.
+func TestDocumentedExampleRoundTrips(t *testing.T) {
+	data, err := os.ReadFile(specExample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := Parse(data)
+	if len(res.Errors) > 0 {
+		t.Fatal(res.Errors)
+	}
+	b := res.Board
+	out, err := Marshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := Parse(out)
+	if len(again.Errors) > 0 {
+		t.Fatalf("an exported example does not re-import: %v", again.Errors)
+	}
+	if !reflect.DeepEqual(b, again.Board) {
+		t.Errorf("round trip changed the board:\n%+v\n%+v", b, again.Board)
+	}
+}

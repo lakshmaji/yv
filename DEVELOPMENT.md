@@ -52,7 +52,8 @@ The first run downloads the Wails CLI if it is not already on your PATH. Subsequ
 ```bash
 make test            # Go tests (./...) + frontend tests (vitest)
 make test-go         # Go tests only
-make test-frontend   # frontend tests only (vitest, node environment)
+make test-frontend   # frontend unit tests (vitest, node environment)
+make test-integration # frontend integration tests: PGlite, the sim worker, jsdom UI
 ```
 
 The test suite covers all four internal packages (`config`, `runner`, `monitor`, `env`) and the frontend utilities (`search`, `heatmap`, `drone`, `audio`, `boar`, `river`, `sea`).
@@ -108,6 +109,8 @@ yv/
 │   ├── updater/         — update check, download, verify, apply per platform
 │   ├── updatesign/      — signature format for update verification
 │   ├── settings/        — settings store, validation, normalization
+│   ├── board/           — board file format (parse, validate, export), PGlite snapshot store
+│   ├── jsonyaml/        — YAML keyed by JSON tags, shared by config and board
 │   └── atomicfile/      — write-beside-fsync-rename; every config write goes through it
 └── frontend/
     ├── index.html
@@ -118,6 +121,17 @@ yv/
         ├── types.ts         — TypeScript interfaces mirroring Go models
         ├── wails.ts         — typed Go bindings + Wails runtime re-export
         ├── styles.css       — all styles (CSS variables, grid, components)
+        ├── board/           — the Board tab (see docs/board.md)
+        │   ├── db/          — PGlite client, migrations, repo (the only SQL), debounced persister
+        │   ├── model/       — hierarchy, relation roll-up, edit ops + undo/redo
+        │   ├── catalog/     — prebuilt components per provider (aws, generic)
+        │   ├── transform/   — ops interpreter, transform resolution order
+        │   ├── sim/         — deterministic engine, Web Worker, host with timeout/retry
+        │   ├── replay/      — time-machine reducer, packet diff
+        │   ├── render/      — camera, layout, scene, hit testing, renderer detection
+        │   ├── components/  — BoardView, canvas surfaces, inspector, replay dock…
+        │   ├── store.ts     — board signals around one db
+        │   └── bootstrap.ts — snapshot → PGlite → store
         ├── lib/
         │   ├── commands.ts  — runCommand, runShortcut, step tracking
         │   ├── search.ts    — Spotlight: token matching, scoring, global search
@@ -147,7 +161,7 @@ yv/
                 └── UpdateModal.tsx
 ```
 
-**Import graph** (no cycles): `models` ← `runner`, `config`, `monitor`, `env`, `settings`; `monitor` also imports `runner`.
+**Import graph** (no cycles): `models` ← `runner`, `config`, `monitor`, `env`, `settings`, `board`; `monitor` also imports `runner`; `config` and `board` import `jsonyaml`.
 
 ---
 

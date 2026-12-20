@@ -101,9 +101,42 @@
     body.fullscreen #groups-header,
     body.fullscreen #project-header,
     body.fullscreen #dashboard-header {
-      padding-top: 12px;
-      min-height: 48px;
+      /* Keeps the 32px band: the app tabs sit in it, fullscreen or not. */
+      padding-top: 32px;
+      min-height: 68px;
     }
+
+    /* ── App tabs: Commands | Board ──────────────────────── */
+    .app-tabs {
+      position: fixed;
+      top: 4px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      display: inline-flex;
+      padding: 2px;
+      gap: 2px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+    }
+    .app-tab {
+      font: inherit;
+      font-size: 12px;
+      color: var(--muted);
+      background: transparent;
+      border: none;
+      border-radius: 5px;
+      padding: 2px 14px;
+      cursor: pointer;
+    }
+    .app-tab:hover { color: var(--text); }
+    .app-tab.active { background: var(--card); color: var(--text); }
+
+    body.board-mode #sidebar,
+    body.board-mode #groups-panel,
+    body.board-mode #main { display: none; }
+    body:not(.board-mode) .board-view { display: none; }
 
     .sidebar-label {
       white-space: nowrap;

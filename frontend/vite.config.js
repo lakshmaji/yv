@@ -48,9 +48,11 @@ export default defineConfig({
   },
   test: {
     projects: [
-      // Pure logic, no DOM.
+      // Pure logic, no DOM. Reads docs/examples/ (outside this root) so the
+      // documented example board is replayed, not just parsed.
       {
         extends: true,
+        server: { fs: { allow: ['..'] } },
         test: { name: 'unit', environment: 'node', include: ['src/**/*.test.ts'] },
       },
       // Real modules wired together: PGlite in Node, the simulation worker.

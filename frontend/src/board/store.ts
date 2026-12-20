@@ -18,7 +18,7 @@ import type { Point } from './render/geometry';
 import { newId } from './model/ids';
 import type { Scope } from './model/scope';
 import { focusShowing } from './render/scene';
-import { sampleBoard } from './sample';
+import { sampleBoard, type SampleId } from './sample';
 import type { SimRunner } from './sim/host';
 import type { Trace } from './sim/trace';
 import { initialTimeline, timelineReducer, type TimelineAction } from './replay/timeline';
@@ -136,6 +136,9 @@ export function createBoardStore(deps: BoardStoreDeps) {
         setHistory(startHistory(b));
         resetView();
       });
+      // A board with workflows opens ready to run its first one.
+      const first = b.workflows?.[0];
+      if (first) await selectWorkflow(first.id);
     };
 
     const close = async () => {
@@ -166,7 +169,25 @@ export function createBoardStore(deps: BoardStoreDeps) {
       return insertFresh({ id: newId(trimmed, taken), name: trimmed, version: 1, elements: [], relations: [] });
     };
 
-    const createSample = () => insertFresh(sampleBoard());
+    const createSample = (id: SampleId = 'aws') => insertFresh(sampleBoard(id));
+
+    /**
+     * Renames any board in the list. The open one goes through the edit
+     * pipeline, so the rename can be undone and is saved with its contents;
+     * any other is renamed in place without being opened.
+     */
+    const rename = async (id: string, name: string) => {
+      const next = name.trim();
+      if (!next) return fail('a board needs a name');
+      if (board()?.id === id) {
+        if (next !== board()!.name) edit({ type: 'renameBoard', name: next });
+        await flush();
+      } else {
+        if (!(await repo.renameBoard(db, id, next))) return fail(`board ${id} no longer exists`);
+        persister.schedule();
+      }
+      await refresh();
+    };
 
     const remove = async (id: string) => {
       if (board()?.id === id) await close();
@@ -430,7 +451,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       // setters for plain UI state
       setMode, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
       // actions
-      refresh, open, close, create, createSample, remove, importFile, exportCurrent,
+      refresh, open, close, create, createSample, rename, remove, importFile, exportCurrent,
       edit, undo: doUndo, redo: doRedo, flush, place, setPlacementHint, transformIds,
       drill, up, focusTo,
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,

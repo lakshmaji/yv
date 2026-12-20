@@ -67,8 +67,12 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
   width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
   border-radius: 4px; padding: 4px 6px; font: inherit;
 }
+.board-rename { visibility: hidden; }
+.board-list li:hover .board-rename, .board-rename:focus-visible { visibility: visible; }
+.board-rename-input { flex: 1; margin: 3px 0; background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; padding: 3px 6px; font: inherit; }
 .board-list-empty { padding: 12px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); }
-.board-sample { margin: 4px 12px 8px; align-self: flex-start; }
+.board-samples { display: flex; gap: 4px; margin: 4px 8px 8px; }
+.board-list-empty .primary-btn { align-self: flex-start; }
 
 /* Palette */
 .palette { display: flex; flex-direction: column; min-height: 0; flex: 1; border-top: 1px solid var(--border); }
@@ -80,7 +84,11 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .palette-item:hover:not(:disabled) { border-color: var(--border); background: var(--card); }
 
 /* Centre column */
-.board-center { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+.board-center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* A column, not a grid: the notice is absent most of the time, and a fixed
+   row template would shift the canvas into its row when it is. */
+.board-center > .board-canvas { flex: 1; }
+.board-center > .board-header, .board-center > .board-notice, .board-center > .replay-dock { flex-shrink: 0; }
 .board-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 32px 14px 8px; border-bottom: 1px solid var(--border); min-height: 68px; }
 .board-title { font-weight: 600; }
 .crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
