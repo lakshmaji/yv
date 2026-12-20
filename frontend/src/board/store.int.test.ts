@@ -32,7 +32,7 @@ beforeEach(async () => {
     save: async (b64) => { snapshots.push(b64); return 'ok'; },
     delayMs: 5,
   });
-  store = createBoardStore({ db, persister, sim: inProcessSim, bridge, saveDelayMs: 1 });
+  store = createBoardStore({ db, persister, sim: inProcessSim, bridge, saveDelayMs: 1, rerunDelayMs: 1 });
 });
 afterEach(async () => {
   store.dispose();
@@ -230,7 +230,8 @@ describe('workflows and the time machine', () => {
       type: 'setTransforms', scope: { kind: 'board' },
       transforms: [...(store.board()!.transforms ?? []), { id: 'team', ops: [{ op: 'setHeader', args: { name: 'x-team', value: 'shop' } }] }],
     });
-    await store.rerun(); // the edit already queued one; await a fresh one for the test
+    // The edit schedules a re-run once edits pause.
+    await new Promise((r) => setTimeout(r, 50));
     expect(store.timeline().cursor).toBe(arriveAtDns + 1);
     expect(store.frame()!.packet.headers!['x-team']).toBe('shop');
     // A hot re-run is not a recorded run.
