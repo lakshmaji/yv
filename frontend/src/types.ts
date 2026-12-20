@@ -366,3 +366,117 @@ export interface UpdateState {
    */
   canSelfUpdate: boolean;
 }
+
+// ── yv board ──────────────────────────────────────────────────────────────
+//
+// Mirrors internal/models/board.go: the exchange format for export, import
+// and the Wails bridge. The working copy lives in PGlite (src/board/db).
+
+/** C4 abstraction levels, outermost first. */
+export type C4Level = 'context' | 'container' | 'component' | 'code';
+
+export type OpName =
+  | 'setHeader'
+  | 'removeHeader'
+  | 'setField'
+  | 'removeField'
+  | 'setMeta'
+  | 'authCheck'
+  | 'cacheLookup'
+  | 'route'
+  | 'fanOut'
+  | 'enqueue'
+  | 'delay'
+  | 'fail'
+  | 'respond'
+  | 'rateLimit'
+  | 'skip'
+  | 'log';
+
+export interface TransformOp {
+  op: OpName;
+  args?: Record<string, unknown>;
+}
+
+/** Changes a packet as it passes the scope it is attached to. */
+export interface Transform {
+  id: string;
+  name?: string;
+  /** Zero value means enabled, so a hand-written file can leave it out. */
+  disabled?: boolean;
+  /** JS expression over `packet`, `headers`, `body`, `meta`; the transform runs only when truthy. */
+  when?: string;
+  ops?: TransformOp[];
+  /** JS function body `(packet, ctx) => packet`; runs only in the simulation worker. */
+  script?: string;
+}
+
+export interface BoardElement {
+  id: string;
+  parentId?: string;
+  level: C4Level;
+  catalogId?: string;
+  name: string;
+  description?: string;
+  technology?: string;
+  props?: Record<string, unknown>;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  transforms?: Transform[];
+}
+
+export interface BoardRelation {
+  id: string;
+  from: string;
+  to: string;
+  protocol?: string;
+  /** Empty means synchronous. */
+  mode?: '' | 'async';
+  label?: string;
+  transforms?: Transform[];
+}
+
+export interface Packet {
+  kind?: 'request' | 'response' | 'message' | 'event';
+  protocol?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  meta?: Record<string, unknown>;
+}
+
+export interface Workflow {
+  id: string;
+  name: string;
+  entry: string;
+  request: Packet;
+  seed?: number;
+  transforms?: Transform[];
+}
+
+export interface Board {
+  id: string;
+  name: string;
+  description?: string;
+  version: number;
+  elements: BoardElement[];
+  relations: BoardRelation[];
+  /** Apply to every hop of every workflow on the board. */
+  transforms?: Transform[];
+  workflows?: Workflow[];
+}
+
+/** The PGlite data directory as base64 gzip'd tar. */
+export interface BoardSnapshot {
+  data: string;
+  /** Set when the stored snapshot was unusable and moved aside. */
+  notice?: string;
+}
+
+/** No path and no errors means the user cancelled. */
+export interface BoardImportResult {
+  path?: string;
+  board?: Board;
+  errors?: string[];
+}

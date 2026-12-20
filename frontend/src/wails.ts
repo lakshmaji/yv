@@ -18,6 +18,9 @@ import type {
   ScanHit,
   ScanResult,
   ImportRecord,
+  Board,
+  BoardSnapshot,
+  BoardImportResult,
 } from './types';
 
 interface WailsRuntime {
@@ -121,6 +124,20 @@ interface GoApp {
   InitiateFileShare(peerID: string, paths: string[]): Promise<string>;
   /** Delivers the user's decision to a waiting inbound transfer. */
   RespondToShare(transferID: string, accept: boolean): Promise<string>;
+
+  // ── yv board ──────────────────────────────────────────────────────────
+  //
+  // The board database is PGlite in the webview; Go keeps its durable
+  // snapshot and the YAML file boundary, where validation lives.
+
+  /** The stored PGlite data directory, or empty data for a fresh database. */
+  LoadBoardSnapshot(): Promise<BoardSnapshot>;
+  /** Replaces the stored data directory. "ok" or "error: …". */
+  SaveBoardSnapshot(b64: string): Promise<string>;
+  /** Asks for a board file and returns it validated, never stored. */
+  ImportBoard(): Promise<BoardImportResult>;
+  /** Asks where to save and writes YAML. The path, or "" when cancelled. */
+  ExportBoard(board: Board): Promise<string>;
 }
 
 export type { GoApp };
