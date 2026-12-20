@@ -1,7 +1,7 @@
 // Everything one zoom level draws, as plain data: boxes, edges and where the
 // packet is. Both renderers consume this, so what is on screen is decided
 // once and tested without a DOM.
-import type { Board, BoardElement } from '../../types';
+import type { Board, BoardElement, NodeStyle } from '../../types';
 import { getEntry } from '../catalog/registry';
 import type { CatalogEntry } from '../catalog/types';
 import {
@@ -60,7 +60,22 @@ function visibleFor(h: Hierarchy, id: string, focus: FocusId): string | null {
   return representative(h, id, focus) ?? externalRepresentative(h, id, focus);
 }
 
+/**
+ * The icon's square inside a box drawn in icon style: the .glyph-lg icon
+ * (56px) plus its wrap's padding, at the top of the box with the name below.
+ * Edges and the packet attach here, so a line ends at the icon instead of at
+ * a box nobody can see. Keep in step with .node-card[data-style='icon'].
+ */
+export const ICON_ANCHOR = 64;
+
+export function anchorRect(r: Rect, style: NodeStyle | undefined): Rect {
+  if (style !== 'icon') return r;
+  const size = Math.min(ICON_ANCHOR, r.w, r.h);
+  return { x: r.x + (r.w - size) / 2, y: r.y + 2, w: size, h: size };
+}
+
 export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: Frame, progress = 1): Scene {
+  const anchor = (r: Rect) => anchorRect(r, board.nodeStyle);
   const level = childrenOf(h, focus);
   const rects = layoutLevel(level);
   const inner = union([...rects.values()]);
@@ -87,12 +102,12 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
     activeRelation = frame.relationId;
     const base = { lane: frame.lane, error: !!frame.error, response: frame.packet.kind === 'response' };
     if (moving && atVis && toVis && atVis !== toVis && rects.has(atVis) && rects.has(toVis)) {
-      packet = { ...base, pos: lerpPoint(center(rects.get(atVis)!), center(rects.get(toVis)!), progress) };
+      packet = { ...base, pos: lerpPoint(center(anchor(rects.get(atVis)!)), center(anchor(rects.get(toVis)!)), progress) };
     } else {
       const where = moving && progress >= 0.5 && toVis ? toVis : atVis;
       const real = moving && progress >= 0.5 ? frame.to! : frame.at;
       if (where && rects.has(where)) {
-        packet = { ...base, pos: center(rects.get(where)!) };
+        packet = { ...base, pos: center(anchor(rects.get(where)!)) };
         if (where === real) here = where;
         else inside = where;
       } else {
@@ -116,8 +131,8 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
   const edges: SceneEdge[] = rolled.edges
     .filter((e) => rects.has(e.from) && rects.has(e.to))
     .map((e) => {
-      const ra = rects.get(e.from)!;
-      const rb = rects.get(e.to)!;
+      const ra = anchor(rects.get(e.from)!);
+      const rb = anchor(rects.get(e.to)!);
       return {
         key: e.key, from: e.from, to: e.to,
         a: exitPoint(ra, center(rb)),

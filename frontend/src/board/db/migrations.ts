@@ -112,6 +112,14 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    version: 2,
+    name: 'board node style',
+    sql: `
+      ALTER TABLE boards ADD COLUMN node_style text NOT NULL DEFAULT 'card'
+        CHECK (node_style IN ('card', 'icon'));
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

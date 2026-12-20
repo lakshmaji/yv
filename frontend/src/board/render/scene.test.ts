@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildScene, focusShowing } from './scene';
+import { anchorRect, buildScene, focusShowing, ICON_ANCHOR } from './scene';
 import { buildHierarchy, type FocusId } from '../model/hierarchy';
 import { fixtureBoard } from '../model/fixtures';
 import type { Frame, FrameKind } from '../sim/trace';
@@ -48,6 +48,38 @@ describe('edges', () => {
   it('marks the relation being travelled as active', () => {
     const s = buildScene(b, h, 'api', frame('send', 'ctrl', { to: 'repo', relationId: 'r-ctrl-repo' }));
     expect(s.edges.filter((e) => e.active).map((e) => e.key)).toEqual(['ctrl->repo']);
+  });
+});
+
+describe('node style', () => {
+  const r = { x: 100, y: 50, w: 200, h: 96 };
+  const cases: { style: 'card' | 'icon' | undefined; want: typeof r }[] = [
+    { style: undefined, want: r },
+    { style: 'card', want: r },
+    { style: 'icon', want: { x: 100 + (200 - ICON_ANCHOR) / 2, y: 52, w: ICON_ANCHOR, h: ICON_ANCHOR } },
+  ];
+  it.each(cases)('anchorRect for $style', ({ style, want }) => {
+    expect(anchorRect(r, style)).toEqual(want);
+  });
+
+  it('a box smaller than the icon anchors to the whole box', () => {
+    expect(anchorRect({ x: 0, y: 0, w: 40, h: 30 }, 'icon')).toMatchObject({ w: 30, h: 30 });
+  });
+
+  it('in icon style, edges end on the icon, not the invisible box', () => {
+    const s = buildScene({ ...b, nodeStyle: 'icon' }, h, null);
+    const e = s.edges.find((x) => x.key === 'web->shop')!;
+    const web = anchorRect(s.nodes.find((n) => n.id === 'web')!.rect, 'icon');
+    const onIcon = [web.x, web.x + web.w].some((x) => Math.abs(e.a.x - x) < 1e-9) || [web.y, web.y + web.h].some((y) => Math.abs(e.a.y - y) < 1e-9);
+    expect(onIcon).toBe(true);
+    // Rects themselves are unchanged: layout and hit testing do not move.
+    expect(s.nodes.map((n) => n.rect)).toEqual(buildScene(b, h, null).nodes.map((n) => n.rect));
+  });
+
+  it('in icon style, a packet sits on the icon', () => {
+    const s = buildScene({ ...b, nodeStyle: 'icon' }, h, null, frame('arrive', 'web'));
+    const web = anchorRect(s.nodes.find((n) => n.id === 'web')!.rect, 'icon');
+    expect(s.packet!.pos).toEqual({ x: web.x + web.w / 2, y: web.y + web.h / 2 });
   });
 });
 

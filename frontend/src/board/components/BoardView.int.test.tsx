@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openBoardDb, type BoardDb } from '../db/client';
 import { createPersister } from '../db/persist';
+import { loadBoard } from '../db/repo';
 import { simulate } from '../sim/engine';
 import { functionEvaluator } from '../sim/evaluator';
 import { createBoardStore, type BoardStore } from '../store';
@@ -271,5 +272,29 @@ describe('icons and palette groups', () => {
     // Back to browsing: the collapse the user chose is still there.
     expect(itemNames()).not.toContain('S3');
     fireEvent.click(screen.getByRole('button', { name: /AWS/, expanded: false }));
+  });
+});
+
+describe('box style toggle', () => {
+  const style = () => document.querySelector('.node-card')?.getAttribute('data-style');
+
+  it('switches every box between cards and icons, is undoable, and is saved', async () => {
+    await openSample();
+    expect(style()).toBe('card');
+    fireEvent.click(screen.getByRole('button', { name: /Icons/ }));
+    expect(style()).toBe('icon');
+    expect(screen.getByRole('button', { name: /Icons/ }).getAttribute('aria-pressed')).toBe('true');
+    // The icon is drawn large, with the name underneath.
+    fireEvent.click(card('Shop Platform'));
+    await waitFor(() => expect(visible()).toContain('Cognito'));
+    expect(card('Cognito').querySelector('img.glyph-lg')).not.toBeNull();
+
+    await store.flush();
+    expect((await loadBoard(db, store.board()!.id))!.nodeStyle).toBe('icon');
+
+    fireEvent.keyDown(document, { key: 'z', metaKey: true });
+    expect(style()).toBe('card');
+    await store.flush();
+    expect((await loadBoard(db, store.board()!.id))!.nodeStyle).toBeUndefined();
   });
 });

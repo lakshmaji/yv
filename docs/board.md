@@ -36,6 +36,7 @@ relations: []
 | `name` | yes | Shown in the board list. |
 | `description` | | Free text. |
 | `version` | yes | The format version. This build reads `1`. |
+| `nodeStyle` | | How boxes are drawn: `card` (the default — a box with the component's icon in its corner) or `icon` (the icon itself, with the name underneath, like an AWS architecture diagram). Toggled from the board's toolbar. |
 | `elements` | yes | The boxes, at every level. |
 | `relations` | yes | Who calls whom. |
 | `transforms` | | Board-wide transforms: they run at every element, first. |

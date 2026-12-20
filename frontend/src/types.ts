@@ -455,11 +455,16 @@ export interface Workflow {
   transforms?: Transform[];
 }
 
+/** A box with its icon in the corner, or the icon itself with the name underneath. */
+export type NodeStyle = 'card' | 'icon';
+
 export interface Board {
   id: string;
   name: string;
   description?: string;
   version: number;
+  /** How boxes are drawn; absent means 'card'. */
+  nodeStyle?: NodeStyle;
   elements: BoardElement[];
   relations: BoardRelation[];
   /** Apply to every hop of every workflow on the board. */

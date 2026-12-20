@@ -5,7 +5,7 @@
 // transaction. One implementation of every edit, not a reducer plus a SQL
 // twin that can disagree — and undo is just saving an earlier Board.
 import type { PGliteInterface, Transaction } from '@electric-sql/pglite';
-import type { Board, BoardElement, BoardRelation, Packet, Transform, Workflow } from '../../types';
+import type { Board, BoardElement, BoardRelation, NodeStyle, Packet, Transform, Workflow } from '../../types';
 import type { Trace } from '../sim/trace';
 
 type Tx = PGliteInterface | Transaction;
@@ -54,8 +54,8 @@ export async function deleteBoard(db: Tx, id: string): Promise<void> {
 /** Inserts a board that must not exist yet. */
 export async function insertBoard(db: PGliteInterface, board: Board): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.query(`INSERT INTO boards (id, name, description) VALUES ($1, $2, $3)`, [
-      board.id, board.name, board.description ?? '',
+    await tx.query(`INSERT INTO boards (id, name, description, node_style) VALUES ($1, $2, $3, $4)`, [
+      board.id, board.name, board.description ?? '', board.nodeStyle ?? 'card',
     ]);
     await writeContents(tx, board);
   });
@@ -71,9 +71,10 @@ export async function renameBoard(db: Tx, id: string, name: string): Promise<boo
 export async function saveBoard(db: PGliteInterface, board: Board): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.query(
-      `INSERT INTO boards (id, name, description) VALUES ($1, $2, $3)
-       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, updated_at = now()`,
-      [board.id, board.name, board.description ?? ''],
+      `INSERT INTO boards (id, name, description, node_style) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
+         node_style = EXCLUDED.node_style, updated_at = now()`,
+      [board.id, board.name, board.description ?? '', board.nodeStyle ?? 'card'],
     );
     // Runs reference workflows, so they are kept aside and restored for the
     // workflows that still exist — saving an edit must not erase history.
@@ -187,8 +188,8 @@ function compact<T extends object>(o: T): T {
 }
 
 export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
-  const { rows: boards } = await db.query<{ id: string; name: string; description: string }>(
-    `SELECT id, name, description FROM boards WHERE id = $1`, [id],
+  const { rows: boards } = await db.query<{ id: string; name: string; description: string; node_style: NodeStyle }>(
+    `SELECT id, name, description, node_style FROM boards WHERE id = $1`, [id],
   );
   if (!boards.length) return null;
   const [els, rels, wfs, tfs] = await Promise.all([
@@ -220,6 +221,9 @@ export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
     name: b.name,
     description: b.description || undefined,
     version: 1,
+    // 'card' is the default and is left out, so a board that never chose
+    // round-trips without gaining a field.
+    nodeStyle: b.node_style === 'card' ? undefined : b.node_style,
     elements: els.rows.map((e) => compact<BoardElement>({
       id: e.id,
       parentId: e.parent_id ?? undefined,

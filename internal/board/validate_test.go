@@ -40,6 +40,7 @@ func TestValidateRejects(t *testing.T) {
 	}{
 		{"wrong version", func(b *models.Board) { b.Version = 2 }, "version is 2"},
 		{"missing version", func(b *models.Board) { b.Version = 0 }, "version is 0"},
+		{"unknown node style", func(b *models.Board) { b.NodeStyle = "hexagon" }, `nodeStyle "hexagon"`},
 		{"bad board id", func(b *models.Board) { b.ID = "has space" }, `id "has space"`},
 		{"missing board name", func(b *models.Board) { b.Name = "" }, "board: name is required"},
 		{"long board name", func(b *models.Board) { b.Name = strings.Repeat("x", MaxTextLen+1) }, "name is 513 bytes"},
@@ -93,6 +94,28 @@ func TestValidateRejects(t *testing.T) {
 				}
 			}
 			t.Errorf("Validate errors %q do not mention %q", errs, tc.want)
+		})
+	}
+}
+
+func TestValidateNodeStyle(t *testing.T) {
+	tests := []struct {
+		style   string
+		wantErr bool
+	}{
+		{"", false},
+		{"card", false},
+		{"icon", false},
+		{"Icon", true}, // values are exact; a typo should be reported, not guessed at
+		{"cards", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.style, func(t *testing.T) {
+			b := validBoard()
+			b.NodeStyle = tc.style
+			if got := len(Validate(&b)) > 0; got != tc.wantErr {
+				t.Errorf("nodeStyle %q: rejected = %v, want %v (%v)", tc.style, got, tc.wantErr, Validate(&b))
+			}
 		})
 	}
 }

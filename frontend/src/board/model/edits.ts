@@ -1,7 +1,7 @@
 // Every change to a board is an EditOp applied by this pure reducer. The
 // store keeps a History of Boards, so undo and redo are moving between
 // values already computed, and the repo persists whichever is current.
-import type { Board, BoardElement, BoardRelation, Transform, Workflow } from '../../types';
+import type { Board, BoardElement, BoardRelation, NodeStyle, Transform, Workflow } from '../../types';
 import { buildHierarchy, isUnder, levelIndex, subtreeIds } from './hierarchy';
 import type { Scope } from './scope';
 
@@ -11,6 +11,7 @@ export type WorkflowPatch = Partial<Omit<Workflow, 'id' | 'transforms'>>;
 
 export type EditOp =
   | { type: 'renameBoard'; name: string; description?: string }
+  | { type: 'setNodeStyle'; style: NodeStyle }
   | { type: 'addElement'; element: BoardElement }
   | { type: 'updateElement'; id: string; patch: ElementPatch }
   | { type: 'moveElement'; id: string; x: number; y: number }
@@ -68,6 +69,13 @@ export function applyEdit(b: Board, op: EditOp): Board {
     case 'renameBoard':
       must(op.name.trim(), 'a board needs a name');
       return { ...b, name: op.name, description: op.description ?? b.description };
+
+    case 'setNodeStyle': {
+      must(op.style === 'card' || op.style === 'icon', `unknown node style ${op.style}`);
+      const { nodeStyle: _, ...rest } = b;
+      // 'card' is the default, so it is stored as the field's absence.
+      return op.style === 'card' ? rest : { ...rest, nodeStyle: op.style };
+    }
 
     case 'addElement': {
       const el = op.element;

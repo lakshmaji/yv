@@ -6,6 +6,7 @@ id: orders
 name: Orders
 description: The orders API, top to bottom.
 version: 1
+nodeStyle: icon
 elements:
   - id: customer
     level: context

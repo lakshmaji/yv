@@ -23,8 +23,8 @@ func TestDocumentedExample(t *testing.T) {
 	}
 	b := res.Board
 
-	if b.ID != "orders" || b.Name != "Orders" || b.Version != 1 || b.Description == "" {
-		t.Errorf("board header: got %q %q v%d %q", b.ID, b.Name, b.Version, b.Description)
+	if b.ID != "orders" || b.Name != "Orders" || b.Version != 1 || b.Description == "" || b.NodeStyle != "icon" {
+		t.Errorf("board header: got %q %q v%d %q style %q", b.ID, b.Name, b.Version, b.Description, b.NodeStyle)
 	}
 	if len(b.Elements) != 10 || len(b.Relations) != 7 || len(b.Workflows) != 1 || len(b.Transforms) != 1 {
 		t.Fatalf("counts: %d elements, %d relations, %d workflows, %d transforms",

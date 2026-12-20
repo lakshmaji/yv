@@ -92,6 +92,11 @@ func (v *validator) board(b *models.Board) {
 		v.add("board: version is %d, this build reads version %d", b.Version, models.BoardFormatVersion)
 	}
 	v.id("board", b.ID)
+	switch b.NodeStyle {
+	case "", "card", "icon":
+	default:
+		v.add("board: nodeStyle %q must be card or icon", b.NodeStyle)
+	}
 	if b.Name == "" {
 		v.add("board: name is required")
 	}

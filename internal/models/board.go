@@ -13,12 +13,15 @@ package models
 const BoardFormatVersion = 1
 
 type Board struct {
-	ID          string          `json:"id"`
-	Name        string          `json:"name"`
-	Description string          `json:"description,omitempty"`
-	Version     int             `json:"version"`
-	Elements    []BoardElement  `json:"elements"`
-	Relations   []BoardRelation `json:"relations"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Version     int    `json:"version"`
+	// NodeStyle is how boxes are drawn: "" or "card" (a box with the icon in
+	// its corner) or "icon" (the icon itself, named underneath).
+	NodeStyle string          `json:"nodeStyle,omitempty"`
+	Elements  []BoardElement  `json:"elements"`
+	Relations []BoardRelation `json:"relations"`
 	// Transforms here apply to every hop of every workflow on the board.
 	Transforms []Transform `json:"transforms,omitempty"`
 	Workflows  []Workflow  `json:"workflows,omitempty"`

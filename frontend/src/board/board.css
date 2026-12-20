@@ -179,6 +179,32 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .node-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-tech { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-open { position: absolute; right: 8px; bottom: 6px; font-size: 10px; color: var(--accent); }
+/* Icon style: the icon is the box. Same rect, so edges, hit testing and
+   layout are unchanged; only the drawing differs. Highlights move to the icon. */
+.node-card[data-style='icon'] {
+  background: transparent; border: none; box-shadow: none;
+  align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center;
+}
+.node-card[data-style='icon'] .node-icon-wrap { position: relative; border-radius: 10px; padding: 2px; }
+.node-card[data-style='icon'] .badge-lg { min-width: 56px; height: 56px; font-size: 14px; border-radius: 10px; background: var(--kind); }
+.node-card[data-style='icon'] .node-chip { position: absolute; right: -16px; top: -4px; }
+.node-card[data-style='icon'] .node-name { font-size: 12px; max-width: 100%; }
+.node-card[data-style='icon'] .node-tech { font-size: 10px; }
+.node-card[data-style='icon'] .node-open { position: absolute; top: 46px; left: calc(50% + 34px); right: auto; bottom: auto; font-size: 0; }
+.node-card[data-style='icon'] .node-open::before { content: '⤵'; font-size: 13px; }
+.node-card[data-style='icon']:hover .node-icon-wrap { box-shadow: 0 0 0 1px var(--kind); }
+.node-card[data-style='icon'].selected { box-shadow: none; }
+.node-card[data-style='icon'].selected .node-icon-wrap { box-shadow: 0 0 0 2px var(--accent); }
+.node-card[data-style='icon'].packet-here { box-shadow: none; }
+.node-card[data-style='icon'].packet-here .node-icon-wrap { box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(88, 166, 255, .55); }
+.node-card[data-style='icon'].packet-inside { animation: none; }
+.node-card[data-style='icon'].packet-inside .node-icon-wrap { animation: node-pulse 1.1s ease-in-out infinite; }
+.node-card[data-style='icon'].error { box-shadow: none; }
+.node-card[data-style='icon'].error .node-icon-wrap { box-shadow: 0 0 0 2px var(--red); }
+.node-card[data-style='icon'].ghost { opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .node-card[data-style='icon'].packet-inside .node-icon-wrap { animation: none; box-shadow: 0 0 0 2px var(--accent); } }
+.no-motion .node-card[data-style='icon'].packet-inside .node-icon-wrap { animation: none; box-shadow: 0 0 0 2px var(--accent); }
+
 .node-port { position: absolute; right: -1px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); cursor: crosshair; }
 
 /* Kind colours: one hue per family, shared by palette badges and node tops. */
