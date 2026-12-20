@@ -8,6 +8,16 @@ on:
     branches: [main]
 
 # Read-only by default; only the release job widens this.
+
+# One run per PR (or per branch/tag for pushes). A new push to a PR cancels
+# the run it supersedes; nobody reads the result of a commit that is no longer
+# the PR's head. Pushes to main and tags are only queued, never cancelled: a
+# tag run publishes a release and a main run may be mid-deploy, and stopping
+# either half way is worse than waiting.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
