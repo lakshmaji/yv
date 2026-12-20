@@ -129,6 +129,24 @@ func TestValidateDepthLimit(t *testing.T) {
 	}
 }
 
+// Ops must match frontend/src/types.ts OpName exactly; an op one side knows
+// and the other does not either fails import or does nothing at replay.
+func TestOpsMatchFrontend(t *testing.T) {
+	want := []string{"setHeader", "removeHeader", "setField", "removeField", "setMeta",
+		"authCheck", "cacheLookup", "route", "fanOut", "enqueue", "delay", "fail",
+		"respond", "rateLimit", "skip", "log"}
+	if len(Ops) != len(want) {
+		t.Errorf("Ops has %d entries, want %d", len(Ops), len(want))
+	}
+	for _, name := range want {
+		t.Run(name, func(t *testing.T) {
+			if !Ops[name] {
+				t.Errorf("Ops is missing %q", name)
+			}
+		})
+	}
+}
+
 func TestValidateReportsEveryProblem(t *testing.T) {
 	b := validBoard()
 	b.Name = ""

@@ -39,7 +39,7 @@ var Ops = map[string]bool{
 	"setHeader": true, "removeHeader": true, "setField": true, "removeField": true,
 	"setMeta": true, "authCheck": true, "cacheLookup": true, "route": true,
 	"fanOut": true, "enqueue": true, "delay": true, "fail": true, "respond": true,
-	"rateLimit": true, "log": true,
+	"rateLimit": true, "skip": true, "log": true,
 }
 
 var (
