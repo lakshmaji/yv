@@ -1,0 +1,590 @@
+{
+  "id": "aws-shop",
+  "name": "Shop on AWS",
+  "description": "A sample storefront: DNS, CDN, WAF, API Gateway, ALB, EKS, Cognito, ElastiCache, Aurora, SQS.",
+  "version": 1,
+  "elements": [
+    {
+      "id": "customer",
+      "level": "context",
+      "catalogId": "generic.person",
+      "name": "Customer",
+      "description": "Shops on the web storefront.",
+      "x": 0,
+      "y": 140,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "shop",
+      "level": "context",
+      "catalogId": "generic.system",
+      "name": "Shop Platform",
+      "description": "Everything we run on AWS.",
+      "x": 360,
+      "y": 140,
+      "w": 240,
+      "h": 110
+    },
+    {
+      "id": "payments-provider",
+      "level": "context",
+      "catalogId": "generic.external-system",
+      "name": "Payment provider",
+      "description": "Third-party card processing.",
+      "technology": "REST",
+      "x": 760,
+      "y": 40,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "email",
+      "level": "context",
+      "catalogId": "generic.external-system",
+      "name": "Email service",
+      "description": "Sends order confirmations.",
+      "technology": "SMTP API",
+      "x": 760,
+      "y": 260,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "route53",
+      "parentId": "shop",
+      "level": "container",
+      "catalogId": "aws.route53",
+      "name": "Route 53",
+      "technology": "DNS",
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "r53-resolve",
+          "name": "resolve",
+          "ops": [
+            {
+              "op": "setMeta",
+              "args": {
+                "key": "resolved",
+                "value": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cloudfront",
+      "parentId": "shop",
+      "level": "container",
+      "catalogId": "aws.cloudfront",
+      "name": "CloudFront",
+      "technology": "CDN",
+      "x": 260,
+      "y": 0,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "cf-edge-cache",
+          "name": "edge cache",
+          "when": "body === undefined || body.method === 'GET'",
+          "ops": [
+            {
+              "op": "cacheLookup",
+              "args": {
+                "hitRate": 0.3,
+                "respondOnHit": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "waf",
+      "parentId": "shop",
+      "level": "container",
+      "catalogId": "aws.waf",
+      "name": "WAF",
+      "x": 520,
+      "y": 0,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "waf-block",
+          "name": "block flagged",
+          "when": "headers['x-attack'] !== undefined",
+          "ops": [
+            {
+              "op": "fail",
+              "args": {
+                "status": 403,
+                "message": "blocked by WAF"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apigw",
+      "parentId": "shop",
+      "level": "container",
+      "catalogId": "aws.api-gateway",
+      "name": "API Gateway",
+      "x": 780,
+      "y": 0,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "apigw-id",
+          "name": "request id + throttle",
+          "ops": [
+            {
+              "op": "setHeader",
+              "args": {
+                "name": "x-amzn-requestid",
+                "value": "$id"
+              }
+            },
+            {
+              "op": "rateLimit",
+              "args": {
+                "rejectRate": 0.02
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "alb",
+      "parentId": "shop",
+      "level": "container",
+      "catalogId": "aws.alb",
+      "name": "Application Load Balancer",
+      "x": 780,
+      "y": 170,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "alb-xff",
+          "name": "forwarded-for",
+          "ops": [
+            {
+              "op": "setHeader",
+              "args": {
+                "name": "x-forwarded-for",
+                "value": "203.0.113.7"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eks",
+      "parentId": "shop",
+      "level": "container",
+      "catalogId": "aws.eks",
+      "name": "EKS cluster",
+      "description": "Kubernetes cluster running the order and payment services.",
+      "x": 520,
+      "y": 170,
+      "w": 220,
+      "h": 110
+    },
+    {
+      "id": "cognito",
+      "parentId": "shop",
+      "level": "container",
+      "catalogId": "aws.cognito",
+      "name": "Cognito",
+      "technology": "User pool + JWT",
+      "x": 260,
+      "y": 170,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "cognito-jwt",
+          "name": "verify JWT",
+          "ops": [
+            {
+              "op": "authCheck",
+              "args": {
+                "header": "authorization"
+              }
+            },
+            {
+              "op": "setMeta",
+              "args": {
+                "key": "user",
+                "value": "verified"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "redis",
+      "parentId": "shop",
+      "level": "container",
+      "catalogId": "aws.elasticache",
+      "name": "ElastiCache (Redis)",
+      "x": 0,
+      "y": 340,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "redis-lookup",
+          "name": "cache lookup",
+          "ops": [
+            {
+              "op": "cacheLookup",
+              "args": {
+                "hitRate": 0.6
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rds",
+      "parentId": "shop",
+      "level": "container",
+      "catalogId": "aws.rds",
+      "name": "Aurora PostgreSQL",
+      "x": 260,
+      "y": 340,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "rds-query",
+          "name": "query",
+          "ops": [
+            {
+              "op": "setMeta",
+              "args": {
+                "key": "db",
+                "value": "rows"
+              }
+            },
+            {
+              "op": "delay",
+              "args": {
+                "ms": 8,
+                "jitter": 6
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sqs",
+      "parentId": "shop",
+      "level": "container",
+      "catalogId": "aws.sqs",
+      "name": "Order events (SQS)",
+      "x": 520,
+      "y": 340,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "sqs-enqueue",
+          "name": "enqueue",
+          "ops": [
+            {
+              "op": "enqueue"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notifier",
+      "parentId": "shop",
+      "level": "container",
+      "catalogId": "generic.worker",
+      "name": "Notification worker",
+      "description": "Consumes order events and emails the customer.",
+      "x": 780,
+      "y": 340,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "orders",
+      "parentId": "eks",
+      "level": "component",
+      "catalogId": "generic.component",
+      "name": "Orders service",
+      "description": "Checkout API.",
+      "technology": "Go",
+      "x": 0,
+      "y": 0,
+      "w": 220,
+      "h": 110
+    },
+    {
+      "id": "payments",
+      "parentId": "eks",
+      "level": "component",
+      "catalogId": "aws.eks-pod",
+      "name": "Payments pod",
+      "technology": "Go",
+      "x": 320,
+      "y": 0,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "payments-idem",
+          "name": "idempotency key",
+          "ops": [
+            {
+              "op": "setHeader",
+              "args": {
+                "name": "idempotency-key",
+                "value": "$id"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "checkout-handler",
+      "parentId": "orders",
+      "level": "code",
+      "catalogId": "generic.component",
+      "name": "CheckoutHandler",
+      "technology": "net/http handler",
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "checkout-validate",
+          "name": "validate body",
+          "script": "if (!packet.body || !packet.body.sku) {\n  packet.status = 400;\n}\npacket.body.total = (packet.body.qty || 1) * 25;\nreturn packet;"
+        }
+      ]
+    },
+    {
+      "id": "order-repo",
+      "parentId": "orders",
+      "level": "code",
+      "catalogId": "generic.component",
+      "name": "OrderRepository",
+      "technology": "pgx + go-redis",
+      "x": 300,
+      "y": 0,
+      "w": 200,
+      "h": 96
+    }
+  ],
+  "relations": [
+    {
+      "id": "r-customer-dns",
+      "from": "customer",
+      "to": "route53",
+      "protocol": "https",
+      "label": "resolves shop.example"
+    },
+    {
+      "id": "r-dns-cdn",
+      "from": "route53",
+      "to": "cloudfront",
+      "protocol": "https"
+    },
+    {
+      "id": "r-cdn-waf",
+      "from": "cloudfront",
+      "to": "waf",
+      "protocol": "https"
+    },
+    {
+      "id": "r-waf-apigw",
+      "from": "waf",
+      "to": "apigw",
+      "protocol": "https"
+    },
+    {
+      "id": "r-apigw-alb",
+      "from": "apigw",
+      "to": "alb",
+      "protocol": "http"
+    },
+    {
+      "id": "r-alb-eks",
+      "from": "alb",
+      "to": "eks",
+      "protocol": "http"
+    },
+    {
+      "id": "r-handler-cognito",
+      "from": "checkout-handler",
+      "to": "cognito",
+      "protocol": "https",
+      "label": "verify token"
+    },
+    {
+      "id": "r-handler-repo",
+      "from": "checkout-handler",
+      "to": "order-repo",
+      "protocol": "call"
+    },
+    {
+      "id": "r-repo-redis",
+      "from": "order-repo",
+      "to": "redis",
+      "protocol": "redis",
+      "label": "price cache"
+    },
+    {
+      "id": "r-repo-rds",
+      "from": "order-repo",
+      "to": "rds",
+      "protocol": "sql",
+      "label": "orders",
+      "transforms": [
+        {
+          "id": "skip-db-on-hit",
+          "name": "skip DB on cache hit",
+          "when": "meta.cacheHit === true",
+          "ops": [
+            {
+              "op": "skip"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "r-handler-payments",
+      "from": "checkout-handler",
+      "to": "payments",
+      "protocol": "grpc",
+      "label": "charge"
+    },
+    {
+      "id": "r-payments-provider",
+      "from": "payments",
+      "to": "payments-provider",
+      "protocol": "https",
+      "label": "authorize card"
+    },
+    {
+      "id": "r-handler-sqs",
+      "from": "checkout-handler",
+      "to": "sqs",
+      "protocol": "https",
+      "label": "OrderPlaced"
+    },
+    {
+      "id": "r-sqs-notifier",
+      "from": "sqs",
+      "to": "notifier",
+      "protocol": "https"
+    },
+    {
+      "id": "r-notifier-email",
+      "from": "notifier",
+      "to": "email",
+      "protocol": "https",
+      "label": "send confirmation"
+    }
+  ],
+  "transforms": [
+    {
+      "id": "trace-id",
+      "name": "trace id",
+      "when": "headers['x-trace-id'] === undefined",
+      "ops": [
+        {
+          "op": "setHeader",
+          "args": {
+            "name": "x-trace-id",
+            "value": "$id"
+          }
+        }
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "checkout",
+      "name": "Checkout",
+      "entry": "customer",
+      "seed": 5,
+      "request": {
+        "kind": "request",
+        "protocol": "https",
+        "headers": {
+          "host": "shop.example",
+          "authorization": "Bearer eyJhbGciOi..."
+        },
+        "body": {
+          "method": "POST",
+          "path": "/checkout",
+          "sku": "SKU-42",
+          "qty": 2
+        }
+      }
+    },
+    {
+      "id": "checkout-no-token",
+      "name": "Checkout without a token",
+      "entry": "customer",
+      "seed": 5,
+      "request": {
+        "kind": "request",
+        "protocol": "https",
+        "headers": {
+          "host": "shop.example"
+        },
+        "body": {
+          "method": "POST",
+          "path": "/checkout",
+          "sku": "SKU-42",
+          "qty": 1
+        }
+      }
+    },
+    {
+      "id": "blocked",
+      "name": "Flagged by WAF",
+      "entry": "customer",
+      "seed": 5,
+      "request": {
+        "kind": "request",
+        "protocol": "https",
+        "headers": {
+          "host": "shop.example",
+          "x-attack": "sqli"
+        },
+        "body": {
+          "method": "POST",
+          "path": "/checkout",
+          "sku": "' OR 1=1"
+        }
+      }
+    }
+  ]
+}
