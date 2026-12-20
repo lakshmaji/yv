@@ -13,6 +13,8 @@ import type { Persister } from './db/persist';
 import * as repo from './db/repo';
 import { commit, EditError, redo, startHistory, undo, type EditOp, type History } from './model/edits';
 import { buildHierarchy, parentOf, type FocusId } from './model/hierarchy';
+import { getEntry, instantiate } from './catalog/registry';
+import type { Point } from './render/geometry';
 import { newId } from './model/ids';
 import type { Scope } from './model/scope';
 import { focusShowing } from './render/scene';
@@ -249,6 +251,44 @@ export function createBoardStore(deps: BoardStoreDeps) {
       afterChange();
     };
 
+    /** Every transform id on the board, so new ones never collide. */
+    const transformIds = (b: Board) =>
+      new Set([
+        ...(b.transforms ?? []),
+        ...b.elements.flatMap((e) => e.transforms ?? []),
+        ...b.relations.flatMap((r) => r.transforms ?? []),
+        ...(b.workflows ?? []).flatMap((w) => w.transforms ?? []),
+      ].map((t) => t.id));
+
+    // Where click-to-add puts a component; the canvas supplies the middle of the view.
+    let placementHint: () => Point = () => ({ x: 40, y: 40 });
+    const setPlacementHint = (f: () => Point) => {
+      placementHint = f;
+    };
+
+    /** Adds a catalog component inside the current focus. Returns its id. */
+    const place = (entryId: string, at?: Point): string | null => {
+      const b = board();
+      const entry = getEntry(entryId);
+      if (!b || !entry) return null;
+      const f = focus();
+      const p = at ?? placementHint();
+      const el = instantiate(entry, {
+        parentId: f ?? undefined,
+        parentLevel: f ? hierarchy().byId.get(f)?.level ?? null : null,
+        x: p.x,
+        y: p.y,
+        takenElementIds: new Set(b.elements.map((e) => e.id)),
+        takenTransformIds: transformIds(b),
+      });
+      if (!edit({ type: 'addElement', element: el })) return null;
+      batch(() => {
+        setSelection({ kind: 'element', id: el.id });
+        setMode('edit');
+      });
+      return el.id;
+    };
+
     // ── navigation ──────────────────────────────────────────────────────
 
     const drill = (id: string) => {
@@ -379,7 +419,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       setMode, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
       // actions
       refresh, open, close, create, createSample, remove, importFile, exportCurrent,
-      edit, undo: doUndo, redo: doRedo, flush,
+      edit, undo: doUndo, redo: doRedo, flush, place, setPlacementHint, transformIds,
       drill, up, focusTo,
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
     };

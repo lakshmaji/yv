@@ -107,6 +107,50 @@ describe('edit → PGlite → snapshot → restore', () => {
   });
 });
 
+describe('placing catalog components', () => {
+  const cases: { name: string; focus: string | null; entry: string; level: string; parent?: string }[] = [
+    { name: 'at the root', focus: null, entry: 'aws.lambda', level: 'container' },
+    { name: 'inside a system', focus: 'shop', entry: 'aws.sqs', level: 'container', parent: 'shop' },
+    { name: 'a context-level entry inside a component is clamped', focus: 'orders', entry: 'generic.person', level: 'component', parent: 'orders' },
+  ];
+  it.each(cases)('$name', async ({ focus, entry, level, parent }) => {
+    await store.createSample();
+    if (focus) store.focusTo(focus);
+    const id = store.place(entry, { x: 10, y: 20 })!;
+    const el = store.board()!.elements.find((e) => e.id === id)!;
+    expect(el).toMatchObject({ catalogId: entry, level, x: 10, y: 20 });
+    expect(el.parentId).toBe(parent);
+    expect(store.selection()).toEqual({ kind: 'element', id });
+    expect(store.mode()).toBe('edit');
+  });
+
+  it('copies default transforms with ids unique across the board', async () => {
+    await store.createSample();
+    store.place('aws.cognito', { x: 0, y: 0 });
+    store.place('aws.cognito', { x: 0, y: 0 });
+    const ids = [...store.transformIds(store.board()!)];
+    const all = [
+      ...(store.board()!.transforms ?? []),
+      ...store.board()!.elements.flatMap((e) => e.transforms ?? []),
+      ...store.board()!.relations.flatMap((r) => r.transforms ?? []),
+    ];
+    expect(all).toHaveLength(ids.length);
+  });
+
+  it('uses the placement hint when no point is given', async () => {
+    await store.create('Empty');
+    store.setPlacementHint(() => ({ x: 300, y: 400 }));
+    const id = store.place('generic.redis')!;
+    expect(store.board()!.elements.find((e) => e.id === id)).toMatchObject({ x: 300, y: 400 });
+  });
+
+  it('an unknown entry adds nothing', async () => {
+    await store.create('Empty');
+    expect(store.place('aws.nope')).toBeNull();
+    expect(store.board()!.elements).toEqual([]);
+  });
+});
+
 describe('navigation', () => {
   const cases: { name: string; steps: (s: BoardStore) => void; focus: string | null }[] = [
     { name: 'drill one level', steps: (s) => s.drill('shop'), focus: 'shop' },
