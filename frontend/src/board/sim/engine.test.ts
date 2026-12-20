@@ -1,0 +1,322 @@
+import { describe, expect, it } from 'vitest';
+import type { Board, BoardElement, BoardRelation, Transform, Workflow } from '../../types';
+import { simulate, type SimOptions } from './engine';
+import { functionEvaluator } from './evaluator';
+import { getEntry } from '../catalog/registry';
+import type { Trace } from './trace';
+
+// ── builders ──────────────────────────────────────────────────────────────
+
+// Catalog defaults are copied onto an element when it is placed (that is
+// what lets a user edit them), so the builder does the same.
+const el = (id: string, extra: Partial<BoardElement> = {}): BoardElement => {
+  const defaults = (getEntry(extra.catalogId)?.defaults ?? []).map((d, i) => ({ id: `${id}-default-${i}`, ...structuredClone(d) }));
+  const transforms = [...defaults, ...(extra.transforms ?? [])];
+  return { id, level: 'container', name: id, ...extra, transforms: transforms.length ? transforms : undefined };
+};
+const rel = (from: string, to: string, extra: Partial<BoardRelation> = {}): BoardRelation => ({ id: `${from}-${to}`, from, to, ...extra });
+const tf = (id: string, t: Omit<Transform, 'id'>): Transform => ({ id, ...t });
+
+function board(elements: BoardElement[], relations: BoardRelation[], extra: Partial<Board> = {}): Board {
+  return { id: 'b', name: 'B', version: 1, elements, relations, ...extra };
+}
+const wf = (entry: string, extra: Partial<Workflow> = {}): Workflow => ({
+  id: 'w', name: 'W', entry, seed: 1, request: { headers: { authorization: 'Bearer t' }, body: { sku: 1 } }, ...extra,
+});
+const run = (b: Board, w: Workflow, o: Partial<SimOptions> = {}) => simulate(b, w, { evaluator: functionEvaluator(), ...o });
+
+const sends = (t: Trace, lane = 0) => t.frames.filter((f) => f.kind === 'send' && f.lane === lane).map((f) => f.to);
+const kinds = (t: Trace) => t.frames.map((f) => f.kind);
+const errors = (t: Trace) => t.frames.filter((f) => f.error).map((f) => f.message);
+
+// ── tests ─────────────────────────────────────────────────────────────────
+
+describe('a linear request', () => {
+  const b = board([el('client'), el('alb', { catalogId: 'aws.alb' }), el('api'), el('db', { catalogId: 'aws.rds' })],
+    [rel('client', 'alb'), rel('alb', 'api'), rel('api', 'db')]);
+  const t = run(b, wf('client'));
+
+  it('visits each hop in order and comes back', () => {
+    expect(sends(t)).toEqual(['alb', 'api', 'db']);
+    expect(t.frames.filter((f) => f.kind === 'return').map((f) => f.at)).toEqual(['db', 'api', 'alb']);
+    expect(t.outcome.status).toBe(200);
+    expect(kinds(t)[0]).toBe('start');
+    expect(kinds(t).at(-1)).toBe('end');
+  });
+
+  it('numbers frames and keeps time moving forward', () => {
+    t.frames.forEach((f, i) => expect(f.index).toBe(i));
+    for (let i = 1; i < t.frames.length; i++) expect(t.frames[i].t).toBeGreaterThanOrEqual(t.frames[i - 1].t);
+    expect(t.outcome.durationMs).toBeGreaterThan(0);
+  });
+
+  it('runs catalog default transforms (ALB adds x-forwarded-for)', () => {
+    const atApi = t.frames.find((f) => f.kind === 'arrive' && f.at === 'api')!;
+    expect(atApi.packet.headers!['x-forwarded-for']).toBeDefined();
+  });
+
+  it('frames are snapshots, not shared references', () => {
+    t.frames[0].packet.headers!.mutated = 'x';
+    expect(t.frames[1].packet.headers!.mutated).toBeUndefined();
+  });
+});
+
+describe('determinism', () => {
+  const b = board([el('api'), el('cache', { catalogId: 'aws.elasticache' })], [rel('api', 'cache')]);
+  it('same seed, same trace', () => {
+    expect(run(b, wf('api', { seed: 42 }))).toEqual(run(b, wf('api', { seed: 42 })));
+  });
+  it('different seeds can differ', () => {
+    const hits = new Set(Array.from({ length: 20 }, (_, s) =>
+      run(b, wf('api', { seed: s + 1 })).frames.find((f) => f.kind === 'return')!.packet.meta!.cacheHit));
+    expect(hits).toEqual(new Set([true, false]));
+  });
+});
+
+describe('cache then database, skipping the database on a hit', () => {
+  const build = (hitRate: number) => board(
+    [el('api'), el('cache', { transforms: [tf('c', { ops: [{ op: 'cacheLookup', args: { hitRate } }] })] }), el('db')],
+    [rel('api', 'cache'), rel('api', 'db', { transforms: [tf('skip-db', { when: 'meta.cacheHit', ops: [{ op: 'skip' }] })] })],
+  );
+  const cases = [
+    { name: 'hit', hitRate: 1, want: ['cache'] },
+    { name: 'miss', hitRate: 0, want: ['cache', 'db'] },
+  ];
+  it.each(cases)('$name', ({ hitRate, want }) => {
+    expect(sends(run(build(hitRate), wf('api')))).toEqual(want);
+  });
+});
+
+describe('auth', () => {
+  const b = board([el('api'), el('idp', { catalogId: 'aws.cognito' }), el('db')], [rel('api', 'idp'), rel('api', 'db')]);
+  const cases: { name: string; headers: Record<string, string>; status: number; db: boolean }[] = [
+    { name: 'with a token', headers: { authorization: 'Bearer x' }, status: 200, db: true },
+    { name: 'without a token', headers: {}, status: 401, db: false },
+  ];
+  it.each(cases)('$name', ({ headers, status, db }) => {
+    const t = run(b, wf('api', { request: { headers } }));
+    expect(t.outcome.status).toBe(status);
+    expect(sends(t).includes('db')).toBe(db);
+    if (!db) expect(errors(t)).toContain('missing authorization');
+  });
+});
+
+describe('async delivery', () => {
+  const cases: { name: string; b: Board; lanes: number; status: number }[] = [
+    {
+      name: 'queue: one consumer of two gets it',
+      b: board([el('api'), el('sqs', { catalogId: 'aws.sqs' }), el('w1'), el('w2')], [rel('api', 'sqs'), rel('sqs', 'w1'), rel('sqs', 'w2')]),
+      lanes: 2, status: 200,
+    },
+    {
+      name: 'topic: every subscriber gets it',
+      b: board([el('api'), el('sns', { catalogId: 'aws.sns' }), el('a'), el('b'), el('c')],
+        [rel('api', 'sns'), rel('sns', 'a'), rel('sns', 'b'), rel('sns', 'c')]),
+      lanes: 4, status: 200,
+    },
+    {
+      name: 'async relation',
+      b: board([el('api'), el('audit')], [rel('api', 'audit', { mode: 'async' })]),
+      lanes: 2, status: 200,
+    },
+  ];
+  it.each(cases)('$name', ({ b, lanes, status }) => {
+    const t = run(b, wf('api'));
+    expect(t.lanes).toHaveLength(lanes);
+    expect(t.outcome.status).toBe(status);
+    // Async lanes run after the request lane has finished.
+    const firstEnd = t.frames.findIndex((f) => f.kind === 'end' && f.lane === 0);
+    expect(t.frames.slice(0, firstEnd).every((f) => f.lane === 0)).toBe(true);
+    for (const lane of t.lanes.slice(1)) {
+      expect(lane.kind).toBe('async');
+      expect(lane.parent).toBe(0);
+      expect(t.frames.some((f) => f.lane === lane.id && f.kind === 'end')).toBe(true);
+    }
+  });
+
+  it('the queue answers 202 to its caller', () => {
+    const b = board([el('api'), el('sqs', { catalogId: 'aws.sqs' }), el('w')], [rel('api', 'sqs'), rel('sqs', 'w')]);
+    const ret = run(b, wf('api')).frames.find((f) => f.kind === 'return' && f.at === 'sqs')!;
+    expect(ret.packet.status).toBe(202);
+  });
+});
+
+describe('containers', () => {
+  const b = board(
+    [el('alb'), el('eks', { catalogId: 'aws.eks' }),
+      el('pod-a', { parentId: 'eks', level: 'component' }), el('pod-b', { parentId: 'eks', level: 'component' }),
+      el('rds')],
+    [rel('alb', 'eks'), rel('eks', 'rds')],
+  );
+
+  it('descends into a child and inherits the container relations', () => {
+    const t = run(b, wf('alb'));
+    const descend = t.frames.find((f) => f.kind === 'descend')!;
+    expect(descend.at).toBe('eks');
+    expect(['pod-a', 'pod-b']).toContain(descend.to);
+    expect(sends(t)).toEqual(['eks', 'rds']);
+    expect(t.frames.find((f) => f.kind === 'send' && f.to === 'rds')!.at).toBe(descend.to);
+  });
+
+  it('spreads requests over children across seeds', () => {
+    const picked = new Set(Array.from({ length: 20 }, (_, s) => run(b, wf('alb', { seed: s + 1 })).frames.find((f) => f.kind === 'descend')!.to));
+    expect(picked).toEqual(new Set(['pod-a', 'pod-b']));
+  });
+
+  it('enters at a child no sibling calls', () => {
+    const inner = board(
+      [el('svc', { level: 'container' }), el('ctrl', { parentId: 'svc', level: 'component' }), el('repo', { parentId: 'svc', level: 'component' })],
+      [rel('ctrl', 'repo')],
+    );
+    for (let s = 1; s <= 10; s++) {
+      expect(run(inner, wf('svc', { seed: s })).frames.find((f) => f.kind === 'descend')!.to).toBe('ctrl');
+    }
+  });
+});
+
+describe('route', () => {
+  const b = board([el('lb', { transforms: [tf('r', { ops: [{ op: 'route', args: { to: ['b'] } }] })] }), el('a'), el('b')],
+    [rel('lb', 'a'), rel('lb', 'b')]);
+  it('narrows outgoing calls', () => expect(sends(run(b, wf('lb')))).toEqual(['b']));
+});
+
+describe('limits and loops', () => {
+  it('a synchronous loop is reported, not followed', () => {
+    const t = run(board([el('a'), el('b')], [rel('a', 'b'), rel('b', 'a')]), wf('a'));
+    expect(errors(t).some((m) => m?.includes('loop'))).toBe(true);
+    expect(t.outcome.status).toBe(508);
+  });
+
+  it('call depth is bounded', () => {
+    const ids = Array.from({ length: 6 }, (_, i) => `n${i}`);
+    const t = run(board(ids.map((id) => el(id)), ids.slice(1).map((id, i) => rel(ids[i], id))), wf('n0'), { maxDepth: 3 });
+    expect(errors(t).some((m) => m?.includes('depth'))).toBe(true);
+  });
+
+  it('frames are bounded and the trace says so', () => {
+    const t = run(board([el('a'), el('b'), el('c')], [rel('a', 'b'), rel('b', 'c')]), wf('a'), { maxFrames: 5 });
+    expect(t.frames).toHaveLength(5);
+    expect(t.truncated).toMatch(/stopped after 5 frames/);
+  });
+
+  it('an async loop is stopped by the frame bound', () => {
+    const t = run(board([el('q', { catalogId: 'aws.sqs' }), el('w')], [rel('q', 'w'), rel('w', 'q', { mode: 'async' })]), wf('q'), { maxFrames: 200 });
+    expect(t.truncated).toBeDefined();
+  });
+
+  it('rejects an entry that is not on the board', () => {
+    expect(() => run(board([el('a')], []), wf('ghost'))).toThrow(/not on the board/);
+  });
+});
+
+describe('user code', () => {
+  const at = (transform: Transform) => board([el('api', { transforms: [transform] }), el('db')], [rel('api', 'db')]);
+  const cases: { name: string; t: Transform; timedOut?: string[]; check: (t: Trace) => void }[] = [
+    {
+      name: 'a script changes the packet',
+      t: tf('s', { script: 'packet.body.total = 99; return packet;' }),
+      check: (t) => expect((t.frames.find((f) => f.kind === 'send')!.packet.body as any).total).toBe(99),
+    },
+    {
+      name: 'a script that returns nothing keeps its edits',
+      t: tf('s', { script: 'packet.headers["x-a"] = 1;' }),
+      check: (t) => expect(t.frames.find((f) => f.kind === 'send')!.packet.headers!['x-a']).toBe('1'),
+    },
+    {
+      name: 'a throwing script is a frame error and the request continues',
+      t: tf('s', { script: 'throw new Error("boom")' }),
+      check: (t) => {
+        expect(errors(t)).toContain('s: script: boom');
+        expect(sends(t)).toEqual(['db']);
+      },
+    },
+    {
+      name: 'a script returning a non-object is an error',
+      t: tf('s', { script: 'return 5' }),
+      check: (t) => expect(errors(t)[0]).toMatch(/must return the packet/),
+    },
+    {
+      name: 'a script that does not compile is an error',
+      t: tf('s', { script: 'return (' }),
+      check: (t) => expect(errors(t)[0]).toMatch(/does not compile/),
+    },
+    {
+      name: 'a timed-out script reports instead of running',
+      t: tf('s', { script: 'while(true){}' }),
+      timedOut: ['s'],
+      check: (t) => expect(errors(t)).toContain('s: script timed out'),
+    },
+    {
+      name: 'when false skips',
+      t: tf('s', { when: 'headers["x-never"]', ops: [{ op: 'fail' }] }),
+      check: (t) => {
+        expect(t.outcome.status).toBe(200);
+        expect(t.frames.find((f) => f.kind === 'transform')!.transform!.skipped).toBe(true);
+      },
+    },
+    {
+      name: 'when true runs',
+      t: tf('s', { when: 'body.sku === 1', ops: [{ op: 'fail', args: { status: 503 } }] }),
+      check: (t) => expect(t.outcome.status).toBe(503),
+    },
+    {
+      name: 'a throwing when is an error',
+      t: tf('s', { when: 'nope.nope', ops: [{ op: 'fail' }] }),
+      check: (t) => {
+        expect(errors(t)[0]).toMatch(/^s: when:/);
+        expect(t.outcome.status).toBe(200);
+      },
+    },
+    {
+      name: 'bad op arguments are an error',
+      t: tf('s', { ops: [{ op: 'setHeader', args: { value: 'x' } }] }),
+      check: (t) => expect(errors(t)).toContain('s: name is required'),
+    },
+    {
+      name: 'disabled transforms do not run',
+      t: tf('s', { disabled: true, ops: [{ op: 'fail' }] }),
+      check: (t) => expect(t.outcome.status).toBe(200),
+    },
+    {
+      name: 'delay adds simulated time',
+      t: tf('s', { ops: [{ op: 'delay', args: { ms: 500 } }] }),
+      check: (t) => expect(t.outcome.durationMs).toBeGreaterThanOrEqual(500),
+    },
+    {
+      name: 'respond answers without calling on',
+      t: tf('s', { ops: [{ op: 'respond', args: { status: 201 } }] }),
+      check: (t) => {
+        expect(t.outcome.status).toBe(201);
+        expect(sends(t)).toEqual([]);
+      },
+    },
+    {
+      name: 'log adds a log frame',
+      t: tf('s', { ops: [{ op: 'log', args: { message: 'hello' } }] }),
+      check: (t) => expect(t.frames.find((f) => f.kind === 'log')!.message).toBe('hello'),
+    },
+  ];
+  it.each(cases)('$name', ({ t, timedOut, check }) => {
+    check(run(at(t), wf('api'), { timedOut: new Set(timedOut ?? []) }));
+  });
+
+  it('reports each piece of user code before it runs', () => {
+    const seen: string[] = [];
+    run(at(tf('s', { when: 'true', script: 'return packet' })), wf('api'), { onUserCode: (id) => seen.push(id) });
+    expect(seen).toEqual(['s', 's']);
+  });
+});
+
+describe('transform scopes all apply', () => {
+  const b = board(
+    [el('sys', { level: 'context', transforms: [tf('sys-t', { ops: [{ op: 'setHeader', args: { name: 'x-sys', value: '1' } }] })] }),
+      el('api', { parentId: 'sys' }), el('db')],
+    [rel('api', 'db', { transforms: [tf('rel-t', { ops: [{ op: 'setHeader', args: { name: 'x-rel', value: '1' } }] })] })],
+    { transforms: [tf('board-t', { ops: [{ op: 'setHeader', args: { name: 'x-board', value: '1' } }] })] },
+  );
+  const w = wf('api', { transforms: [tf('wf-t', { ops: [{ op: 'setHeader', args: { name: 'x-wf', value: '1' } }] })] });
+  it('board, ancestor, relation and workflow transforms all reach the database', () => {
+    const atDb = run(b, w).frames.find((f) => f.kind === 'arrive' && f.at === 'db')!;
+    expect(atDb.packet.headers).toMatchObject({ 'x-board': '1', 'x-sys': '1', 'x-rel': '1', 'x-wf': '1' });
+  });
+});
