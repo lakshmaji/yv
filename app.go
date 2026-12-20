@@ -11,6 +11,7 @@ import (
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"yv/internal/audio"
+	"yv/internal/board"
 	"yv/internal/config"
 	"yv/internal/env"
 	"yv/internal/logger"
@@ -39,6 +40,8 @@ type App struct {
 	metrics *metrics.Store
 	share   *share.Node
 	upd     *appUpdater
+	boards  *board.Store
+	dialogs fileDialogs
 }
 
 func NewApp(version string) *App {
@@ -62,7 +65,9 @@ func NewApp(version string) *App {
 		set:     set,
 		metrics: mx,
 		upd:     newAppUpdater(version),
+		boards:  board.NewStore(),
 	}
+	a.dialogs = wailsDialogs{app: a}
 
 	// The share node is constructed here but opens no socket until
 	// StartDiscovery, so a user who never visits the Discovery view never puts

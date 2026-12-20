@@ -1,0 +1,235 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"encoding/base64"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"yv/internal/board"
+	"yv/internal/models"
+)
+
+// fakeDialogs answers file dialogs without a window.
+type fakeDialogs struct {
+	open, save string
+	err        error
+	savedAs    string
+}
+
+func (f *fakeDialogs) openFile(string) (string, error) { return f.open, f.err }
+func (f *fakeDialogs) saveFile(_, def string) (string, error) {
+	f.savedAs = def
+	return f.save, f.err
+}
+
+func newBoardApp(t *testing.T, d *fakeDialogs) *App {
+	t.Helper()
+	isolateAppHome(t)
+	return &App{boards: board.NewStore(), dialogs: d}
+}
+
+const sampleBoardYAML = `id: shop
+name: Shop Platform
+version: 1
+elements:
+  - {id: edge, level: context, name: Edge, catalogId: aws.alb}
+  - {id: api, parentId: edge, level: container, name: API, catalogId: generic.http-service}
+  - {id: cache, level: context, name: Cache, catalogId: aws.elasticache,
+     transforms: [{id: hit, ops: [{op: cacheLookup, args: {hitRate: 0.8}}]}]}
+relations:
+  - {id: r1, from: api, to: cache, protocol: redis}
+transforms:
+  - {id: reqid, ops: [{op: setHeader, args: {name: x-request-id, value: abc}}]}
+workflows:
+  - id: checkout
+    name: Checkout
+    entry: edge
+    seed: 7
+    request: {kind: request, protocol: http, headers: {host: shop.example}, body: {sku: 42}}
+`
+
+// Import → export → import must give the same board, and the second export
+// must be byte-identical to the first: a file that changes every time it is
+// exported makes a noisy diff in whatever repo it is committed to.
+func TestBoardImportExportRoundTrip(t *testing.T) {
+	d := &fakeDialogs{}
+	a := newBoardApp(t, d)
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.yaml")
+	if err := os.WriteFile(in, []byte(sampleBoardYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	d.open = in
+	first := a.ImportBoard()
+	if first.Board == nil {
+		t.Fatalf("ImportBoard errors: %v", first.Errors)
+	}
+
+	outs := []string{filepath.Join(dir, "a.yaml"), filepath.Join(dir, "b.yaml")}
+	var exported [][]byte
+	for _, out := range outs {
+		d.save = out
+		got, err := a.ExportBoard(*first.Board)
+		if err != nil || got != out {
+			t.Fatalf("ExportBoard = %q, %v", got, err)
+		}
+		data, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exported = append(exported, data)
+	}
+	if d.savedAs != "shop-platform.board.yaml" {
+		t.Errorf("default file name = %q", d.savedAs)
+	}
+	if !bytes.Equal(exported[0], exported[1]) {
+		t.Error("two exports of the same board differ")
+	}
+
+	d.open = outs[0]
+	second := a.ImportBoard()
+	if second.Board == nil {
+		t.Fatalf("re-import errors: %v", second.Errors)
+	}
+	if !reflect.DeepEqual(first.Board, second.Board) {
+		t.Errorf("round trip changed the board:\n got %+v\nwant %+v", second.Board, first.Board)
+	}
+}
+
+func TestImportBoardOutcomes(t *testing.T) {
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "bad.yaml")
+	if err := os.WriteFile(bad, []byte("id: x\nname: X\nversion: 1\nelements: [{id: a, level: nope, name: A}]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name      string
+		d         fakeDialogs
+		wantBoard bool
+		wantErr   string
+	}{
+		{name: "cancelled", d: fakeDialogs{}},
+		{name: "dialog failed", d: fakeDialogs{err: errors.New("boom")}, wantErr: "boom"},
+		{name: "invalid file", d: fakeDialogs{open: bad}, wantErr: `level "nope"`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newBoardApp(t, &tc.d)
+			res := a.ImportBoard()
+			if (res.Board != nil) != tc.wantBoard {
+				t.Errorf("Board set = %v", res.Board != nil)
+			}
+			joined := strings.Join(res.Errors, "\n")
+			if tc.wantErr == "" && joined != "" || !strings.Contains(joined, tc.wantErr) {
+				t.Errorf("Errors = %q, want %q", joined, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestExportBoardCancelledWritesNothing(t *testing.T) {
+	a := newBoardApp(t, &fakeDialogs{})
+	if got, err := a.ExportBoard(models.Board{Name: "x"}); got != "" || err != nil {
+		t.Errorf("ExportBoard cancelled = %q, %v", got, err)
+	}
+}
+
+func snapshotB64(t *testing.T, body string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(zw)
+	if err := tw.WriteHeader(&tar.Header{Name: "pgdata/PG_VERSION", Mode: 0o600, Size: int64(len(body))}); err != nil {
+		t.Fatal(err)
+	}
+	tw.Write([]byte(body))
+	tw.Close()
+	zw.Close()
+	return base64.StdEncoding.EncodeToString(buf.Bytes())
+}
+
+// The snapshot goes through the real config directory under a temp HOME.
+func TestBoardSnapshotThroughApp(t *testing.T) {
+	a := newBoardApp(t, &fakeDialogs{})
+	if got := a.LoadBoardSnapshot(); got.Data != "" || got.Notice != "" {
+		t.Fatalf("fresh LoadBoardSnapshot = %+v, want empty", got)
+	}
+	tests := []struct {
+		name, in, want string
+	}{
+		{"valid", snapshotB64(t, "17"), "ok"},
+		{"garbage refused", base64.StdEncoding.EncodeToString([]byte("x")), "error: not a gzip archive"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := a.SaveBoardSnapshot(tc.in); !strings.HasPrefix(got, tc.want) {
+				t.Errorf("SaveBoardSnapshot = %q, want prefix %q", got, tc.want)
+			}
+		})
+	}
+	// The refused save must not have replaced the good one.
+	if got := a.LoadBoardSnapshot(); got.Data != snapshotB64(t, "17") {
+		t.Error("stored snapshot is not the last valid one")
+	}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if got := a.SaveBoardSnapshot(snapshotB64(t, strings.Repeat("v", i+1))); got != "ok" {
+				t.Errorf("concurrent save = %q", got)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if a.LoadBoardSnapshot().Data == "" {
+		t.Error("no snapshot after concurrent saves")
+	}
+}
+
+func TestBoardSnapshotCorruptOnDisk(t *testing.T) {
+	a := newBoardApp(t, &fakeDialogs{})
+	if got := a.SaveBoardSnapshot(snapshotB64(t, "17")); got != "ok" {
+		t.Fatal(got)
+	}
+	cfg, _ := os.UserConfigDir()
+	path := filepath.Join(cfg, "yv", board.SnapshotFileName)
+	if err := os.WriteFile(path, []byte("torn"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := a.LoadBoardSnapshot()
+	if got.Data != "" || !strings.Contains(got.Notice, "kept as") {
+		t.Errorf("corrupt load = %+v, want empty data with a notice", got)
+	}
+	matches, _ := filepath.Glob(path + ".corrupt-*")
+	if len(matches) != 1 {
+		t.Errorf("corrupt snapshot kept aside %d times, want 1", len(matches))
+	}
+}
+
+func TestExportFileName(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"Shop Platform", "shop-platform.board.yaml"},
+		{"  ../../etc/passwd ", "etc-passwd.board.yaml"},
+		{"", "board.board.yaml"},
+		{"日本", "board.board.yaml"},
+		{"API v2!!", "api-v2.board.yaml"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.in, func(t *testing.T) {
+			if got := exportFileName(tc.in); got != tc.want {
+				t.Errorf("exportFileName(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
