@@ -1,0 +1,50 @@
+// Vendor-neutral building blocks. Everything a request can pass through,
+// independent of who hosts it.
+import type { CatalogEntry, Provider } from './types';
+
+const e = (x: Omit<CatalogEntry, 'provider'>): CatalogEntry => ({ provider: 'generic', ...x });
+
+export const generic: Provider = {
+  id: 'generic',
+  label: 'Generic',
+  entries: [
+    e({ id: 'generic.person', label: 'Person', badge: 'USR', kind: 'person', level: 'context', protocols: ['https'], latencyMs: 0,
+      description: 'A user of the system.', defaults: [] }),
+    e({ id: 'generic.external-system', label: 'External system', badge: 'EXT', kind: 'external', level: 'context', protocols: ['https'], latencyMs: 40,
+      description: 'A system outside your control.', defaults: [] }),
+    e({ id: 'generic.system', label: 'Software system', badge: 'SYS', kind: 'service', level: 'context', protocols: ['https'], latencyMs: 0, holds: true,
+      description: 'A system you build, holding containers.', defaults: [] }),
+    e({ id: 'generic.traefik', label: 'Traefik ingress', badge: 'TRF', kind: 'ingress', level: 'container', protocols: ['http'], latencyMs: 2,
+      description: 'Edge router; forwards to the service behind it.',
+      defaults: [{ name: 'forwarded headers', ops: [
+        { op: 'setHeader', args: { name: 'x-forwarded-proto', value: 'https' } },
+        { op: 'setHeader', args: { name: 'x-real-ip', value: '203.0.113.7' } },
+      ] }] }),
+    e({ id: 'generic.nginx', label: 'Nginx', badge: 'NGX', kind: 'ingress', level: 'container', protocols: ['http'], latencyMs: 2,
+      description: 'Reverse proxy.',
+      defaults: [{ name: 'forwarded-for', ops: [{ op: 'setHeader', args: { name: 'x-forwarded-for', value: '203.0.113.7' } }] }] }),
+    e({ id: 'generic.http-service', label: 'HTTP service', badge: 'HTTP', kind: 'service', level: 'container', protocols: ['http'], latencyMs: 8,
+      description: 'A service answering HTTP requests.', defaults: [] }),
+    e({ id: 'generic.grpc-service', label: 'gRPC service', badge: 'gRPC', kind: 'service', level: 'container', protocols: ['grpc'], latencyMs: 5,
+      description: 'A service answering gRPC calls.', defaults: [] }),
+    e({ id: 'generic.ws-gateway', label: 'WebSocket gateway', badge: 'WS', kind: 'ws', level: 'container', protocols: ['ws'], latencyMs: 3,
+      description: 'Holds long-lived WebSocket connections and pushes events.',
+      defaults: [{ name: 'upgrade', ops: [{ op: 'setHeader', args: { name: 'upgrade', value: 'websocket' } }, { op: 'setMeta', args: { key: 'connection', value: 'open' } }] }] }),
+    e({ id: 'generic.component', label: 'Component', badge: 'CMP', kind: 'service', level: 'component', protocols: ['call'], latencyMs: 1,
+      description: 'A module inside a container.', defaults: [] }),
+    e({ id: 'generic.worker', label: 'Background worker', badge: 'WRK', kind: 'worker', level: 'container', protocols: ['amqp'], latencyMs: 20,
+      description: 'Consumes messages and does work off the request path.', defaults: [] }),
+    e({ id: 'generic.cron-job', label: 'Cron job', badge: 'CRON', kind: 'job', level: 'container', protocols: ['sql'], latencyMs: 50,
+      description: 'Runs on a schedule.', defaults: [{ name: 'scheduled', ops: [{ op: 'setMeta', args: { key: 'trigger', value: 'schedule' } }] }] }),
+    e({ id: 'generic.kafka', label: 'Kafka', badge: 'KFK', kind: 'stream', level: 'container', protocols: ['kafka'], latencyMs: 4,
+      description: 'Partitioned log; every consumer group gets every event.', defaults: [{ name: 'publish', ops: [{ op: 'fanOut' }] }] }),
+    e({ id: 'generic.rabbitmq', label: 'RabbitMQ', badge: 'RMQ', kind: 'queue', level: 'container', protocols: ['amqp'], latencyMs: 3,
+      description: 'Message broker; a consumer picks each message up later.', defaults: [{ name: 'enqueue', ops: [{ op: 'enqueue' }] }] }),
+    e({ id: 'generic.redis', label: 'Redis', badge: 'RDS', kind: 'cache', level: 'container', protocols: ['redis'], latencyMs: 1,
+      description: 'In-memory cache.', defaults: [{ name: 'cache lookup', ops: [{ op: 'cacheLookup', args: { hitRate: 0.7 } }] }] }),
+    e({ id: 'generic.postgres', label: 'PostgreSQL', badge: 'PG', kind: 'db', level: 'container', protocols: ['sql'], latencyMs: 12,
+      description: 'Relational database.', defaults: [{ name: 'query', ops: [{ op: 'setMeta', args: { key: 'db', value: 'rows' } }] }] }),
+    e({ id: 'generic.oidc', label: 'OIDC / SSO provider', badge: 'SSO', kind: 'identity', level: 'context', protocols: ['https'], latencyMs: 25,
+      description: 'Verifies who is calling.', defaults: [{ name: 'verify token', ops: [{ op: 'authCheck', args: { header: 'authorization' } }] }] }),
+  ],
+};
