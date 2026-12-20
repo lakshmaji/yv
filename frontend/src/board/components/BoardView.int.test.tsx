@@ -209,6 +209,10 @@ describe('board list', () => {
     else fireEvent.blur(input);
     await waitFor(() => expect(nameInList('My shop')).toBe(true));
     expect(store.board()?.name).toBe('My shop');
+    // The list shows the open board's live name at once; wait for the rename
+    // to reach the database and the stored list too, so nothing is still
+    // writing when the test closes the database.
+    await waitFor(() => expect(store.boards().map((b) => b.name)).toEqual(['My shop']));
   });
 
   it('Escape cancels a rename', async () => {
@@ -219,6 +223,8 @@ describe('board list', () => {
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(nameInList('Shop on AWS')).toBe(true);
     expect(store.board()?.name).toBe('Shop on AWS');
+    await store.flush();
+    expect(store.boards().map((b) => b.name)).toEqual(['Shop on AWS']);
   });
 
   it('opens the chat sample from the empty list', async () => {
