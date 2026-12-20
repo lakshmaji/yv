@@ -7,17 +7,17 @@ on:
   pull_request:
     branches: [main]
 
-# Read-only by default; only the release job widens this.
-
-# One run per PR (or per branch/tag for pushes). A new push to a PR cancels
-# the run it supersedes; nobody reads the result of a commit that is no longer
-# the PR's head. Pushes to main and tags are only queued, never cancelled: a
-# tag run publishes a release and a main run may be mid-deploy, and stopping
-# either half way is worse than waiting.
+# One group per PR: a new push to a PR cancels the run it supersedes, since
+# nobody reads the result of a commit that is no longer the PR's head.
+# Pushes to main and tags each get a group of their own (run_id) and are never
+# cancelled or queued. A group holds only one *pending* run and a newer one
+# replaces it whatever cancel-in-progress says, so sharing a group would drop
+# the build of every main commit that lands while another is still building.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Read-only by default; only the release job widens this.
 permissions:
   contents: read
 
