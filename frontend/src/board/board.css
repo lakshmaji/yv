@@ -78,7 +78,26 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .palette { display: flex; flex-direction: column; min-height: 0; flex: 1; border-top: 1px solid var(--border); }
 .palette-search { margin: 8px 12px; width: auto; }
 .palette-groups { overflow-y: auto; padding: 0 8px 12px; }
-.palette-provider { font-size: 10px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 10px 4px 4px; }
+.palette-provider {
+  width: 100%; display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px;
+  font: inherit; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px;
+  color: var(--muted); background: none; border: none; border-radius: 4px; cursor: pointer; text-align: left;
+}
+.palette-provider:hover { background: var(--card); color: var(--text); }
+.palette-caret { width: 10px; }
+.palette-count { margin-left: auto; font-weight: 400; }
+.palette-category { font-size: 10px; font-weight: 600; color: var(--muted); margin: 8px 6px 2px 20px; }
+.palette-category + ul { padding-left: 14px; }
+.palette-empty { padding: 8px 6px; }
+
+/* Icons. Drawn as <img> only; a plate sits behind dark artwork rather than
+   recolouring it (the AWS set may not be modified). */
+.glyph { display: block; flex-shrink: 0; object-fit: contain; border-radius: 4px; }
+.glyph.plate { background: #f0f3f6; padding: 2px; box-sizing: border-box; }
+.glyph-sm { width: 22px; height: 22px; }
+.glyph-md { width: 28px; height: 28px; }
+.glyph-lg { width: 56px; height: 56px; border-radius: 8px; }
+.inspector-glyph { display: inline-flex; }
 .palette ul { list-style: none; }
 .palette-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 4px; font: inherit; color: var(--text); background: none; border: 1px solid transparent; border-radius: 4px; cursor: grab; text-align: left; }
 .palette-item:hover:not(:disabled) { border-color: var(--border); background: var(--card); }

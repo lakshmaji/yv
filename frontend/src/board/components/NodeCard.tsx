@@ -2,6 +2,7 @@
 // drawn by the HTML-in-Canvas renderer, and stays live HTML in both.
 import { Show } from 'solid-js';
 import type { SceneNode } from '../render/scene';
+import Glyph from './Glyph';
 
 export interface NodeCardProps {
   node: SceneNode;
@@ -44,7 +45,7 @@ export default function NodeCard(p: NodeCardProps) {
       }}
     >
       <div class="node-top">
-        <span class="node-badge">{n().entry?.badge ?? n().el.level.slice(0, 3).toUpperCase()}</span>
+        <Glyph entry={n().entry} fallback={n().el.level.slice(0, 3).toUpperCase()} size="md" />
         <span class="node-level">{n().el.level}</span>
         <Show when={transforms() > 0}>
           <span class="node-chip" title={`${transforms()} transform(s)`}>ƒ{transforms()}</span>

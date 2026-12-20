@@ -8,7 +8,8 @@ import { generic } from './generic';
 import { bundledIcon, type IconRef } from './icons';
 import type { CatalogEntry, Provider } from './types';
 
-export const providers: readonly Provider[] = [generic, aws];
+// AWS first: it is what most boards are built from, so it opens above the fold.
+export const providers: readonly Provider[] = [aws, generic];
 
 const byId = new Map(providers.flatMap((p) => p.entries.map((e) => [e.id, e] as const)));
 

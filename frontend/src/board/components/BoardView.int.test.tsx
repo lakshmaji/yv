@@ -233,3 +233,43 @@ describe('board list', () => {
     expect(visible()).toContain('Chat Platform');
   });
 });
+
+describe('icons and palette groups', () => {
+  it('boxes with a catalog icon draw it as an <img>, others keep their badge', async () => {
+    await openSample();
+    fireEvent.click(card('Shop Platform'));
+    await waitFor(() => expect(visible()).toContain('Cognito'));
+    const img = card('Cognito').querySelector<HTMLImageElement>('img.glyph');
+    expect(img?.getAttribute('src')).toMatch(/aws-amazon-cognito\.svg/);
+    expect(card('Notification worker').querySelector('img.glyph')).toBeNull();
+    expect(card('Notification worker').querySelector('.node-badge')?.textContent).toBe('WRK');
+  });
+
+  const groupNames = () => [...document.querySelectorAll('.palette-provider')].map((b) => b.textContent?.replace(/[▾▸\d]/g, '').trim());
+  const itemNames = () => [...document.querySelectorAll('.palette-item .palette-label')].map((n) => n.textContent);
+
+  it('AWS components sit in their own group, which collapses and expands', async () => {
+    await openSample();
+    expect(groupNames()).toEqual(['AWS', 'Generic']);
+    const aws = screen.getByRole('button', { name: /AWS/, expanded: true });
+    expect(itemNames()).toContain('S3');
+    fireEvent.click(aws);
+    expect(aws.getAttribute('aria-expanded')).toBe('false');
+    expect(itemNames()).not.toContain('S3');
+    expect(itemNames()).toContain('Redis'); // Generic is untouched
+    fireEvent.click(aws);
+    expect(itemNames()).toContain('S3');
+  });
+
+  it('a search shows only matching groups, even a collapsed one', async () => {
+    await openSample();
+    fireEvent.click(screen.getByRole('button', { name: /AWS/, expanded: true }));
+    fireEvent.input(screen.getByPlaceholderText(/Search/), { target: { value: 'cognito' } });
+    expect(groupNames()).toEqual(['AWS']);
+    expect(itemNames()).toEqual(['Cognito']);
+    fireEvent.input(screen.getByPlaceholderText(/Search/), { target: { value: '' } });
+    // Back to browsing: the collapse the user chose is still there.
+    expect(itemNames()).not.toContain('S3');
+    fireEvent.click(screen.getByRole('button', { name: /AWS/, expanded: false }));
+  });
+});

@@ -51,7 +51,7 @@ describe('paletteGroups', () => {
   const searches: { q: string; providers: string[]; categories: string[] }[] = [
     { q: 's3', providers: ['aws'], categories: ['Storage'] },
     { q: 'cognito', providers: ['aws'], categories: ['Security & identity'] },
-    { q: 'redis', providers: ['generic', 'aws'], categories: ['Data', 'Databases'] },
+    { q: 'redis', providers: ['aws', 'generic'], categories: ['Databases', 'Data'] },
     { q: 'zzz-nothing', providers: [], categories: [] },
   ];
   it.each(searches)('search "$q" shows only the groups holding hits', ({ q, providers: ps, categories }) => {
