@@ -25,6 +25,10 @@ breadcrumbs and `Esc` go back up.
   starts with, and it places, draws and replays like a built-in. They are kept
   in yv's folder on your computer; exporting a board that uses them tells you
   the pictures stay behind.
+- **Draw your own logos and icons.** The Designs panel opens a drawing canvas
+  with a pen, text, select and eraser, colours, a background and undo. Designs
+  are kept as strokes and text, so you can come back and change them; use one
+  as a component's picture and every box drawn from it updates when you do.
 - **Connections** between the two things that actually talk, however deep; at
   higher levels they roll up to the boxes you can see.
 - **Transforms anywhere** — on the board, any box at any level, any connection
