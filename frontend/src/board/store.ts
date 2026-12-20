@@ -330,7 +330,8 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const loadComponents = async () => {
       if (!components) return;
       try {
-        setCustomComponents(await components.ListBoardComponents());
+        // Go has sent null for an empty list before; treat it as none.
+        setCustomComponents((await components.ListBoardComponents()) ?? []);
       } catch (e) {
         fail(e, 'could not load your components: ');
       }

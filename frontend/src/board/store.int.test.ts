@@ -380,6 +380,13 @@ describe("the user's own components", () => {
     expect(await store.deleteComponent('ledger')).toMatch(/no component/);
   });
 
+  it('an empty list from Go, even as null, loads as none without an error', async () => {
+    comps.ListBoardComponents = async () => null as unknown as CustomComponent[];
+    await store.loadComponents();
+    expect(customComponents()).toEqual([]);
+    expect(store.notice()).toBeNull();
+  });
+
   it('without a bridge, offers nothing and says so', async () => {
     store.dispose();
     const persister = createPersister({ dump: async () => '', save: async () => 'ok', delayMs: 60_000 });

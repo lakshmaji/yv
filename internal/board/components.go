@@ -147,6 +147,9 @@ func (s *ComponentStore) List() ([]models.CustomComponent, error) {
 		}
 	}
 	sort.SliceStable(list, func(i, j int) bool { return strings.ToLower(list[i].Label) < strings.ToLower(list[j].Label) })
+	if list == nil {
+		list = []models.CustomComponent{} // JSON [], not null: the frontend maps over it
+	}
 	return list, nil
 }
 

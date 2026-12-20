@@ -141,8 +141,8 @@ func TestValidateComponent(t *testing.T) {
 
 func TestComponentStoreRoundTrip(t *testing.T) {
 	s, dir := testComponentStore(t)
-	if list, err := s.List(); err != nil || len(list) != 0 {
-		t.Fatalf("empty List = %v, %v; want none", list, err)
+	if list, err := s.List(); err != nil || list == nil || len(list) != 0 {
+		t.Fatalf("empty List = %#v, %v; want an empty, non-nil slice (null breaks the frontend)", list, err)
 	}
 
 	name, url, err := s.ImportIcon(writeIcon(t, "logo.svg", []byte(goodSVG)))
