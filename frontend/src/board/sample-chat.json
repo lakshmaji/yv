@@ -1,0 +1,565 @@
+{
+  "id": "chat-app",
+  "name": "Chat app",
+  "description": "A real-time chat backend: WebSocket gateway, JWT auth, moderation, presence in Redis, history in DynamoDB, and a Kafka stream fanning out to socket delivery and push notifications.",
+  "version": 1,
+  "elements": [
+    {
+      "id": "sender",
+      "level": "context",
+      "catalogId": "generic.person",
+      "name": "Alice (sender)",
+      "description": "Types a message in the mobile app.",
+      "x": 0,
+      "y": 160,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "chat",
+      "level": "context",
+      "catalogId": "generic.system",
+      "name": "Chat Platform",
+      "description": "Real-time messaging: sockets, moderation, history, delivery.",
+      "x": 300,
+      "y": 160,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "recipient",
+      "level": "context",
+      "catalogId": "generic.person",
+      "name": "Bob (recipient)",
+      "x": 620,
+      "y": 60,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "apns",
+      "level": "context",
+      "catalogId": "generic.external-system",
+      "name": "Push service (APNs/FCM)",
+      "technology": "HTTPS/2",
+      "x": 620,
+      "y": 280,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "alb",
+      "parentId": "chat",
+      "level": "container",
+      "catalogId": "aws.alb",
+      "name": "Load Balancer",
+      "technology": "sticky sessions",
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "ws",
+      "parentId": "chat",
+      "level": "container",
+      "catalogId": "generic.ws-gateway",
+      "name": "WebSocket Gateway",
+      "technology": "Node.js",
+      "x": 260,
+      "y": 0,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "ws-conn",
+          "name": "connection id",
+          "ops": [
+            {
+              "op": "setHeader",
+              "args": {
+                "name": "x-connection-id",
+                "value": "$id"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cognito",
+      "parentId": "chat",
+      "level": "container",
+      "catalogId": "aws.cognito",
+      "name": "Cognito",
+      "technology": "JWT",
+      "x": 520,
+      "y": 0,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "cognito-auth",
+          "name": "verify token",
+          "ops": [
+            {
+              "op": "authCheck",
+              "args": {
+                "header": "authorization",
+                "status": 401
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chat-svc",
+      "parentId": "chat",
+      "level": "container",
+      "catalogId": "generic.http-service",
+      "name": "Chat Service",
+      "technology": "Go, gRPC",
+      "x": 260,
+      "y": 170,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "presence",
+      "parentId": "chat",
+      "level": "container",
+      "catalogId": "generic.redis",
+      "name": "Presence (Redis)",
+      "technology": "Redis pub/sub",
+      "x": 0,
+      "y": 340,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "presence-lookup",
+          "name": "is recipient online?",
+          "script": "packet.meta.online = ctx.rng() < 0.7;\nreturn packet;"
+        }
+      ]
+    },
+    {
+      "id": "dynamo",
+      "parentId": "chat",
+      "level": "container",
+      "catalogId": "aws.dynamodb",
+      "name": "Message history",
+      "technology": "DynamoDB",
+      "x": 260,
+      "y": 340,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "dynamo-write",
+          "name": "PutItem latency",
+          "ops": [
+            {
+              "op": "delay",
+              "args": {
+                "ms": 4,
+                "jitter": 6
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kafka",
+      "parentId": "chat",
+      "level": "container",
+      "catalogId": "generic.kafka",
+      "name": "message.sent stream",
+      "technology": "Kafka",
+      "x": 520,
+      "y": 340,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "kafka-fanout",
+          "name": "fan out to subscribers",
+          "ops": [
+            {
+              "op": "fanOut"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "delivery",
+      "parentId": "chat",
+      "level": "container",
+      "catalogId": "generic.worker",
+      "name": "Socket delivery worker",
+      "x": 780,
+      "y": 250,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "delivery-offline",
+          "name": "only online recipients",
+          "when": "meta.online !== true",
+          "ops": [
+            {
+              "op": "skip"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "push",
+      "parentId": "chat",
+      "level": "container",
+      "catalogId": "generic.worker",
+      "name": "Push notifier",
+      "x": 780,
+      "y": 430,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "push-online",
+          "name": "only offline recipients",
+          "when": "meta.online === true",
+          "ops": [
+            {
+              "op": "skip"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "send-handler",
+      "parentId": "chat-svc",
+      "level": "component",
+      "catalogId": "generic.component",
+      "name": "SendMessage handler",
+      "technology": "gRPC",
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "moderation",
+      "parentId": "chat-svc",
+      "level": "component",
+      "catalogId": "generic.component",
+      "name": "Moderation",
+      "x": 260,
+      "y": 0,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "moderation-spam",
+          "name": "block spam",
+          "when": "String(body.text).toLowerCase().includes('spam')",
+          "ops": [
+            {
+              "op": "fail",
+              "args": {
+                "status": 422,
+                "message": "message flagged by moderation"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "history-repo",
+      "parentId": "chat-svc",
+      "level": "component",
+      "catalogId": "generic.component",
+      "name": "History repository",
+      "x": 260,
+      "y": 170,
+      "w": 200,
+      "h": 96
+    },
+    {
+      "id": "validator",
+      "parentId": "send-handler",
+      "level": "code",
+      "catalogId": "generic.component",
+      "name": "MessageValidator",
+      "technology": "Go struct",
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 96,
+      "transforms": [
+        {
+          "id": "validator-empty",
+          "name": "reject empty text",
+          "when": "!body.text",
+          "ops": [
+            {
+              "op": "fail",
+              "args": {
+                "status": 400,
+                "message": "text is required"
+              }
+            }
+          ]
+        },
+        {
+          "id": "validator-stamp",
+          "name": "stamp message id",
+          "ops": [
+            {
+              "op": "setField",
+              "args": {
+                "path": "messageId",
+                "value": "msg-1"
+              }
+            },
+            {
+              "op": "setMeta",
+              "args": {
+                "key": "validated",
+                "value": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "id": "r-sender-alb",
+      "from": "sender",
+      "to": "alb",
+      "protocol": "wss",
+      "label": "connect wss://chat.example"
+    },
+    {
+      "id": "r-alb-ws",
+      "from": "alb",
+      "to": "ws",
+      "protocol": "ws"
+    },
+    {
+      "id": "r-ws-cognito",
+      "from": "ws",
+      "to": "cognito",
+      "protocol": "https",
+      "label": "verify JWT"
+    },
+    {
+      "id": "r-ws-send",
+      "from": "ws",
+      "to": "send-handler",
+      "protocol": "grpc",
+      "label": "SendMessage"
+    },
+    {
+      "id": "r-send-moderation",
+      "from": "send-handler",
+      "to": "moderation",
+      "protocol": "grpc",
+      "label": "check text"
+    },
+    {
+      "id": "r-send-presence",
+      "from": "send-handler",
+      "to": "presence",
+      "protocol": "redis",
+      "label": "GET presence:bob"
+    },
+    {
+      "id": "r-send-history",
+      "from": "send-handler",
+      "to": "history-repo",
+      "protocol": "grpc",
+      "label": "save"
+    },
+    {
+      "id": "r-history-dynamo",
+      "from": "history-repo",
+      "to": "dynamo",
+      "protocol": "https",
+      "label": "PutItem"
+    },
+    {
+      "id": "r-send-kafka",
+      "from": "send-handler",
+      "to": "kafka",
+      "protocol": "kafka",
+      "label": "message.sent",
+      "transforms": [
+        {
+          "id": "kafka-envelope",
+          "name": "event envelope",
+          "ops": [
+            {
+              "op": "setField",
+              "args": {
+                "path": "event",
+                "value": "message.sent"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "r-kafka-delivery",
+      "from": "kafka",
+      "to": "delivery",
+      "protocol": "kafka",
+      "mode": "async",
+      "label": "subscribe"
+    },
+    {
+      "id": "r-kafka-push",
+      "from": "kafka",
+      "to": "push",
+      "protocol": "kafka",
+      "mode": "async",
+      "label": "subscribe"
+    },
+    {
+      "id": "r-delivery-recipient",
+      "from": "delivery",
+      "to": "recipient",
+      "protocol": "wss",
+      "label": "deliver over open socket"
+    },
+    {
+      "id": "r-push-apns",
+      "from": "push",
+      "to": "apns",
+      "protocol": "https",
+      "label": "send notification"
+    },
+    {
+      "id": "r-apns-recipient",
+      "from": "apns",
+      "to": "recipient",
+      "protocol": "https",
+      "label": "notification"
+    }
+  ],
+  "transforms": [
+    {
+      "id": "chat-trace",
+      "name": "trace id",
+      "when": "headers['x-trace-id'] === undefined",
+      "ops": [
+        {
+          "op": "setHeader",
+          "args": {
+            "name": "x-trace-id",
+            "value": "$id"
+          }
+        }
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "send-online",
+      "name": "Send to an online friend",
+      "entry": "sender",
+      "seed": 3,
+      "request": {
+        "kind": "message",
+        "protocol": "wss",
+        "headers": {
+          "host": "chat.example",
+          "authorization": "Bearer eyJhbGciOi..."
+        },
+        "body": {
+          "type": "message",
+          "to": "bob",
+          "text": "hey bob, lunch?"
+        }
+      },
+      "transforms": [
+        {
+          "id": "send-online-presence",
+          "name": "Bob is online",
+          "script": "if (ctx.elementId === 'presence') packet.meta.online = true;\nreturn packet;"
+        }
+      ]
+    },
+    {
+      "id": "send-offline",
+      "name": "Send to an offline friend (push)",
+      "entry": "sender",
+      "seed": 3,
+      "request": {
+        "kind": "message",
+        "protocol": "wss",
+        "headers": {
+          "host": "chat.example",
+          "authorization": "Bearer eyJhbGciOi..."
+        },
+        "body": {
+          "type": "message",
+          "to": "bob",
+          "text": "hey bob, lunch?"
+        }
+      },
+      "transforms": [
+        {
+          "id": "send-offline-presence",
+          "name": "Bob is offline",
+          "script": "if (ctx.elementId === 'presence') packet.meta.online = false;\nreturn packet;"
+        }
+      ]
+    },
+    {
+      "id": "no-token",
+      "name": "Connect without a token",
+      "entry": "sender",
+      "seed": 3,
+      "request": {
+        "kind": "message",
+        "protocol": "wss",
+        "headers": {
+          "host": "chat.example"
+        },
+        "body": {
+          "type": "message",
+          "to": "bob",
+          "text": "hey bob, lunch?"
+        }
+      }
+    },
+    {
+      "id": "spam",
+      "name": "Message flagged as spam",
+      "entry": "sender",
+      "seed": 3,
+      "request": {
+        "kind": "message",
+        "protocol": "wss",
+        "headers": {
+          "host": "chat.example",
+          "authorization": "Bearer eyJhbGciOi..."
+        },
+        "body": {
+          "type": "message",
+          "to": "bob",
+          "text": "cheap SPAM here!!!"
+        }
+      }
+    }
+  ]
+}

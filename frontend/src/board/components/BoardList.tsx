@@ -55,12 +55,16 @@ export default function BoardList() {
       <Show when={s.boards().length === 0 && !naming()}>
         <div class="board-list-empty">
           <p>No boards yet.</p>
-          <button class="primary-btn" onClick={() => void s.createSample()}>Open the AWS sample</button>
+          <button class="primary-btn" onClick={() => void s.createSample('aws')}>Open the AWS sample</button>
+          <button class="primary-btn" onClick={() => void s.createSample('chat')}>Open the chat app sample</button>
           <button class="text-btn" onClick={() => setNaming(true)}>Start an empty board</button>
         </div>
       </Show>
       <Show when={s.boards().length > 0}>
-        <button class="text-btn board-sample" onClick={() => void s.createSample()}>+ AWS sample</button>
+        <div class="board-samples">
+          <button class="text-btn board-sample" onClick={() => void s.createSample('aws')}>+ AWS sample</button>
+          <button class="text-btn board-sample" onClick={() => void s.createSample('chat')}>+ Chat sample</button>
+        </div>
       </Show>
     </section>
   );

@@ -18,7 +18,7 @@ import type { Point } from './render/geometry';
 import { newId } from './model/ids';
 import type { Scope } from './model/scope';
 import { focusShowing } from './render/scene';
-import { sampleBoard } from './sample';
+import { sampleBoard, type SampleId } from './sample';
 import type { SimRunner } from './sim/host';
 import type { Trace } from './sim/trace';
 import { initialTimeline, timelineReducer, type TimelineAction } from './replay/timeline';
@@ -169,7 +169,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       return insertFresh({ id: newId(trimmed, taken), name: trimmed, version: 1, elements: [], relations: [] });
     };
 
-    const createSample = () => insertFresh(sampleBoard());
+    const createSample = (id: SampleId = 'aws') => insertFresh(sampleBoard(id));
 
     const remove = async (id: string) => {
       if (board()?.id === id) await close();

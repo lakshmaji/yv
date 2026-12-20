@@ -68,7 +68,8 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
   border-radius: 4px; padding: 4px 6px; font: inherit;
 }
 .board-list-empty { padding: 12px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); }
-.board-sample { margin: 4px 12px 8px; align-self: flex-start; }
+.board-samples { display: flex; gap: 4px; margin: 4px 8px 8px; }
+.board-list-empty .primary-btn { align-self: flex-start; }
 
 /* Palette */
 .palette { display: flex; flex-direction: column; min-height: 0; flex: 1; border-top: 1px solid var(--border); }
