@@ -1,0 +1,178 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Board } from '../../types';
+import { openBoardDb, type BoardDb } from './client';
+import {
+  ancestorIds, boardExists, deleteBoard, deleteRun, insertBoard, listBoards, listRuns,
+  loadBoard, loadRun, parentFirst, saveBoard, saveRun,
+} from './repo';
+import type { Trace } from '../sim/trace';
+
+function board(): Board {
+  return {
+    id: 'shop',
+    name: 'Shop',
+    description: 'demo',
+    version: 1,
+    elements: [
+      // Child listed before its parent on purpose: insert must reorder.
+      { id: 'pod', parentId: 'eks', level: 'component', name: 'Pod', catalogId: 'aws.eks-pod', x: 10, y: 20, w: 180, h: 90 },
+      { id: 'eks', parentId: 'sys', level: 'container', name: 'EKS', catalogId: 'aws.eks',
+        transforms: [{ id: 'e1', name: 'trace', ops: [{ op: 'setHeader', args: { name: 'x-trace', value: '1' } }] }] },
+      { id: 'sys', level: 'context', name: 'Shop', props: { team: 'core' } },
+      { id: 'db', level: 'context', name: 'DB', catalogId: 'aws.rds' },
+    ],
+    relations: [
+      { id: 'r1', from: 'pod', to: 'db', protocol: 'sql', label: 'reads',
+        transforms: [{ id: 'r1t', when: 'meta.cacheHit', ops: [{ op: 'skip' }] }] },
+      { id: 'r2', from: 'sys', to: 'db', mode: 'async' },
+    ],
+    transforms: [{ id: 'b1', disabled: true, script: 'return packet' }],
+    workflows: [{
+      id: 'w1', name: 'Checkout', entry: 'sys', seed: 7,
+      request: { kind: 'request', protocol: 'http', headers: { host: 'x' }, body: { sku: 1 } },
+      transforms: [{ id: 'w1t', ops: [{ op: 'log', args: { message: 'hi' } }] }],
+    }],
+  };
+}
+
+function trace(frames = 3): Trace {
+  return {
+    workflowId: 'w1', seed: 7, lanes: [{ id: 0, origin: 'sys', kind: 'request' }],
+    outcome: { status: 200, durationMs: 12 },
+    frames: Array.from({ length: frames }, (_, i) => ({
+      index: i, t: i, lane: 0, kind: 'arrive' as const, at: 'sys', packet: { id: 'p', lane: 0 },
+    })),
+  };
+}
+
+let db: BoardDb;
+beforeEach(async () => { db = await openBoardDb(); });
+afterEach(async () => { await db.close(); });
+
+describe('parentFirst', () => {
+  const cases: { name: string; ids: [string, string?][]; want: string[] }[] = [
+    { name: 'already ordered', ids: [['a'], ['b', 'a']], want: ['a', 'b'] },
+    { name: 'child first', ids: [['b', 'a'], ['a']], want: ['a', 'b'] },
+    { name: 'deep reversed', ids: [['c', 'b'], ['b', 'a'], ['a']], want: ['a', 'b', 'c'] },
+    { name: 'dangling parent kept', ids: [['x', 'ghost']], want: ['x'] },
+  ];
+  it.each(cases)('$name', ({ ids, want }) => {
+    const els = ids.map(([id, parentId]) => ({ id, parentId, level: 'context' as const, name: id }));
+    expect(parentFirst(els).map((e) => e.id)).toEqual(want);
+  });
+  it('rejects a cycle', () => {
+    expect(() => parentFirst([
+      { id: 'a', parentId: 'b', level: 'context', name: 'a' },
+      { id: 'b', parentId: 'a', level: 'context', name: 'b' },
+    ])).toThrow(/cycle/);
+  });
+});
+
+describe('repo', () => {
+  it('round-trips a board through insert and load', async () => {
+    await insertBoard(db, board());
+    expect(await loadBoard(db, 'shop')).toEqual(board());
+  });
+
+  it('returns null for a missing board', async () => {
+    expect(await loadBoard(db, 'nope')).toBeNull();
+  });
+
+  it('refuses to insert over an existing board', async () => {
+    await insertBoard(db, board());
+    await expect(insertBoard(db, board())).rejects.toThrow();
+    expect(await loadBoard(db, 'shop')).toEqual(board());
+  });
+
+  it('saveBoard replaces contents and creates when missing', async () => {
+    await saveBoard(db, board());
+    const edited = board();
+    edited.name = 'Shop v2';
+    edited.elements = edited.elements.filter((e) => e.id !== 'db');
+    edited.relations = [];
+    await saveBoard(db, edited);
+    expect(await loadBoard(db, 'shop')).toEqual(edited);
+  });
+
+  it('a failed save leaves the previous board intact', async () => {
+    await saveBoard(db, board());
+    const bad = board();
+    bad.relations.push({ id: 'r3', from: 'pod', to: 'ghost' });
+    await expect(saveBoard(db, bad)).rejects.toThrow();
+    expect(await loadBoard(db, 'shop')).toEqual(board());
+  });
+
+  it('lists boards with element counts', async () => {
+    await insertBoard(db, board());
+    await insertBoard(db, { id: 'empty', name: 'Empty', version: 1, elements: [], relations: [] });
+    const list = await listBoards(db);
+    expect(list.map((b) => [b.id, b.elementCount]).sort()).toEqual([['empty', 0], ['shop', 4]]);
+    expect(await boardExists(db, 'shop')).toBe(true);
+    expect(await boardExists(db, 'nope')).toBe(false);
+  });
+
+  it('deleting a board cascades to every table', async () => {
+    await insertBoard(db, board());
+    await saveRun(db, 'shop', { id: 'run1', workflowId: 'w1', trace: trace() });
+    await deleteBoard(db, 'shop');
+    for (const t of ['elements', 'relations', 'workflows', 'transforms', 'runs']) {
+      const { rows } = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`);
+      expect(rows[0].n, t).toBe(0);
+    }
+  });
+
+  const cascadeCases: { name: string; sql: string; gone: Record<string, number> }[] = [
+    { name: 'deleting a parent removes its subtree and their relations',
+      sql: `DELETE FROM elements WHERE board_id='shop' AND id='sys'`,
+      gone: { elements: 3, relations: 2, workflows: 1 } },
+    { name: 'deleting a relation removes its transforms',
+      sql: `DELETE FROM relations WHERE board_id='shop' AND id='r1'`,
+      gone: { relations: 1, transforms: 1 } },
+  ];
+  it.each(cascadeCases)('$name', async ({ sql, gone }) => {
+    await insertBoard(db, board());
+    const count = async (t: string) => (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n;
+    const before: Record<string, number> = {};
+    for (const t of Object.keys(gone)) before[t] = await count(t);
+    await db.exec(sql);
+    for (const [t, n] of Object.entries(gone)) expect(before[t] - (await count(t)), t).toBe(n);
+  });
+
+  const ancestorCases = [
+    { id: 'pod', want: ['eks', 'sys'] },
+    { id: 'eks', want: ['sys'] },
+    { id: 'sys', want: [] },
+    { id: 'ghost', want: [] },
+  ];
+  it.each(ancestorCases)('ancestors of $id', async ({ id, want }) => {
+    await insertBoard(db, board());
+    expect(await ancestorIds(db, 'shop', id)).toEqual(want);
+  });
+});
+
+describe('runs', () => {
+  it('saves, lists, loads and deletes runs', async () => {
+    await insertBoard(db, board());
+    await saveRun(db, 'shop', { id: 'a', workflowId: 'w1', seed: 7, trace: trace(3) });
+    await saveRun(db, 'shop', { id: 'b', workflowId: 'w1', trace: trace(5) });
+    const runs = await listRuns(db, 'shop', 'w1');
+    expect(runs.map((r) => [r.id, r.frames, r.seed]).sort()).toEqual([['a', 3, 7], ['b', 5, null]]);
+    expect(await loadRun(db, 'shop', 'a')).toEqual(trace(3));
+    await deleteRun(db, 'shop', 'a');
+    expect(await loadRun(db, 'shop', 'a')).toBeNull();
+  });
+
+  it('runs survive saving an edit, and go with their workflow', async () => {
+    await insertBoard(db, board());
+    await saveRun(db, 'shop', { id: 'a', workflowId: 'w1', trace: trace() });
+    const renamed = board();
+    renamed.name = 'renamed';
+    await saveBoard(db, renamed);
+    expect(await loadRun(db, 'shop', 'a')).toEqual(trace());
+
+    const noWorkflow = board();
+    noWorkflow.workflows = undefined;
+    await saveBoard(db, noWorkflow);
+    expect(await loadRun(db, 'shop', 'a')).toBeNull();
+  });
+});

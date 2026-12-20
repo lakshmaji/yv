@@ -1,0 +1,306 @@
+// The only module that writes SQL. Everything above it deals in Board objects.
+//
+// Edits are applied in memory by the pure reducer in model/edits.ts; the repo
+// persists the result with saveBoard, which replaces the board's rows in one
+// transaction. One implementation of every edit, not a reducer plus a SQL
+// twin that can disagree — and undo is just saving an earlier Board.
+import type { PGliteInterface, Transaction } from '@electric-sql/pglite';
+import type { Board, BoardElement, BoardRelation, Packet, Transform, Workflow } from '../../types';
+import type { Trace } from '../sim/trace';
+
+type Tx = PGliteInterface | Transaction;
+
+export interface BoardSummary {
+  id: string;
+  name: string;
+  description: string;
+  updatedAt: string;
+  elementCount: number;
+}
+
+export interface RunSummary {
+  id: string;
+  workflowId: string;
+  createdAt: string;
+  seed: number | null;
+  frames: number;
+}
+
+export async function listBoards(db: Tx): Promise<BoardSummary[]> {
+  const { rows } = await db.query<{
+    id: string; name: string; description: string; updated_at: Date; n: number;
+  }>(`
+    SELECT b.id, b.name, b.description, b.updated_at,
+           (SELECT count(*)::int FROM elements e WHERE e.board_id = b.id) AS n
+    FROM boards b ORDER BY b.updated_at DESC, b.name`);
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    description: r.description,
+    updatedAt: new Date(r.updated_at).toISOString(),
+    elementCount: r.n,
+  }));
+}
+
+export async function boardExists(db: Tx, id: string): Promise<boolean> {
+  const { rows } = await db.query(`SELECT 1 FROM boards WHERE id = $1`, [id]);
+  return rows.length > 0;
+}
+
+export async function deleteBoard(db: Tx, id: string): Promise<void> {
+  await db.query(`DELETE FROM boards WHERE id = $1`, [id]);
+}
+
+/** Inserts a board that must not exist yet. */
+export async function insertBoard(db: PGliteInterface, board: Board): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.query(`INSERT INTO boards (id, name, description) VALUES ($1, $2, $3)`, [
+      board.id, board.name, board.description ?? '',
+    ]);
+    await writeContents(tx, board);
+  });
+}
+
+/** Replaces a stored board with this one, creating it if missing. */
+export async function saveBoard(db: PGliteInterface, board: Board): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.query(
+      `INSERT INTO boards (id, name, description) VALUES ($1, $2, $3)
+       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, updated_at = now()`,
+      [board.id, board.name, board.description ?? ''],
+    );
+    // Runs reference workflows, so they are kept aside and restored for the
+    // workflows that still exist — saving an edit must not erase history.
+    const { rows: runs } = await tx.query<RunRow>(`SELECT * FROM runs WHERE board_id = $1`, [board.id]);
+    await tx.query(`DELETE FROM runs WHERE board_id = $1`, [board.id]);
+    await tx.query(`DELETE FROM transforms WHERE board_id = $1`, [board.id]);
+    await tx.query(`DELETE FROM workflows WHERE board_id = $1`, [board.id]);
+    await tx.query(`DELETE FROM relations WHERE board_id = $1`, [board.id]);
+    await tx.query(`DELETE FROM elements WHERE board_id = $1`, [board.id]);
+    await writeContents(tx, board);
+    const kept = new Set((board.workflows ?? []).map((w) => w.id));
+    for (const r of runs) {
+      if (!kept.has(r.workflow_id)) continue;
+      await tx.query(
+        `INSERT INTO runs (board_id, id, workflow_id, created_at, seed, trace) VALUES ($1,$2,$3,$4,$5,$6)`,
+        [r.board_id, r.id, r.workflow_id, r.created_at, r.seed, JSON.stringify(r.trace)],
+      );
+    }
+  });
+}
+
+/** Parents before children, so the self-referencing FK is satisfied row by row. */
+export function parentFirst(elements: BoardElement[]): BoardElement[] {
+  const byId = new Map(elements.map((e) => [e.id, e]));
+  const out: BoardElement[] = [];
+  const done = new Set<string>();
+  const visit = (e: BoardElement, seen: Set<string>) => {
+    if (done.has(e.id)) return;
+    if (seen.has(e.id)) throw new Error(`element ${e.id}: parent chain is a cycle`);
+    seen.add(e.id);
+    const p = e.parentId ? byId.get(e.parentId) : undefined;
+    if (p) visit(p, seen);
+    done.add(e.id);
+    out.push(e);
+  };
+  for (const e of elements) visit(e, new Set());
+  return out;
+}
+
+async function writeContents(tx: Transaction, board: Board): Promise<void> {
+  const order = new Map(board.elements.map((e, i) => [e.id, i]));
+  for (const e of parentFirst(board.elements)) {
+    await tx.query(
+      `INSERT INTO elements (board_id, id, parent_id, level, catalog_id, name, description, technology, props, x, y, w, h, ord)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [
+        board.id, e.id, e.parentId || null, e.level, e.catalogId || null, e.name,
+        e.description || null, e.technology || null, e.props ? JSON.stringify(e.props) : null,
+        e.x ?? null, e.y ?? null, e.w ?? null, e.h ?? null, order.get(e.id),
+      ],
+    );
+  }
+  for (const [i, r] of board.relations.entries()) {
+    await tx.query(
+      `INSERT INTO relations (board_id, id, from_id, to_id, protocol, mode, label, ord)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [board.id, r.id, r.from, r.to, r.protocol || null, r.mode || null, r.label || null, i],
+    );
+  }
+  for (const [i, w] of (board.workflows ?? []).entries()) {
+    await tx.query(
+      `INSERT INTO workflows (board_id, id, name, entry_id, request, seed, ord) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [board.id, w.id, w.name, w.entry, JSON.stringify(w.request ?? {}), w.seed ?? null, i],
+    );
+  }
+  const scopes: [kind: string, col: string | null, owner: string | null, ts: Transform[] | undefined][] = [
+    ['board', null, null, board.transforms],
+    ...board.elements.map((e) => ['element', 'element_id', e.id, e.transforms] as const),
+    ...board.relations.map((r) => ['relation', 'relation_id', r.id, r.transforms] as const),
+    ...(board.workflows ?? []).map((w) => ['workflow', 'workflow_id', w.id, w.transforms] as const),
+  ].map((s) => [...s] as [string, string | null, string | null, Transform[] | undefined]);
+  for (const [kind, col, owner, ts] of scopes) {
+    for (const [pos, t] of (ts ?? []).entries()) {
+      await tx.query(
+        `INSERT INTO transforms (board_id, id, scope_kind, element_id, relation_id, workflow_id, position, name, disabled, when_expr, ops, script)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [
+          board.id, t.id, kind,
+          col === 'element_id' ? owner : null,
+          col === 'relation_id' ? owner : null,
+          col === 'workflow_id' ? owner : null,
+          pos, t.name || null, !!t.disabled, t.when || null,
+          t.ops?.length ? JSON.stringify(t.ops) : null, t.script || null,
+        ],
+      );
+    }
+  }
+}
+
+interface ElementRow {
+  id: string; parent_id: string | null; level: BoardElement['level']; catalog_id: string | null;
+  name: string; description: string | null; technology: string | null; props: Record<string, unknown> | null;
+  x: number | null; y: number | null; w: number | null; h: number | null;
+}
+interface RelationRow {
+  id: string; from_id: string; to_id: string; protocol: string | null; mode: '' | 'async' | null; label: string | null;
+}
+interface WorkflowRow { id: string; name: string; entry_id: string; request: Packet; seed: string | number | null }
+interface TransformRow {
+  id: string; scope_kind: string; element_id: string | null; relation_id: string | null; workflow_id: string | null;
+  name: string | null; disabled: boolean; when_expr: string | null; ops: Transform['ops'] | null; script: string | null;
+}
+interface RunRow {
+  board_id: string; id: string; workflow_id: string; created_at: Date; seed: string | number | null; trace: Trace;
+}
+
+/** Drops undefined keys so a loaded board equals the one that was saved. */
+function compact<T extends object>(o: T): T {
+  for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined) delete o[k];
+  return o;
+}
+
+export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
+  const { rows: boards } = await db.query<{ id: string; name: string; description: string }>(
+    `SELECT id, name, description FROM boards WHERE id = $1`, [id],
+  );
+  if (!boards.length) return null;
+  const [els, rels, wfs, tfs] = await Promise.all([
+    db.query<ElementRow>(`SELECT * FROM elements WHERE board_id = $1 ORDER BY ord`, [id]),
+    db.query<RelationRow>(`SELECT * FROM relations WHERE board_id = $1 ORDER BY ord`, [id]),
+    db.query<WorkflowRow>(`SELECT * FROM workflows WHERE board_id = $1 ORDER BY ord`, [id]),
+    db.query<TransformRow>(`SELECT * FROM transforms WHERE board_id = $1 ORDER BY position`, [id]),
+  ]);
+
+  const byScope = new Map<string, Transform[]>();
+  for (const t of tfs.rows) {
+    const key = `${t.scope_kind}:${t.element_id ?? t.relation_id ?? t.workflow_id ?? ''}`;
+    const list = byScope.get(key) ?? [];
+    list.push(compact<Transform>({
+      id: t.id,
+      name: t.name ?? undefined,
+      disabled: t.disabled || undefined,
+      when: t.when_expr ?? undefined,
+      ops: t.ops ?? undefined,
+      script: t.script ?? undefined,
+    }));
+    byScope.set(key, list);
+  }
+  const scoped = (key: string) => byScope.get(key);
+
+  const b = boards[0];
+  return compact<Board>({
+    id: b.id,
+    name: b.name,
+    description: b.description || undefined,
+    version: 1,
+    elements: els.rows.map((e) => compact<BoardElement>({
+      id: e.id,
+      parentId: e.parent_id ?? undefined,
+      level: e.level,
+      catalogId: e.catalog_id ?? undefined,
+      name: e.name,
+      description: e.description ?? undefined,
+      technology: e.technology ?? undefined,
+      props: e.props ?? undefined,
+      x: e.x ?? undefined,
+      y: e.y ?? undefined,
+      w: e.w ?? undefined,
+      h: e.h ?? undefined,
+      transforms: scoped(`element:${e.id}`),
+    })),
+    relations: rels.rows.map((r) => compact<BoardRelation>({
+      id: r.id,
+      from: r.from_id,
+      to: r.to_id,
+      protocol: r.protocol ?? undefined,
+      mode: r.mode || undefined,
+      label: r.label ?? undefined,
+      transforms: scoped(`relation:${r.id}`),
+    })),
+    transforms: scoped('board:'),
+    workflows: wfs.rows.length
+      ? wfs.rows.map((w) => compact<Workflow>({
+          id: w.id,
+          name: w.name,
+          entry: w.entry_id,
+          request: w.request,
+          seed: w.seed == null ? undefined : Number(w.seed),
+          transforms: scoped(`workflow:${w.id}`),
+        }))
+      : undefined,
+  });
+}
+
+/**
+ * Ancestors of an element, nearest first, by recursive CTE. The in-memory
+ * index in model/hierarchy.ts answers this for rendering; this is for
+ * callers that hold only the database.
+ */
+export async function ancestorIds(db: Tx, boardId: string, elementId: string): Promise<string[]> {
+  const { rows } = await db.query<{ id: string }>(
+    `WITH RECURSIVE up(id, parent_id, depth) AS (
+       SELECT id, parent_id, 0 FROM elements WHERE board_id = $1 AND id = $2
+       UNION ALL
+       SELECT e.id, e.parent_id, up.depth + 1
+       FROM elements e JOIN up ON e.board_id = $1 AND e.id = up.parent_id
+       WHERE up.depth < 64
+     )
+     SELECT id FROM up WHERE depth > 0 ORDER BY depth`,
+    [boardId, elementId],
+  );
+  return rows.map((r) => r.id);
+}
+
+// ── Runs ───────────────────────────────────────────────────────────────
+
+export async function saveRun(db: Tx, boardId: string, run: { id: string; workflowId: string; seed?: number; trace: Trace }) {
+  await db.query(
+    `INSERT INTO runs (board_id, id, workflow_id, seed, trace) VALUES ($1,$2,$3,$4,$5)`,
+    [boardId, run.id, run.workflowId, run.seed ?? null, JSON.stringify(run.trace)],
+  );
+}
+
+export async function listRuns(db: Tx, boardId: string, workflowId: string): Promise<RunSummary[]> {
+  const { rows } = await db.query<{ id: string; workflow_id: string; created_at: Date; seed: string | number | null; frames: number }>(
+    `SELECT id, workflow_id, created_at, seed, jsonb_array_length(trace->'frames') AS frames
+     FROM runs WHERE board_id = $1 AND workflow_id = $2 ORDER BY created_at DESC, id DESC`,
+    [boardId, workflowId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    workflowId: r.workflow_id,
+    createdAt: new Date(r.created_at).toISOString(),
+    seed: r.seed == null ? null : Number(r.seed),
+    frames: r.frames,
+  }));
+}
+
+export async function loadRun(db: Tx, boardId: string, runId: string): Promise<Trace | null> {
+  const { rows } = await db.query<{ trace: Trace }>(`SELECT trace FROM runs WHERE board_id = $1 AND id = $2`, [boardId, runId]);
+  return rows[0]?.trace ?? null;
+}
+
+export async function deleteRun(db: Tx, boardId: string, runId: string) {
+  await db.query(`DELETE FROM runs WHERE board_id = $1 AND id = $2`, [boardId, runId]);
+}
