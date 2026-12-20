@@ -38,4 +38,14 @@ type (
 	ShareOffer   = models.ShareOffer
 
 	UpdateState = models.UpdateState
+
+	Board             = models.Board
+	BoardElement      = models.BoardElement
+	BoardRelation     = models.BoardRelation
+	Transform         = models.Transform
+	TransformOp       = models.TransformOp
+	Workflow          = models.Workflow
+	Packet            = models.Packet
+	BoardSnapshot     = models.BoardSnapshot
+	BoardImportResult = models.BoardImportResult
 )
