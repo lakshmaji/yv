@@ -9,8 +9,8 @@ import (
 	"sync"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
-	"gopkg.in/yaml.v3"
 	"yv/internal/atomicfile"
+	"yv/internal/jsonyaml"
 	"yv/internal/logger"
 	"yv/internal/models"
 )
@@ -352,45 +352,11 @@ func writeProjects(path string, projects []models.Project) error {
 	return atomicfile.Write(path, data, 0o644)
 }
 
-// toYAML encodes v as YAML with the keys the json struct tags name.
-//
-// yaml.v3 ignores json tags and lowercases the Go field name instead, so
-// marshalling a Project directly emits "workingdir" and "precommands". That was
-// tolerable while YAML was one of two backup formats; it is not, now that
-// yv.yaml is a file people write by hand and commit. Routing through JSON keeps
-// one set of field names for the whole app rather than a second set of yaml
-// tags to forget to add.
-func toYAML(v any) ([]byte, error) {
-	j, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	// JSON is valid YAML, and yaml.v3 decodes mappings as map[string]any, so
-	// this survives the round trip unchanged.
-	var tree any
-	if err := yaml.Unmarshal(j, &tree); err != nil {
-		return nil, err
-	}
-	return yaml.Marshal(tree)
-}
+// toYAML and fromYAML keep their names inside this package; the encoding
+// itself is jsonyaml's, shared with the board file format.
+func toYAML(v any) ([]byte, error) { return jsonyaml.Marshal(v) }
 
-// fromYAML decodes YAML into out through the same JSON round trip.
-//
-// This is also what keeps files written by older builds readable: their keys
-// are lowercased ("workingdir"), and encoding/json matches object keys to
-// struct fields ignoring case, preferring an exact match. Decoding into the
-// struct with yaml.v3 directly would match exactly and silently drop them.
-func fromYAML(data []byte, out any) error {
-	var tree any
-	if err := yaml.Unmarshal(data, &tree); err != nil {
-		return err
-	}
-	j, err := json.Marshal(tree)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(j, out)
-}
+func fromYAML(data []byte, out any) error { return jsonyaml.Unmarshal(data, out) }
 
 func marshalProjects(projects []models.Project) ([]byte, error) {
 	return toYAML(projects)

@@ -1,0 +1,100 @@
+package jsonyaml
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+type sample struct {
+	WorkingDir string            `json:"workingDir"`
+	PreCmds    []string          `json:"preCommands,omitempty"`
+	Props      map[string]string `json:"props,omitempty"`
+}
+
+func TestMarshalUsesJSONTagKeys(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      sample
+		want    []string
+		notWant []string
+	}{
+		{
+			name:    "camelCase key from json tag",
+			in:      sample{WorkingDir: "/src"},
+			want:    []string{"workingDir: /src"},
+			notWant: []string{"workingdir"},
+		},
+		{
+			name:    "omitempty is honoured",
+			in:      sample{WorkingDir: "x"},
+			notWant: []string{"preCommands", "props"},
+		},
+		{
+			name: "nested map and list",
+			in:   sample{PreCmds: []string{"a"}, Props: map[string]string{"k": "v"}},
+			want: []string{"preCommands:", "- a", "props:", "k: v"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := Marshal(tc.in)
+			if err != nil {
+				t.Fatalf("Marshal: %v", err)
+			}
+			s := string(out)
+			for _, w := range tc.want {
+				if !strings.Contains(s, w) {
+					t.Errorf("output missing %q:\n%s", w, s)
+				}
+			}
+			for _, w := range tc.notWant {
+				if strings.Contains(s, w) {
+					t.Errorf("output contains %q:\n%s", w, s)
+				}
+			}
+		})
+	}
+}
+
+func TestUnmarshal(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      string
+		want    sample
+		wantErr bool
+	}{
+		{name: "exact keys", in: "workingDir: /a\npreCommands: [x]\n", want: sample{WorkingDir: "/a", PreCmds: []string{"x"}}},
+		{name: "legacy lowercase keys", in: "workingdir: /b\nprecommands: [y]\n", want: sample{WorkingDir: "/b", PreCmds: []string{"y"}}},
+		{name: "JSON is YAML", in: `{"workingDir":"/c"}`, want: sample{WorkingDir: "/c"}},
+		{name: "malformed", in: "workingDir: [unclosed", wantErr: true},
+		{name: "wrong type", in: "workingDir: [1, 2]", wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var got sample
+			err := Unmarshal([]byte(tc.in), &got)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+			if !tc.wantErr && !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRoundTrip(t *testing.T) {
+	in := sample{WorkingDir: "/w", PreCmds: []string{"a", "b"}, Props: map[string]string{"x": "1"}}
+	out, err := Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got sample
+	if err := Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, in) {
+		t.Errorf("round trip: got %+v, want %+v", got, in)
+	}
+}
