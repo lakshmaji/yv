@@ -123,3 +123,17 @@ describe('createSimRunner', () => {
     expect(spawned).toHaveLength(3);
   });
 });
+
+describe('latencies the worker cannot look up', () => {
+  const cases: { name: string; opt?: () => Record<string, number>; want: Record<string, number> }[] = [
+    { name: 'sends what the option returns', opt: () => ({ 'custom.ledger': 40 }), want: { 'custom.ledger': 40 } },
+    { name: 'asks again on every run, so an edited component counts', opt: (() => { let n = 0; return () => ({ 'custom.x': ++n }); })(), want: { 'custom.x': 1 } },
+  ];
+  it.each(cases)('$name', async ({ opt, want }) => {
+    const { spawn, spawned } = fakeSpawner((r) => ({ replies: [{ type: 'done', trace: trace(r.timedOut) }] }));
+    const p = createSimRunner(spawn, { latencies: opt }).run(board, workflow);
+    await vi.runAllTimersAsync();
+    await p;
+    expect(spawned[0].req!.latencies).toEqual(want);
+  });
+});

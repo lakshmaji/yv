@@ -48,4 +48,6 @@ type (
 	Packet            = models.Packet
 	BoardSnapshot     = models.BoardSnapshot
 	BoardImportResult = models.BoardImportResult
+	CustomComponent   = models.CustomComponent
+	IconPick          = models.IconPick
 )

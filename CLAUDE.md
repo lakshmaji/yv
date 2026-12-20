@@ -260,7 +260,20 @@ namespace. A new bound type needs an alias there and a mirror in
   test's own thread, so a runaway-script test there hangs the suite; that path is
   tested with fake workers in `sim/host.test.ts`.
 - Catalog default transforms are **copied at placement**, not looked up at
-  replay, so a board file says everything it does.
+  replay, so a board file says everything it does. That is also what lets a
+  board using `custom.*` components (the user's own, stored by
+  `board.ComponentStore` outside any board) work on a machine without them.
+- **Icons are drawn only through `<img src>`**, never inlined as markup: that
+  is what makes a user's uploaded SVG inert. Go also refuses SVGs with script,
+  handlers, `foreignObject`, DOCTYPE or outside links (`CheckIcon`).
+- The bundled AWS icons are **CC BY-ND — never edit the files**; a dark logo
+  gets a CSS plate (`PLATED` in `catalog/icons.ts`) instead of a recolour.
+  `frontend/scripts/fetch-board-icons.mjs` is the only place that knows where
+  icons come from; files are named by catalog id, so swapping the source is a
+  change to that script alone.
+- The simulation worker has its own copy of the registry and no list of the
+  user's components; their latencies travel with each run
+  (`SimOptions.latencies`).
 
 ### Data
 

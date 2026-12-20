@@ -6,6 +6,9 @@ import type { Board } from '../../types';
 describe('applyEdit succeeds', () => {
   const cases: { name: string; op: EditOp; check: (b: Board) => unknown }[] = [
     { name: 'renameBoard', op: { type: 'renameBoard', name: 'New' }, check: (b) => expect(b.name).toBe('New') },
+    { name: 'setNodeStyle icon', op: { type: 'setNodeStyle', style: 'icon' }, check: (b) => expect(b.nodeStyle).toBe('icon') },
+    // 'card' is the default and is stored as the field's absence.
+    { name: 'setNodeStyle card', op: { type: 'setNodeStyle', style: 'card' }, check: (b) => expect('nodeStyle' in b).toBe(false) },
     {
       name: 'addElement at root',
       op: { type: 'addElement', element: { id: 'n', level: 'context', name: 'N' } },
@@ -112,6 +115,7 @@ describe('applyEdit succeeds', () => {
 describe('applyEdit rejects', () => {
   const cases: { name: string; prep?: EditOp; op: EditOp; want: RegExp }[] = [
     { name: 'empty board name', op: { type: 'renameBoard', name: ' ' }, want: /needs a name/ },
+    { name: 'unknown node style', op: { type: 'setNodeStyle', style: 'hex' as never }, want: /unknown node style/ },
     { name: 'duplicate element', op: { type: 'addElement', element: { id: 'web', level: 'context', name: 'x' } }, want: /already exists/ },
     { name: 'unnamed element', op: { type: 'addElement', element: { id: 'n', level: 'context', name: '' } }, want: /needs a name/ },
     { name: 'missing parent', op: { type: 'addElement', element: { id: 'n', parentId: 'ghost', level: 'code', name: 'n' } }, want: /not on this board/ },

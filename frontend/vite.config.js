@@ -53,7 +53,9 @@ export default defineConfig({
       {
         extends: true,
         server: { fs: { allow: ['..'] } },
-        test: { name: 'unit', environment: 'node', include: ['src/**/*.test.ts'] },
+        // *.int.test.ts matches *.test.ts too: without the exclude every
+        // integration test also ran here, under the 5s default timeout.
+        test: { name: 'unit', environment: 'node', include: ['src/**/*.test.ts'], exclude: ['src/**/*.int.test.ts'] },
       },
       // Real modules wired together: PGlite in Node, the simulation worker.
       {

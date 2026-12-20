@@ -33,19 +33,41 @@ export const OP_EXAMPLES: Record<OpName, Record<string, unknown> | undefined> = 
 export default function TransformEditor(p: { scope: Scope; title?: string }) {
   const s = useBoard();
   const list = () => (s.board() ? transformsAt(s.board()!, p.scope) : []);
-  const key = (id: string, field: string) => `tf:${scopeKey(p.scope)}:${id}:${field}`;
+  return (
+    <TransformList
+      list={list()}
+      title={p.title}
+      dataScope={scopeKey(p.scope)}
+      coalescePrefix={`tf:${scopeKey(p.scope)}`}
+      newId={() => newId('transform', s.board() ? s.transformIds(s.board()!) : undefined)}
+      onChange={(next, coalesce) => s.edit({ type: 'setTransforms', scope: p.scope, transforms: next }, coalesce)}
+    />
+  );
+}
 
-  const save = (next: Transform[], coalesce?: string) =>
-    s.edit({ type: 'setTransforms', scope: p.scope, transforms: next }, coalesce);
+/**
+ * The editing UI for a list of transforms, owned by whoever passes it in: a
+ * scope on the board, or a component's defaults in the component editor.
+ * `coalesce` keys let an owner merge a run of keystrokes into one undo step.
+ */
+export function TransformList(p: {
+  list: Transform[];
+  onChange: (next: Transform[], coalesce?: string) => void;
+  newId: () => string;
+  title?: string;
+  dataScope?: string;
+  coalescePrefix?: string;
+}) {
+  const list = () => p.list;
+  const key = (id: string, field: string) => `${p.coalescePrefix ?? 'tf'}:${id}:${field}`;
+
+  const save = (next: Transform[], coalesce?: string) => p.onChange(next, coalesce);
   const update = (i: number, patch: Partial<Transform>, coalesce?: string) =>
     save(list().map((t, j) => (j === i ? { ...t, ...patch } : t)), coalesce);
   const updateOps = (i: number, ops: TransformOp[]) => update(i, { ops: ops.length ? ops : undefined });
 
   const add = () => {
-    const b = s.board();
-    if (!b) return;
-    const id = newId('transform', s.transformIds(b));
-    save([...list(), { id, name: 'new transform', ops: [{ op: 'setHeader', args: OP_EXAMPLES.setHeader }] }]);
+    save([...list(), { id: p.newId(), name: 'new transform', ops: [{ op: 'setHeader', args: OP_EXAMPLES.setHeader }] }]);
   };
   const move = (i: number, d: -1 | 1) => {
     const next = [...list()];
@@ -56,7 +78,7 @@ export default function TransformEditor(p: { scope: Scope; title?: string }) {
   };
 
   return (
-    <section class="transforms" data-scope={scopeKey(p.scope)}>
+    <section class="transforms" data-scope={p.dataScope}>
       <header class="panel-subhead">
         <span>{p.title ?? 'Transforms'}</span>
         <button class="text-btn" onClick={add}>+ Add</button>

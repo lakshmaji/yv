@@ -1,0 +1,104 @@
+// Fetches the board's bundled icons from thesvg (https://thesvg.org), pinned
+// to one commit so a re-run reproduces the same bytes, and writes them with a
+// NOTICE that records each icon's licence as thesvg's registry declares it.
+//
+//   bun scripts/fetch-board-icons.mjs        (from frontend/)
+//
+// The SVGs are written byte-for-byte: the AWS Architecture Icons are
+// CC BY-ND 2.0, which forbids derivatives, so nothing here may optimise,
+// recolour or otherwise rewrite them.
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+
+const COMMIT = '254a12699a4389a66312affc9c067f16cf9b9b90';
+const RAW = `https://raw.githubusercontent.com/glincker/thesvg/${COMMIT}`;
+const OUT = new URL('../src/board/catalog/icons/', import.meta.url);
+
+// yv catalog id → where its icon comes from. This table is the only place
+// that knows the source: the app and saved boards name icons by catalog id
+// (the files are written as <catalog id>.svg), so moving to another icon
+// library — or our own — means changing this table and this script, nothing else.
+export const ICONS = {
+  'aws.route53': { slug: 'aws-amazon-route-53', variant: 'default' },
+  'aws.cloudfront': { slug: 'aws-amazon-cloudfront', variant: 'default' },
+  'aws.waf': { slug: 'aws-aws-waf', variant: 'default' },
+  'aws.api-gateway': { slug: 'aws-amazon-api-gateway', variant: 'default' },
+  'aws.alb': { slug: 'aws-res-elastic-load-balancing-application-load-balancer', variant: 'default' },
+  'aws.nlb': { slug: 'aws-res-elastic-load-balancing-network-load-balancer', variant: 'default' },
+  'aws.vpc': { slug: 'aws-amazon-virtual-private-cloud', variant: 'default' },
+  'aws.subnet': { slug: 'aws-group-private-subnet', variant: 'default' },
+  'aws.eks': { slug: 'aws-amazon-elastic-kubernetes-service', variant: 'default' },
+  'aws.eks-nodegroup': { slug: 'k8s-worker-node', variant: 'default' },
+  'aws.eks-pod': { slug: 'k8s-pod', variant: 'default' },
+  'aws.ecs-service': { slug: 'aws-amazon-elastic-container-service', variant: 'default' },
+  'aws.lambda': { slug: 'aws-aws-lambda', variant: 'default' },
+  'aws.ec2': { slug: 'aws-amazon-ec2', variant: 'default' },
+  'aws.rds': { slug: 'aws-amazon-rds', variant: 'default' },
+  'aws.dynamodb': { slug: 'aws-amazon-dynamodb', variant: 'default' },
+  'aws.elasticache': { slug: 'aws-amazon-elasticache', variant: 'default' },
+  'aws.s3': { slug: 'aws-amazon-simple-storage-service', variant: 'default' },
+  'aws.sqs': { slug: 'aws-amazon-simple-queue-service', variant: 'default' },
+  'aws.sns': { slug: 'aws-amazon-simple-notification-service', variant: 'default' },
+  'aws.eventbridge': { slug: 'aws-amazon-eventbridge', variant: 'default' },
+  'aws.kinesis': { slug: 'aws-amazon-kinesis', variant: 'default' },
+  'aws.msk': { slug: 'aws-amazon-managed-streaming-for-apache-kafka', variant: 'default' },
+  'aws.cognito': { slug: 'aws-amazon-cognito', variant: 'default' },
+  'aws.step-functions': { slug: 'aws-aws-step-functions', variant: 'default' },
+  'generic.traefik': { slug: 'traefik', variant: 'default' },
+  'generic.nginx': { slug: 'nginx', variant: 'default' },
+  'generic.grpc-service': { slug: 'grpc', variant: 'default' },
+  'generic.cron-job': { slug: 'k8s-cronjob', variant: 'default' },
+  'generic.kafka': { slug: 'apache-kafka', variant: 'default' },
+  'generic.rabbitmq': { slug: 'rabbitmq', variant: 'default' },
+  'generic.redis': { slug: 'redis', variant: 'default' },
+  'generic.postgres': { slug: 'postgresql', variant: 'default' },
+  'generic.oidc': { slug: 'openid', variant: 'default' },
+};
+
+const get = async (path) => {
+  const res = await fetch(`${RAW}/${path}`);
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  return res;
+};
+
+const registry = await (await get('src/data/icons.json')).json();
+const bySlug = new Map(registry.map((i) => [i.slug, i]));
+
+// Start clean so an icon dropped from the table does not linger on disk.
+await rm(OUT, { recursive: true, force: true });
+await mkdir(OUT, { recursive: true });
+const rows = [];
+for (const [id, { slug, variant }] of Object.entries(ICONS)) {
+  const meta = bySlug.get(slug);
+  if (!meta) throw new Error(`${slug} is not in thesvg's registry at ${COMMIT}`);
+  if (!meta.license) throw new Error(`${slug} has no declared licence; refusing to bundle it`);
+  const path = meta.variants?.[variant];
+  if (!path) throw new Error(`${slug} has no ${variant} variant`);
+  const svg = Buffer.from(await (await get(`public${path}`)).arrayBuffer());
+  await writeFile(new URL(`${id}.svg`, OUT), svg);
+  rows.push(`| \`${id}.svg\` | ${meta.title} (thesvg \`${slug}\`) | ${meta.license} | ${meta.url ?? ''} |`);
+}
+
+const notice = `# Bundled board icons
+
+Fetched by \`frontend/scripts/fetch-board-icons.mjs\` from
+[thesvg](https://thesvg.org) (repository \`glincker/thesvg\`, commit
+\`${COMMIT}\`), byte-for-byte. Licences are the ones thesvg's registry
+(\`src/data/icons.json\`) declares for each icon at that commit.
+
+**Do not edit these files.** The AWS Architecture Icons are licensed
+CC BY-ND 2.0 (no derivatives): they are shipped unmodified, and any change —
+optimising, recolouring, cropping — is a derivative. Re-run the script instead.
+
+- **AWS Architecture Icons** © Amazon Web Services, Inc. or its affiliates,
+  CC BY-ND 2.0 (https://creativecommons.org/licenses/by-nd/2.0/). See
+  https://aws.amazon.com/architecture/icons/.
+- **Kubernetes icons** (\`k8s-*\`) from the Kubernetes community icon set, Apache-2.0.
+- Product logos are trademarks of their respective owners, used only to
+  identify the component they name. Their use implies no endorsement.
+
+| File | Icon | Licence | Product |
+|---|---|---|---|
+${rows.join('\n')}
+`;
+await writeFile(new URL('NOTICE.md', OUT), notice);
+console.log(`wrote ${rows.length} icons and NOTICE.md`);

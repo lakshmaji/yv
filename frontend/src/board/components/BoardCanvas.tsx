@@ -296,6 +296,7 @@ export default function BoardCanvas() {
                       node={n()}
                       selected={s.selection()?.kind === 'element' && (s.selection() as { id: string }).id === id}
                       editing={s.mode() === 'edit'}
+                      style={s.board()?.nodeStyle ?? 'card'}
                       onActivate={onActivate}
                       onOpen={onOpen}
                       onDragStart={onDragStart}

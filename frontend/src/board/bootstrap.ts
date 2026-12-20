@@ -5,9 +5,9 @@ import type { BoardSnapshot } from '../types';
 import { base64ToBlob, blobToBase64, dumpBoardDb, openBoardDb } from './db/client';
 import { createPersister } from './db/persist';
 import { createSimRunner } from './sim/host';
-import { createBoardStore, type BoardBridge, type BoardStore } from './store';
+import { createBoardStore, type BoardBridge, type BoardStore, type ComponentBridge } from './store';
 
-export interface GoBoardApi extends BoardBridge {
+export interface GoBoardApi extends BoardBridge, ComponentBridge {
   LoadBoardSnapshot(): Promise<BoardSnapshot>;
   SaveBoardSnapshot(b64: string): Promise<string>;
 }
@@ -31,10 +31,10 @@ export async function bootBoard(go: GoBoardApi): Promise<BoardStore> {
     save: (b64) => go.SaveBoardSnapshot(b64),
     onError: (m) => reportError(m),
   });
-  const store = createBoardStore({ db, persister, sim: createSimRunner(), bridge: go });
+  const store = createBoardStore({ db, persister, sim: createSimRunner(), bridge: go, components: go });
   reportError = (m) => store.setNotice({ kind: 'error', text: `could not save boards to disk: ${m}` });
   if (notice) store.setNotice({ kind: 'error', text: notice });
-  await store.refresh();
+  await Promise.all([store.refresh(), store.loadComponents()]);
   // Last chance to get pending edits to disk when the window goes away.
   window.addEventListener('beforeunload', () => void store.flush());
   return store;

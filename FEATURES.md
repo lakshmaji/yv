@@ -17,7 +17,14 @@ breadcrumbs and `Esc` go back up.
   (Traefik, Nginx, HTTP/gRPC services, WebSocket gateways, workers, cron jobs,
   Kafka, RabbitMQ, Redis, Postgres, OIDC). Drag one onto the board; it arrives
   with sensible behaviour — a cache looks up, a queue enqueues, Cognito checks
-  the token.
+  the token. Components carry their real icons, grouped by provider and
+  category; each board can be drawn as **cards** or as **icons only**, like an
+  architecture diagram.
+- **Your own components.** "My components" in the palette: give one a name, a
+  kind, a picture of your own (SVG, PNG, JPEG or WebP) and the behaviour it
+  starts with, and it places, draws and replays like a built-in. They are kept
+  in yv's folder on your computer; exporting a board that uses them tells you
+  the pictures stay behind.
 - **Connections** between the two things that actually talk, however deep; at
   higher levels they roll up to the boxes you can see.
 - **Transforms anywhere** — on the board, any box at any level, any connection

@@ -455,11 +455,16 @@ export interface Workflow {
   transforms?: Transform[];
 }
 
+/** A box with its icon in the corner, or the icon itself with the name underneath. */
+export type NodeStyle = 'card' | 'icon';
+
 export interface Board {
   id: string;
   name: string;
   description?: string;
   version: number;
+  /** How boxes are drawn; absent means 'card'. */
+  nodeStyle?: NodeStyle;
   elements: BoardElement[];
   relations: BoardRelation[];
   /** Apply to every hop of every workflow on the board. */
@@ -472,6 +477,36 @@ export interface BoardSnapshot {
   data: string;
   /** Set when the stored snapshot was unusable and moved aside. */
   notice?: string;
+}
+
+/**
+ * A palette component the user made. Stored by Go in the yv config folder,
+ * not in any board: a board only names it, as catalogId `custom.<id>`.
+ */
+export interface CustomComponent {
+  /** a-z 0-9 -, at most 48; the catalog id is `custom.<id>`. */
+  id: string;
+  label: string;
+  badge?: string;
+  kind: string;
+  level: C4Level;
+  category?: string;
+  description?: string;
+  protocols?: string[];
+  latencyMs?: number;
+  holds?: boolean;
+  defaults?: Transform[];
+  /** Stored icon file name, `<sha256>.<ext>`. */
+  icon?: string;
+  /** The icon as a data: URL; filled in when listed, never stored. */
+  iconUrl?: string;
+}
+
+/** The outcome of choosing an icon. All empty means the user cancelled. */
+export interface IconPick {
+  icon?: string;
+  url?: string;
+  error?: string;
 }
 
 /** No path and no errors means the user cancelled. */

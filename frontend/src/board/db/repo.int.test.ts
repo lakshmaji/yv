@@ -103,6 +103,21 @@ describe('repo', () => {
     expect(await loadBoard(db, 'shop')).toEqual(board());
   });
 
+  const styles: { name: string; style?: 'card' | 'icon'; stored: string }[] = [
+    { name: 'no style is stored as card and read back as absent', stored: 'card' },
+    { name: 'icon round-trips', style: 'icon', stored: 'icon' },
+    { name: 'explicit card reads back as absent', style: 'card', stored: 'card' },
+  ];
+  it.each(styles)('node style: $name', async ({ style, stored }) => {
+    const b = { ...board(), nodeStyle: style };
+    await insertBoard(db, b);
+    const { rows } = await db.query<{ node_style: string }>(`SELECT node_style FROM boards WHERE id = 'shop'`);
+    expect(rows[0].node_style).toBe(stored);
+    expect((await loadBoard(db, 'shop'))!.nodeStyle).toBe(style === 'icon' ? 'icon' : undefined);
+    await saveBoard(db, { ...b, nodeStyle: style === 'icon' ? undefined : 'icon' });
+    expect((await loadBoard(db, 'shop'))!.nodeStyle).toBe(style === 'icon' ? undefined : 'icon');
+  });
+
   it('renames a board without touching its contents', async () => {
     await insertBoard(db, board());
     expect(await renameBoard(db, 'shop', 'Storefront')).toBe(true);

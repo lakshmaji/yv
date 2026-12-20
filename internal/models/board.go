@@ -13,12 +13,15 @@ package models
 const BoardFormatVersion = 1
 
 type Board struct {
-	ID          string          `json:"id"`
-	Name        string          `json:"name"`
-	Description string          `json:"description,omitempty"`
-	Version     int             `json:"version"`
-	Elements    []BoardElement  `json:"elements"`
-	Relations   []BoardRelation `json:"relations"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Version     int    `json:"version"`
+	// NodeStyle is how boxes are drawn: "" or "card" (a box with the icon in
+	// its corner) or "icon" (the icon itself, named underneath).
+	NodeStyle string          `json:"nodeStyle,omitempty"`
+	Elements  []BoardElement  `json:"elements"`
+	Relations []BoardRelation `json:"relations"`
 	// Transforms here apply to every hop of every workflow on the board.
 	Transforms []Transform `json:"transforms,omitempty"`
 	Workflows  []Workflow  `json:"workflows,omitempty"`
@@ -103,4 +106,35 @@ type BoardImportResult struct {
 	Path   string   `json:"path,omitempty"`
 	Board  *Board   `json:"board,omitempty"`
 	Errors []string `json:"errors,omitempty"`
+}
+
+// CustomComponent is a palette component the user made: their own icon and
+// default behaviour, used exactly like a prebuilt one. Elements placed from it
+// carry catalogId "custom.<ID>". Stored in the yv config directory, never in
+// a board file — a board names the component, it does not contain it.
+type CustomComponent struct {
+	ID          string      `json:"id"`
+	Label       string      `json:"label"`
+	Badge       string      `json:"badge,omitempty"`
+	Kind        string      `json:"kind"`
+	Level       string      `json:"level"`
+	Category    string      `json:"category,omitempty"`
+	Description string      `json:"description,omitempty"`
+	Protocols   []string    `json:"protocols,omitempty"`
+	LatencyMs   float64     `json:"latencyMs,omitempty"`
+	Holds       bool        `json:"holds,omitempty"`
+	Defaults    []Transform `json:"defaults,omitempty"`
+	// Icon is a file in the icons folder, named by the SHA-256 of its bytes.
+	Icon string `json:"icon,omitempty"`
+	// IconURL is the icon as a data: URL, filled in when listing for the
+	// frontend and never stored.
+	IconURL string `json:"iconUrl,omitempty"`
+}
+
+// IconPick is the outcome of choosing an icon file: its stored name and a
+// data: URL to preview it, or why it was refused. All empty means cancelled.
+type IconPick struct {
+	Icon  string `json:"icon,omitempty"`
+	URL   string `json:"url,omitempty"`
+	Error string `json:"error,omitempty"`
 }

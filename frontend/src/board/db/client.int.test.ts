@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { base64ToBlob, blobToBase64, dumpBoardDb, openBoardDb, type BoardDb } from './client';
-import { latestVersion, migrate } from './migrations';
+import { PGlite } from '@electric-sql/pglite';
+import { latestVersion, migrate, migrations } from './migrations';
 
 const open: BoardDb[] = [];
 async function fresh(snapshot?: Blob) {
@@ -24,6 +25,24 @@ describe('migrations', () => {
     await expect(migrate(db)).resolves.toBe(latestVersion);
     const { rows } = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM schema_version');
     expect(rows[0].n).toBe(latestVersion);
+  });
+
+  it('upgrades a v1 database (the first release) without losing its boards', async () => {
+    // Build exactly what the first release wrote: schema v1 and a board in it.
+    const db = new PGlite();
+    await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
+    await db.exec(migrations.find((m) => m.version === 1)!.sql);
+    await db.query(`INSERT INTO schema_version (version) VALUES (1)`);
+    await db.query(`INSERT INTO boards (id, name) VALUES ('old', 'From v1')`);
+
+    await expect(migrate(db)).resolves.toBe(latestVersion);
+    const { rows } = await db.query<{ name: string; node_style: string }>(`SELECT name, node_style FROM boards`);
+    expect(rows).toEqual([{ name: 'From v1', node_style: 'card' }]);
+    await db.close();
+  });
+
+  it('versions are 1..n with no gaps', () => {
+    expect(migrations.map((m) => m.version)).toEqual(migrations.map((_, i) => i + 1));
   });
 
   it('refuses a database newer than this build', async () => {

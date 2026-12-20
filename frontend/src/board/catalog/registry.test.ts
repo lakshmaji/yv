@@ -30,7 +30,7 @@ describe('every catalog entry', () => {
   });
 
   it('includes both providers', () => {
-    expect(providers.map((p) => p.id)).toEqual(['generic', 'aws']);
+    expect(providers.map((p) => p.id)).toEqual(['aws', 'generic']);
   });
 });
 

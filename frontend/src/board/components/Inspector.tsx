@@ -8,6 +8,7 @@ import { newId } from '../model/ids';
 import { rollUp } from '../model/relations';
 import { elementTransforms } from '../transform/resolve';
 import { useBoard } from './context';
+import Glyph from './Glyph';
 import JsonField from './JsonField';
 import TransformEditor from './TransformEditor';
 
@@ -51,7 +52,7 @@ function ElementInspector(p: { id: string }) {
       {(e) => (
         <div class="inspector-body">
           <div class="inspector-kicker">
-            <span class="node-badge" data-kind={getEntry(e().catalogId)?.kind}>{getEntry(e().catalogId)?.badge ?? '—'}</span>
+            <span class="inspector-glyph" data-kind={getEntry(e().catalogId)?.kind}><Glyph entry={getEntry(e().catalogId)} fallback="—" /></span>
             {getEntry(e().catalogId)?.label ?? 'Custom element'} · {pathTo(s.hierarchy(), p.id).map((x) => x.name).join(' › ')}
           </div>
           <label class="field"><span class="field-label">Name</span>

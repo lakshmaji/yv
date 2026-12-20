@@ -124,7 +124,7 @@ yv/
         ├── board/           — the Board tab (see docs/board.md)
         │   ├── db/          — PGlite client, migrations, repo (the only SQL), debounced persister
         │   ├── model/       — hierarchy, relation roll-up, edit ops + undo/redo
-        │   ├── catalog/     — prebuilt components per provider (aws, generic)
+        │   ├── catalog/     — components per provider (aws, generic, the user's own), bundled icons
         │   ├── transform/   — ops interpreter, transform resolution order
         │   ├── sim/         — deterministic engine, Web Worker, host with timeout/retry
         │   ├── replay/      — time-machine reducer, packet diff
@@ -201,6 +201,8 @@ Pushing a `v*` tag triggers CI: all three platforms build, artifacts are signed 
 | `settings.json` | app settings |
 | `environments.json` | environment variables (**mode 0600**, never exported) |
 | `metrics/` | resource samples (only if metrics are enabled in Settings) |
+| `board.pgdata.tar.gz` | every board, as a PGlite data directory |
+| `board-components/` | the user's own board components and their pictures |
 
 ---
 

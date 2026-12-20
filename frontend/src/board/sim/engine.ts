@@ -33,6 +33,11 @@ export interface SimOptions {
   timedOut?: ReadonlySet<string>;
   /** Called before any user code runs, so a host can tell which one hung. */
   onUserCode?: (transformId: string) => void;
+  /**
+   * Latency by catalog id, ahead of the catalog's own. The worker has no list
+   * of the user's components, so the host sends theirs here.
+   */
+  latencies?: Readonly<Record<string, number>>;
 }
 
 export const DEFAULT_MAX_FRAMES = 5000;
@@ -124,8 +129,13 @@ class Sim {
 
   // ── visiting an element ───────────────────────────────────────────────
 
+  private latency(catalogId: string | undefined): number {
+    const own = catalogId ? this.opts.latencies?.[catalogId] : undefined;
+    return own ?? getEntry(catalogId)?.latencyMs ?? 1;
+  }
+
   private visit(at: string, input: SimPacket, lane: number, t0: number, depth: number, stack: Set<string>): Visit {
-    let t = t0 + (getEntry(this.h.byId.get(at)?.catalogId)?.latencyMs ?? 1);
+    let t = t0 + this.latency(this.h.byId.get(at)?.catalogId);
     let packet: SimPacket = { ...structuredClone(input), lane };
     this.frame({ kind: 'arrive', lane, t, at, packet });
 

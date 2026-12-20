@@ -78,7 +78,26 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .palette { display: flex; flex-direction: column; min-height: 0; flex: 1; border-top: 1px solid var(--border); }
 .palette-search { margin: 8px 12px; width: auto; }
 .palette-groups { overflow-y: auto; padding: 0 8px 12px; }
-.palette-provider { font-size: 10px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 10px 4px 4px; }
+.palette-provider {
+  width: 100%; display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px;
+  font: inherit; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px;
+  color: var(--muted); background: none; border: none; border-radius: 4px; cursor: pointer; text-align: left;
+}
+.palette-provider:hover { background: var(--card); color: var(--text); }
+.palette-caret { width: 10px; }
+.palette-count { margin-left: auto; font-weight: 400; }
+.palette-category { font-size: 10px; font-weight: 600; color: var(--muted); margin: 8px 6px 2px 20px; }
+.palette-category + ul { padding-left: 14px; }
+.palette-empty { padding: 8px 6px; }
+
+/* Icons. Drawn as <img> only; a plate sits behind dark artwork rather than
+   recolouring it (the AWS set may not be modified). */
+.glyph { display: block; flex-shrink: 0; object-fit: contain; border-radius: 4px; }
+.glyph.plate { background: #f0f3f6; padding: 2px; box-sizing: border-box; }
+.glyph-sm { width: 22px; height: 22px; }
+.glyph-md { width: 28px; height: 28px; }
+.glyph-lg { width: 56px; height: 56px; border-radius: 8px; }
+.inspector-glyph { display: inline-flex; }
 .palette ul { list-style: none; }
 .palette-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 4px; font: inherit; color: var(--text); background: none; border: 1px solid transparent; border-radius: 4px; cursor: grab; text-align: left; }
 .palette-item:hover:not(:disabled) { border-color: var(--border); background: var(--card); }
@@ -160,6 +179,32 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .node-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-tech { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-open { position: absolute; right: 8px; bottom: 6px; font-size: 10px; color: var(--accent); }
+/* Icon style: the icon is the box. Same rect, so edges, hit testing and
+   layout are unchanged; only the drawing differs. Highlights move to the icon. */
+.node-card[data-style='icon'] {
+  background: transparent; border: none; box-shadow: none;
+  align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center;
+}
+.node-card[data-style='icon'] .node-icon-wrap { position: relative; border-radius: 10px; padding: 2px; }
+.node-card[data-style='icon'] .badge-lg { min-width: 56px; height: 56px; font-size: 14px; border-radius: 10px; background: var(--kind); }
+.node-card[data-style='icon'] .node-chip { position: absolute; right: -16px; top: -4px; }
+.node-card[data-style='icon'] .node-name { font-size: 12px; max-width: 100%; }
+.node-card[data-style='icon'] .node-tech { font-size: 10px; }
+.node-card[data-style='icon'] .node-open { position: absolute; top: 46px; left: calc(50% + 34px); right: auto; bottom: auto; font-size: 0; }
+.node-card[data-style='icon'] .node-open::before { content: '⤵'; font-size: 13px; }
+.node-card[data-style='icon']:hover .node-icon-wrap { box-shadow: 0 0 0 1px var(--kind); }
+.node-card[data-style='icon'].selected { box-shadow: none; }
+.node-card[data-style='icon'].selected .node-icon-wrap { box-shadow: 0 0 0 2px var(--accent); }
+.node-card[data-style='icon'].packet-here { box-shadow: none; }
+.node-card[data-style='icon'].packet-here .node-icon-wrap { box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(88, 166, 255, .55); }
+.node-card[data-style='icon'].packet-inside { animation: none; }
+.node-card[data-style='icon'].packet-inside .node-icon-wrap { animation: node-pulse 1.1s ease-in-out infinite; }
+.node-card[data-style='icon'].error { box-shadow: none; }
+.node-card[data-style='icon'].error .node-icon-wrap { box-shadow: 0 0 0 2px var(--red); }
+.node-card[data-style='icon'].ghost { opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .node-card[data-style='icon'].packet-inside .node-icon-wrap { animation: none; box-shadow: 0 0 0 2px var(--accent); } }
+.no-motion .node-card[data-style='icon'].packet-inside .node-icon-wrap { animation: none; box-shadow: 0 0 0 2px var(--accent); }
+
 .node-port { position: absolute; right: -1px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); cursor: crosshair; }
 
 /* Kind colours: one hue per family, shared by palette badges and node tops. */
@@ -241,3 +286,31 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .palette-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pi-transform { font-size: 11px; color: var(--muted); }
 .hud-zoom, .hud-renderer { font-family: var(--mono); }
+
+/* ── the user's own components ─────────────────────────────────────────── */
+.palette li { display: flex; align-items: center; }
+.palette-new { margin: 4px 0 2px 20px; }
+/* Shown on hover or focus, so a long list stays quiet but keyboards can reach it. */
+.palette-edit { opacity: 0; flex-shrink: 0; }
+.palette li:hover .palette-edit, .palette-edit:focus-visible { opacity: 1; }
+
+.modal-box.component-editor { width: 640px; }
+.ce-top { display: flex; gap: 16px; }
+.ce-icon { width: 120px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.ce-icon .glyph-lg, .ce-icon .badge-lg { width: 64px; height: 64px; }
+.ce-icon .node-badge { background: var(--kind); display: flex; align-items: center; justify-content: center; font-size: 14px; border-radius: 10px; }
+.ce-fields { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ce-row { display: flex; gap: 8px; }
+.ce-row > .field { flex: 1; min-width: 0; }
+.ce-check { flex-direction: row; align-items: center; gap: 6px; font-size: 12px; }
+/* .modal-box input is width: 100% (a class plus an element); these name their ancestor to outrank it. */
+.component-editor .ce-check input, .component-editor .transform-head input[type='checkbox'] { width: auto; }
+.component-editor .transform-head .transform-name { flex: 1; width: auto; }
+.ce-errors { color: var(--red); font-size: 12px; padding-left: 16px; }
+.ce-confirm { border: 1px solid var(--red); border-radius: 6px; padding: 10px 12px; font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+.ce-confirm ul { padding-left: 16px; }
+.ce-confirm-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.ce-confirm-actions button { flex: 0 0 auto; }
+
+.export-warning ul { padding-left: 16px; font-size: 12px; }
+.export-warning p { font-size: 12px; color: var(--text); }

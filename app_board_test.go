@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"yv/internal/board"
 	"yv/internal/models"
 )
@@ -24,7 +25,9 @@ type fakeDialogs struct {
 	savedAs    string
 }
 
-func (f *fakeDialogs) openFile(string) (string, error) { return f.open, f.err }
+func (f *fakeDialogs) openFile(string, wailsRuntime.FileFilter) (string, error) {
+	return f.open, f.err
+}
 func (f *fakeDialogs) saveFile(_, def string) (string, error) {
 	f.savedAs = def
 	return f.save, f.err
@@ -33,7 +36,7 @@ func (f *fakeDialogs) saveFile(_, def string) (string, error) {
 func newBoardApp(t *testing.T, d *fakeDialogs) *App {
 	t.Helper()
 	isolateAppHome(t)
-	return &App{boards: board.NewStore(), dialogs: d}
+	return &App{boards: board.NewStore(), dialogs: d, components: board.NewComponentStore()}
 }
 
 const sampleBoardYAML = `id: shop
@@ -231,5 +234,83 @@ func TestExportFileName(t *testing.T) {
 				t.Errorf("exportFileName(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestPickBoardComponentIcon(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	good := write("logo.svg", `<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>`)
+	hostile := write("evil.svg", `<svg><script>alert(1)</script></svg>`)
+
+	tests := []struct {
+		name     string
+		d        fakeDialogs
+		wantIcon bool
+		wantErr  string
+	}{
+		{name: "cancelled", d: fakeDialogs{}},
+		{name: "dialog failed", d: fakeDialogs{err: errors.New("boom")}, wantErr: "boom"},
+		{name: "hostile svg refused", d: fakeDialogs{open: hostile}, wantErr: "<script>"},
+		{name: "good svg stored", d: fakeDialogs{open: good}, wantIcon: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newBoardApp(t, &tc.d)
+			got := a.PickBoardComponentIcon()
+			if !strings.Contains(got.Error, tc.wantErr) || (tc.wantErr == "") != (got.Error == "") {
+				t.Fatalf("Error = %q; want %q", got.Error, tc.wantErr)
+			}
+			if (got.Icon != "") != tc.wantIcon || (got.URL != "") != tc.wantIcon {
+				t.Fatalf("pick = %+v; want an icon: %v", got, tc.wantIcon)
+			}
+		})
+	}
+}
+
+// A component saved through the app comes back from List with its icon, and
+// a component the store refuses reports every reason in the returned string.
+func TestBoardComponentsThroughApp(t *testing.T) {
+	icon := filepath.Join(t.TempDir(), "a.png")
+	if err := os.WriteFile(icon, []byte("\x89PNG\r\n\x1a\nA"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newBoardApp(t, &fakeDialogs{open: icon})
+	pick := a.PickBoardComponentIcon()
+	if pick.Error != "" {
+		t.Fatal(pick.Error)
+	}
+
+	c := models.CustomComponent{ID: "ledger", Label: "Ledger", Kind: "db", Level: "container", Icon: pick.Icon}
+	if msg := a.SaveBoardComponent(c); msg != "" {
+		t.Fatalf("SaveBoardComponent = %q", msg)
+	}
+	list, err := a.ListBoardComponents()
+	if err != nil || len(list) != 1 || list[0].IconURL != pick.URL {
+		t.Fatalf("ListBoardComponents = %+v, %v; want ledger with its icon", list, err)
+	}
+
+	bad := models.CustomComponent{ID: "Bad.Id", Kind: "nope", Level: "container"}
+	msg := a.SaveBoardComponent(bad)
+	for _, want := range []string{"id", "name is required", "kind"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("SaveBoardComponent(bad) = %q; want it to mention %q", msg, want)
+		}
+	}
+
+	if msg := a.DeleteBoardComponent("ledger"); msg != "" {
+		t.Fatalf("DeleteBoardComponent = %q", msg)
+	}
+	if msg := a.DeleteBoardComponent("ledger"); !strings.Contains(msg, "no component") {
+		t.Fatalf("second DeleteBoardComponent = %q; want no component", msg)
+	}
+	if list, _ := a.ListBoardComponents(); len(list) != 0 {
+		t.Fatalf("after delete List = %+v", list)
 	}
 }
