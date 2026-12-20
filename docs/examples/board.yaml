@@ -1,0 +1,131 @@
+# A small board: a person calls an API behind a gateway; the API checks a
+# token with an identity provider, reads through a cache to its database, and
+# publishes an event a worker picks up later. Parsed, validated and asserted
+# field by field by internal/board/spec_test.go on every test run.
+id: orders
+name: Orders
+description: The orders API, top to bottom.
+version: 1
+elements:
+  - id: customer
+    level: context
+    catalogId: generic.person
+    name: Customer
+  - id: orders-system
+    level: context
+    catalogId: generic.system
+    name: Orders system
+  - id: gateway
+    parentId: orders-system
+    level: container
+    catalogId: aws.api-gateway
+    name: API Gateway
+    transforms:
+      - id: request-id
+        name: Stamp a request id
+        ops:
+          - op: setHeader
+            args: { name: X-Request-Id, value: $id }
+  - id: api
+    parentId: orders-system
+    level: container
+    catalogId: generic.http-service
+    name: Orders API
+    technology: Go
+    props: { replicas: 3 }
+  - id: handler
+    parentId: api
+    level: component
+    catalogId: generic.component
+    name: CreateOrder handler
+    transforms:
+      - id: price
+        name: Price the order
+        when: body.items && body.items.length > 0
+        script: |
+          packet.body.total = packet.body.items.length * 25;
+          return packet;
+  - id: sso
+    parentId: orders-system
+    level: container
+    catalogId: generic.oidc
+    name: SSO
+    transforms:
+      - id: verify
+        ops:
+          - op: authCheck
+            args: { header: authorization, status: 401 }
+  - id: cache
+    parentId: orders-system
+    level: container
+    catalogId: generic.redis
+    name: Cache
+    transforms:
+      - id: lookup
+        ops:
+          - op: cacheLookup
+            args: { hitRate: 0.3 }
+  - id: db
+    parentId: orders-system
+    level: container
+    catalogId: generic.postgres
+    name: Orders DB
+    transforms:
+      - id: skip-on-hit
+        name: Skip the query on a cache hit
+        when: meta.cacheHit === true
+        ops:
+          - op: skip
+  - id: events
+    parentId: orders-system
+    level: container
+    catalogId: aws.sqs
+    name: Order events
+    transforms:
+      - id: queue
+        ops:
+          - op: enqueue
+  - id: mailer
+    parentId: orders-system
+    level: container
+    catalogId: generic.worker
+    name: Mailer
+relations:
+  - { id: r-customer-gateway, from: customer, to: gateway, protocol: https, label: POST /orders }
+  - { id: r-gateway-api, from: gateway, to: api, protocol: http }
+  - { id: r-handler-sso, from: handler, to: sso, protocol: https, label: introspect }
+  - { id: r-handler-cache, from: handler, to: cache, protocol: redis }
+  - { id: r-handler-db, from: handler, to: db, protocol: sql }
+  - id: r-handler-events
+    from: handler
+    to: events
+    protocol: sqs
+    transforms:
+      - id: event-shape
+        ops:
+          - op: setField
+            args: { path: type, value: order.created }
+  - { id: r-events-mailer, from: events, to: mailer, protocol: sqs, mode: async }
+transforms:
+  - id: trace
+    name: Trace every hop
+    ops:
+      - op: setMeta
+        args: { key: traced, value: true }
+workflows:
+  - id: create-order
+    name: Create an order
+    entry: customer
+    seed: 42
+    request:
+      kind: request
+      protocol: https
+      headers:
+        authorization: Bearer demo
+      body:
+        items: [book, pen]
+    transforms:
+      - id: slow-network
+        ops:
+          - op: delay
+            args: { ms: 20, jitter: 10 }
