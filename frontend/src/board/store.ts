@@ -35,6 +35,8 @@ export interface BoardStoreDeps {
   bridge: BoardBridge;
   /** Delay before an edit is written to PGlite. */
   saveDelayMs?: number;
+  /** Delay before an edit re-runs the loaded workflow. */
+  rerunDelayMs?: number;
 }
 
 export interface Notice {
@@ -234,7 +236,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
         setSelection(null);
       }
       saveSoon();
-      if (autoRerun() && trace() && activeWorkflow()) void rerun();
+      if (autoRerun() && trace() && activeWorkflow()) rerunSoon();
     };
 
     const doUndo = () => {
@@ -364,6 +366,16 @@ export function createBoardStore(deps: BoardStoreDeps) {
       } catch (e) {
         if (seq === rerunSeq) fail(e, 're-run failed: ');
       }
+    };
+
+    // Typing in a script is an edit per keystroke; replay once typing pauses.
+    let rerunTimer: ReturnType<typeof setTimeout> | null = null;
+    const rerunSoon = () => {
+      if (rerunTimer) clearTimeout(rerunTimer);
+      rerunTimer = setTimeout(() => {
+        rerunTimer = null;
+        void rerun();
+      }, deps.rerunDelayMs ?? 250);
     };
 
     const loadRuns = async () => {

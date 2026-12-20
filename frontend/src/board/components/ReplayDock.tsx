@@ -1,0 +1,84 @@
+// The bottom dock: choose and run a workflow, reopen past runs, and drive
+// the time machine.
+import { For, Show } from 'solid-js';
+import { newId } from '../model/ids';
+import { useBoard } from './context';
+import FrameLog from './FrameLog';
+import PacketInspector from './PacketInspector';
+import ReplayControls from './ReplayControls';
+
+export default function ReplayDock() {
+  const s = useBoard();
+  const workflows = () => s.board()?.workflows ?? [];
+
+  const newWorkflow = () => {
+    const b = s.board();
+    const sel = s.selection();
+    const entry = sel?.kind === 'element' ? sel.id : b?.elements[0]?.id;
+    if (!b || !entry) return;
+    const id = newId('workflow', new Set(workflows().map((w) => w.id)));
+    if (s.edit({ type: 'addWorkflow', workflow: { id, name: 'New workflow', entry, seed: 1, request: { kind: 'request', protocol: 'https', headers: {}, body: {} } } })) {
+      s.setSelection({ kind: 'workflow', id });
+      void s.selectWorkflow(id);
+    }
+  };
+
+  return (
+    <section class="replay-dock" aria-label="Workflows and replay">
+      <div class="dock-bar">
+        <label class="dock-workflow">
+          <span class="field-label">Workflow</span>
+          <select
+            value={s.activeWorkflow() ?? ''}
+            onChange={(e) => void s.selectWorkflow(e.currentTarget.value || null)}
+          >
+            <option value="">—</option>
+            <For each={workflows()}>{(w) => <option value={w.id}>{w.name}</option>}</For>
+          </select>
+        </label>
+        <button
+          class="primary-btn"
+          disabled={!s.activeWorkflow() || s.running()}
+          onClick={() => void s.runWorkflow(s.activeWorkflow()!)}
+        >
+          {s.running() ? 'Running…' : '▶ Run'}
+        </button>
+        <Show when={s.activeWorkflow()}>
+          <button class="text-btn" onClick={() => s.setSelection({ kind: 'workflow', id: s.activeWorkflow()! })}>Edit</button>
+        </Show>
+        <button class="text-btn" disabled={!s.board()?.elements.length} onClick={newWorkflow}>+ New</button>
+        <Show when={s.runs().length}>
+          <label class="dock-runs">
+            <span class="field-label">Past runs</span>
+            <select onChange={(e) => e.currentTarget.value && void s.openRun(e.currentTarget.value)}>
+              <option value="">{s.runs().length} recorded</option>
+              <For each={s.runs()}>
+                {(r) => <option value={r.id}>{new Date(r.createdAt).toLocaleTimeString()} · {r.frames} frames</option>}
+              </For>
+            </select>
+          </label>
+        </Show>
+        <span class="dock-spacer" />
+        <label class="toggle" title="Re-run the replay after each edit, keeping your place">
+          <input type="checkbox" checked={s.autoRerun()} onChange={(e) => s.setAutoRerun(e.currentTarget.checked)} /> live re-run
+        </label>
+        <label class="toggle" title="Open whichever level the packet is on">
+          <input type="checkbox" checked={s.follow()} onChange={(e) => s.setFollow(e.currentTarget.checked)} /> follow packet
+        </label>
+        <Show when={s.trace()}>
+          {(t) => (
+            <span class="dock-outcome" classList={{ error: t().outcome.status >= 400 }}>
+              {t().outcome.status} in {Math.round(t().outcome.durationMs)} ms · {t().lanes.length} lane{t().lanes.length === 1 ? '' : 's'}
+              <Show when={t().truncated}> · ⚠ {t().truncated}</Show>
+            </span>
+          )}
+        </Show>
+      </div>
+      <ReplayControls />
+      <div class="dock-body">
+        <FrameLog />
+        <PacketInspector />
+      </div>
+    </section>
+  );
+}

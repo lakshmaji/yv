@@ -1,0 +1,255 @@
+// The right-hand panel: properties of whatever is selected, and its
+// transforms. With nothing selected it shows the board itself.
+import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import type { C4Level, Workflow } from '../../types';
+import { getEntry } from '../catalog/registry';
+import { hasChildren, LEVELS, pathTo } from '../model/hierarchy';
+import { newId } from '../model/ids';
+import { rollUp } from '../model/relations';
+import { elementTransforms } from '../transform/resolve';
+import { useBoard } from './context';
+import JsonField from './JsonField';
+import TransformEditor from './TransformEditor';
+
+function DeleteButton(p: { label: string; onConfirm: () => void }) {
+  const [sure, setSure] = createSignal(false);
+  return (
+    <Show when={sure()} fallback={<button class="text-btn danger" onClick={() => setSure(true)}>{p.label}</button>}>
+      <span class="confirm">
+        <button class="text-btn danger" onClick={p.onConfirm}>Yes, delete</button>
+        <button class="text-btn" onClick={() => setSure(false)}>Cancel</button>
+      </span>
+    </Show>
+  );
+}
+
+function ElementInspector(p: { id: string }) {
+  const s = useBoard();
+  const el = () => s.hierarchy().byId.get(p.id);
+  const key = (f: string) => `el:${p.id}:${f}`;
+  const inherited = createMemo(() => {
+    const b = s.board();
+    if (!b || !el()) return [];
+    return elementTransforms(b, s.hierarchy(), p.id).filter((r) => !(r.scope.kind === 'element' && r.scope.id === p.id));
+  });
+  const relations = () => (s.board()?.relations ?? []).filter((r) => r.from === p.id || r.to === p.id);
+  const name = (id: string) => s.hierarchy().byId.get(id)?.name ?? id;
+
+  const addWorkflow = () => {
+    const b = s.board();
+    if (!b) return;
+    const id = newId('workflow', new Set((b.workflows ?? []).map((w) => w.id)));
+    const wf: Workflow = {
+      id, name: `From ${el()!.name}`, entry: p.id, seed: 1,
+      request: { kind: 'request', protocol: 'https', headers: { authorization: 'Bearer token' }, body: { hello: 'world' } },
+    };
+    if (s.edit({ type: 'addWorkflow', workflow: wf })) s.setSelection({ kind: 'workflow', id });
+  };
+
+  return (
+    <Show when={el()}>
+      {(e) => (
+        <div class="inspector-body">
+          <div class="inspector-kicker">
+            <span class="node-badge" data-kind={getEntry(e().catalogId)?.kind}>{getEntry(e().catalogId)?.badge ?? '—'}</span>
+            {getEntry(e().catalogId)?.label ?? 'Custom element'} · {pathTo(s.hierarchy(), p.id).map((x) => x.name).join(' › ')}
+          </div>
+          <label class="field"><span class="field-label">Name</span>
+            <input value={e().name} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { name: ev.currentTarget.value } }, key('name'))} />
+          </label>
+          <label class="field"><span class="field-label">Technology</span>
+            <input value={e().technology ?? ''} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { technology: ev.currentTarget.value || undefined } }, key('tech'))} />
+          </label>
+          <label class="field"><span class="field-label">Description</span>
+            <textarea rows={2} value={e().description ?? ''} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { description: ev.currentTarget.value || undefined } }, key('desc'))} />
+          </label>
+          <label class="field"><span class="field-label">C4 level</span>
+            <select value={e().level} onChange={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { level: ev.currentTarget.value as C4Level } })}>
+              <For each={LEVELS}>{(l) => <option value={l}>{l}</option>}</For>
+            </select>
+          </label>
+          <JsonField label="Properties (JSON)" rows={2} value={e().props}
+            onCommit={(v) => s.edit({ type: 'updateElement', id: p.id, patch: { props: v as Record<string, unknown> | undefined } })} />
+          <div class="inspector-actions">
+            <Show when={hasChildren(s.hierarchy(), p.id)}>
+              <button class="text-btn" onClick={() => s.drill(p.id)}>Open inside ⤵</button>
+            </Show>
+            <button class="text-btn" onClick={addWorkflow}>+ Workflow starting here</button>
+          </div>
+
+          <TransformEditor scope={{ kind: 'element', id: p.id }} />
+
+          <Show when={inherited().length}>
+            <section class="inherited">
+              <header class="panel-subhead"><span>Also applied here</span></header>
+              <ul>
+                <For each={inherited()}>
+                  {(r) => (
+                    <li>
+                      <button class="link" onClick={() => s.setSelection(r.scope.kind === 'board' ? null : r.scope)}>
+                        {r.transform.name || r.transform.id}
+                      </button>{' '}
+                      <span class="muted small">from {r.scope.kind === 'board' ? 'the board' : r.scope.kind === 'element' ? name(r.scope.id) : `workflow ${r.scope.id}`}</span>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </section>
+          </Show>
+
+          <Show when={relations().length}>
+            <section>
+              <header class="panel-subhead"><span>Connections</span></header>
+              <ul class="rel-list">
+                <For each={relations()}>
+                  {(r) => (
+                    <li>
+                      <button class="link" onClick={() => s.setSelection({ kind: 'relation', id: r.id })}>
+                        {r.from === p.id ? `→ ${name(r.to)}` : `← ${name(r.from)}`}
+                      </button>{' '}
+                      <span class="muted small">{r.protocol}{r.mode === 'async' ? ' · async' : ''}</span>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </section>
+          </Show>
+
+          <DeleteButton label={hasChildren(s.hierarchy(), p.id) ? 'Delete with everything inside' : 'Delete'}
+            onConfirm={() => s.edit({ type: 'deleteElement', id: p.id })} />
+        </div>
+      )}
+    </Show>
+  );
+}
+
+function RelationInspector(p: { id: string }) {
+  const s = useBoard();
+  const r = () => s.board()?.relations.find((x) => x.id === p.id);
+  const name = (id: string) => s.hierarchy().byId.get(id)?.name ?? id;
+  const siblings = createMemo(() => {
+    const b = s.board();
+    if (!b) return [];
+    const edge = rollUp(s.hierarchy(), b.relations, s.focus()).edges.find((e) => e.relationIds.includes(p.id));
+    return (edge?.relationIds ?? []).filter((id) => id !== p.id);
+  });
+  const key = (f: string) => `rel:${p.id}:${f}`;
+  return (
+    <Show when={r()}>
+      {(rel) => (
+        <div class="inspector-body">
+          <div class="inspector-kicker">
+            <button class="link" onClick={() => s.setSelection({ kind: 'element', id: rel().from })}>{name(rel().from)}</button>
+            {' → '}
+            <button class="link" onClick={() => s.setSelection({ kind: 'element', id: rel().to })}>{name(rel().to)}</button>
+          </div>
+          <label class="field"><span class="field-label">Protocol</span>
+            <input value={rel().protocol ?? ''} placeholder="http, grpc, sql, kafka…"
+              onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { protocol: e.currentTarget.value.toLowerCase() || undefined } }, key('proto'))} />
+          </label>
+          <label class="field"><span class="field-label">Mode</span>
+            <select value={rel().mode ?? ''} onChange={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { mode: (e.currentTarget.value || undefined) as '' | 'async' | undefined } })}>
+              <option value="">synchronous (waits for a response)</option>
+              <option value="async">asynchronous (fire and forget)</option>
+            </select>
+          </label>
+          <label class="field"><span class="field-label">Label</span>
+            <input value={rel().label ?? ''} onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { label: e.currentTarget.value || undefined } }, key('label'))} />
+          </label>
+          <Show when={siblings().length}>
+            <p class="muted small">
+              This line also stands for:{' '}
+              <For each={siblings()}>
+                {(id) => <button class="link" onClick={() => s.setSelection({ kind: 'relation', id })}>{id} </button>}
+              </For>
+            </p>
+          </Show>
+          <TransformEditor scope={{ kind: 'relation', id: p.id }} title="Transforms on this connection" />
+          <DeleteButton label="Delete connection" onConfirm={() => s.edit({ type: 'deleteRelation', id: p.id })} />
+        </div>
+      )}
+    </Show>
+  );
+}
+
+function WorkflowInspector(p: { id: string }) {
+  const s = useBoard();
+  const w = () => s.board()?.workflows?.find((x) => x.id === p.id);
+  const elements = createMemo(() =>
+    (s.board()?.elements ?? []).map((e) => ({ id: e.id, label: pathTo(s.hierarchy(), e.id).map((x) => x.name).join(' › ') }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  );
+  const key = (f: string) => `wf:${p.id}:${f}`;
+  return (
+    <Show when={w()}>
+      {(wf) => (
+        <div class="inspector-body">
+          <label class="field"><span class="field-label">Name</span>
+            <input value={wf().name} onInput={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { name: e.currentTarget.value } }, key('name'))} />
+          </label>
+          <label class="field"><span class="field-label">Enters at</span>
+            <select value={wf().entry} onChange={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { entry: e.currentTarget.value } })}>
+              <For each={elements()}>{(el) => <option value={el.id}>{el.label}</option>}</For>
+            </select>
+          </label>
+          <label class="field"><span class="field-label">Seed (same seed, same replay)</span>
+            <input type="number" value={wf().seed ?? 1}
+              onInput={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { seed: Number(e.currentTarget.value) || 1 } }, key('seed'))} />
+          </label>
+          <JsonField label="Request packet" rows={8} value={wf().request}
+            onCommit={(v) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { request: (v ?? {}) as Workflow['request'] } })} />
+          <div class="inspector-actions">
+            <button class="primary-btn" disabled={s.running()} onClick={() => void s.runWorkflow(p.id)}>▶ Run</button>
+          </div>
+          <TransformEditor scope={{ kind: 'workflow', id: p.id }} title="Transforms for this workflow (every hop)" />
+          <DeleteButton label="Delete workflow" onConfirm={() => s.edit({ type: 'deleteWorkflow', id: p.id })} />
+        </div>
+      )}
+    </Show>
+  );
+}
+
+function BoardInspector() {
+  const s = useBoard();
+  return (
+    <Show when={s.board()}>
+      {(b) => (
+        <div class="inspector-body">
+          <label class="field"><span class="field-label">Board name</span>
+            <input value={b().name} onInput={(e) => s.edit({ type: 'renameBoard', name: e.currentTarget.value }, 'board:name')} />
+          </label>
+          <label class="field"><span class="field-label">Description</span>
+            <textarea rows={2} value={b().description ?? ''}
+              onInput={(e) => s.edit({ type: 'renameBoard', name: b().name, description: e.currentTarget.value || undefined }, 'board:desc')} />
+          </label>
+          <p class="muted small">{b().elements.length} elements · {b().relations.length} connections · {b().workflows?.length ?? 0} workflows</p>
+          <TransformEditor scope={{ kind: 'board' }} title="Board-wide transforms (every hop)" />
+        </div>
+      )}
+    </Show>
+  );
+}
+
+export default function Inspector() {
+  const s = useBoard();
+  const sel = () => s.selection();
+  const title = () => {
+    const k = sel()?.kind;
+    return k === 'element' ? 'Element' : k === 'relation' ? 'Connection' : k === 'workflow' ? 'Workflow' : 'Board';
+  };
+  return (
+    <aside class="inspector" aria-label="Inspector">
+      <header class="panel-head">
+        <span>{title()}</span>
+        <Show when={sel()}>
+          <button class="icon-btn" title="Show the board" onClick={() => s.setSelection(null)}>✕</button>
+        </Show>
+      </header>
+      <Switch fallback={<BoardInspector />}>
+        <Match when={sel()?.kind === 'element' && sel()}>{(x) => <ElementInspector id={(x() as { id: string }).id} />}</Match>
+        <Match when={sel()?.kind === 'relation' && sel()}>{(x) => <RelationInspector id={(x() as { id: string }).id} />}</Match>
+        <Match when={sel()?.kind === 'workflow' && sel()}>{(x) => <WorkflowInspector id={(x() as { id: string }).id} />}</Match>
+      </Switch>
+    </aside>
+  );
+}
