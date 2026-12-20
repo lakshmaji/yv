@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { clampZoom, fitRect, lerpCamera, MAX_ZOOM, MIN_ZOOM, pan, screenToWorld, worldToScreen, zoomAt, type Camera } from './camera';
+
+const cam: Camera = { tx: 10, ty: 20, k: 2 };
+
+describe('transforms', () => {
+  const points = [{ x: 0, y: 0 }, { x: 5, y: -3 }, { x: 100, y: 250 }];
+  it.each(points)('screenToWorld inverts worldToScreen at %o', (p) => {
+    const back = screenToWorld(cam, worldToScreen(cam, p));
+    expect(back.x).toBeCloseTo(p.x);
+    expect(back.y).toBeCloseTo(p.y);
+  });
+});
+
+describe('fitRect', () => {
+  const cases = [
+    { name: 'large rect zooms out', rect: { x: 0, y: 0, w: 2000, h: 1000 }, v: { w: 1000, h: 600 } },
+    { name: 'small rect is capped', rect: { x: 0, y: 0, w: 10, h: 10 }, v: { w: 1000, h: 600 } },
+    { name: 'offset rect', rect: { x: -500, y: 300, w: 400, h: 200 }, v: { w: 800, h: 600 } },
+  ];
+  it.each(cases)('$name centres the rect', ({ rect, v }) => {
+    const c = fitRect(rect, v);
+    const mid = worldToScreen(c, { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
+    expect(mid.x).toBeCloseTo(v.w / 2);
+    expect(mid.y).toBeCloseTo(v.h / 2);
+    expect(c.k).toBeLessThanOrEqual(1.25);
+    expect(c.k).toBeGreaterThanOrEqual(MIN_ZOOM);
+  });
+  it('an empty viewport gives identity', () => expect(fitRect({ x: 0, y: 0, w: 1, h: 1 }, { w: 0, h: 0 }).k).toBe(1));
+});
+
+describe('zoom and pan', () => {
+  const zooms = [
+    { k: 0.01, want: MIN_ZOOM },
+    { k: 99, want: MAX_ZOOM },
+    { k: NaN, want: 1 },
+    { k: 1.5, want: 1.5 },
+  ];
+  it.each(zooms)('clampZoom($k) = $want', ({ k, want }) => expect(clampZoom(k)).toBe(want));
+
+  it('zoomAt keeps the point under the cursor fixed', () => {
+    const at = { x: 300, y: 200 };
+    const before = screenToWorld(cam, at);
+    const after = screenToWorld(zoomAt(cam, at, 1.3), at);
+    expect(after.x).toBeCloseTo(before.x);
+    expect(after.y).toBeCloseTo(before.y);
+  });
+
+  it('pan moves the translation', () => expect(pan(cam, 5, -5)).toEqual({ tx: 15, ty: 15, k: 2 }));
+});
+
+describe('lerpCamera', () => {
+  const a: Camera = { tx: 0, ty: 0, k: 1 };
+  const b: Camera = { tx: 100, ty: 50, k: 4 };
+  const cases = [
+    { t: 0, want: a },
+    { t: 1, want: b },
+    { t: -1, want: a },
+    { t: 2, want: b },
+  ];
+  it.each(cases)('t=$t', ({ t, want }) => {
+    const c = lerpCamera(a, b, t);
+    expect(c.k).toBeCloseTo(want.k);
+    expect(c.tx).toBeCloseTo(want.tx);
+  });
+  it('zoom moves geometrically: halfway between 1 and 4 is 2', () => expect(lerpCamera(a, b, 0.5).k).toBeCloseTo(2));
+});
