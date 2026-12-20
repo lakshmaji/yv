@@ -42,6 +42,8 @@ type App struct {
 	upd     *appUpdater
 	boards  *board.Store
 	dialogs fileDialogs
+
+	components *board.ComponentStore
 }
 
 func NewApp(version string) *App {
@@ -66,6 +68,8 @@ func NewApp(version string) *App {
 		metrics: mx,
 		upd:     newAppUpdater(version),
 		boards:  board.NewStore(),
+
+		components: board.NewComponentStore(),
 	}
 	a.dialogs = wailsDialogs{app: a}
 
@@ -96,6 +100,9 @@ func (a *App) startup(ctx context.Context) {
 	// Clears anything an interrupted update left behind, then checks quietly.
 	a.startUpdateWatch(ctx)
 	a.startScanMonitor(ctx)
+	// Icons picked in a component editor that was then cancelled. Done here,
+	// before the window can open an editor, so no unsaved pick is swept.
+	a.components.SweepIcons()
 }
 
 // closeMetrics flushes the partial metrics bucket and releases the day files.
