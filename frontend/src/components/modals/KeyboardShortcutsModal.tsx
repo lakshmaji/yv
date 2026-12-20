@@ -63,6 +63,8 @@ const GROUPS: { title: string; items: Shortcut[] }[] = [
   {
     title: 'General',
     items: [
+      { label: 'Commands', combo: ['⌘', '1'], keys: ['cmd', '1'] },
+      { label: 'Board', combo: ['⌘', '2'], keys: ['cmd', '2'] },
       { label: 'Open Spotlight Search', combo: ['⌘', 'K'], keys: ['cmd', 'k'] },
       { label: 'Toggle Sidebar', combo: ['⌘', 'B'], keys: ['cmd', 'b'] },
       { label: 'Stop All Commands', combo: ['⌘', '.'], keys: ['cmd', '.'] },
@@ -78,6 +80,17 @@ const GROUPS: { title: string; items: Shortcut[] }[] = [
       { label: 'Send Input', combo: ['↵'], keys: ['return'] },
       { label: 'Interrupt', combo: ['⌃', 'C'], keys: ['ctrl', 'c'] },
       { label: 'Send EOF', combo: ['⌃', 'D'], keys: ['ctrl', 'd'] },
+    ],
+  },
+  {
+    title: 'Board',
+    items: [
+      { label: 'Play / Pause Replay', combo: ['space'], keys: ['space'] },
+      { label: 'Step Back / Forward', combo: ['←', '→'], keys: ['left', 'right'] },
+      { label: 'Up One Level', combo: ['esc'], keys: ['esc'] },
+      { label: 'Delete Selection (Edit)', combo: ['⌫'], keys: ['delete'] },
+      { label: 'Undo', combo: ['⌘', 'Z'], keys: ['cmd', 'z'] },
+      { label: 'Redo', combo: ['⌘', '⇧', 'Z'], keys: ['cmd', 'shift', 'z'] },
     ],
   },
   {

@@ -46,6 +46,7 @@ What follows from being a specification rather than an app format:
 | [RELEASING.md](./RELEASING.md) | Release pipeline, signing keys, artifact table, troubleshooting |
 | [FEATURES.md](./FEATURES.md) | User-facing behaviour |
 | [docs/environments.md](./docs/environments.md) | Environment variable syntax and precedence |
+| [docs/board.md](./docs/board.md) | The board file format; `docs/examples/board.yaml` is tested by Go and TS |
 
 **Do not restate any of that here.** Below is orientation plus the things that
 are not obvious from the code and would otherwise be re-broken.
@@ -108,6 +109,8 @@ belongs in the package it calls.
 | `internal/share` | mDNS/libp2p discovery, connect-by-code, config and file transfer |
 | `internal/updater`, `internal/updatesign` | check/download/verify/apply, signature format |
 | `internal/atomicfile` | write-beside-fsync-rename; every config write goes through it |
+| `internal/board` | the board file format (`Parse`, `Validate`, `Marshal`) and the PGlite snapshot store |
+| `internal/jsonyaml` | YAML keyed by json tags; `config` and `board` both use it |
 
 Background work is a goroutine started from `startup` — `startScanMonitor`
 (`app_scan.go`), `startUpdateWatch` (`app_update.go`), the resource-stats and
@@ -237,6 +240,27 @@ namespace. A new bound type needs an alias there and a mirror in
   an element, so it outranks a lone utility class whatever the source order. A
   narrow control has to name its ancestor
   (`.modal-box .settings-username-input`).
+
+### Board
+
+- **Two renderers, chosen by feature detection** (`render/detect.ts`). Chrome's
+  HTML-in-Canvas exists only in Chromium; WKWebView and WebKitGTK don't have it,
+  so macOS and Linux users get `DomOverlaySurface`. Both render the same
+  `NodeCard` from the same `Scene` — a change made in only one surface is a bug
+  on the platform you didn't test.
+- **PGlite runs in memory; durability is the Go snapshot**, not IndexedDB.
+  IndexedDB is tied to the page origin, which differs between `wails dev` and the
+  packaged app, and WebKit may evict it. Every change schedules a debounced
+  `dumpDataDir` → `SaveBoardSnapshot` (atomicfile); an unreadable snapshot is
+  moved aside with a notice, never silently replaced.
+- **Only `db/repo.ts` writes SQL**, and migrations in `db/migrations.ts` are
+  append-only: an edited migration never runs on a database that already has it.
+- **User scripts run only in the simulation worker**, never on import, and the
+  host terminates a worker that hangs. `@vitest/web-worker` runs workers on the
+  test's own thread, so a runaway-script test there hangs the suite; that path is
+  tested with fake workers in `sim/host.test.ts`.
+- Catalog default transforms are **copied at placement**, not looked up at
+  replay, so a board file says everything it does.
 
 ### Data
 
