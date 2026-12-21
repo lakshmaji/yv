@@ -24,6 +24,7 @@ import { focusShowing } from './render/scene';
 import { sampleBoard, type SampleId } from './sample';
 import type { SimRunner } from './sim/host';
 import type { Trace } from './sim/trace';
+import { inFlight } from './replay/inflight';
 import { initialTimeline, timelineReducer, type TimelineAction } from './replay/timeline';
 
 export interface BoardBridge {
@@ -89,6 +90,8 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const board = () => history()?.present ?? null;
     const hierarchy = createMemo(() => buildHierarchy(board()?.elements ?? []));
     const frame = () => trace()?.frames[timeline().cursor] ?? null;
+    // Other lanes mid-flight at the cursor, so a fan-out replays in parallel.
+    const lanesInFlight = createMemo(() => inFlight(trace()?.frames ?? [], timeline().cursor));
     const canUndo = () => (history()?.past.length ?? 0) > 0;
     const canRedo = () => (history()?.future.length ?? 0) > 0;
 
@@ -581,7 +584,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       dispose,
       // state
       boards, board, history, hierarchy, focus, selection, mode, view, notice, canUndo, canRedo,
-      trace, timeline, frame, activeWorkflow, runs, running, follow, autoRerun,
+      trace, timeline, frame, lanesInFlight, activeWorkflow, runs, running, follow, autoRerun,
       // setters for plain UI state
       setMode, setView: (v: View) => setView(v), openFromBirdseye, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
       // actions

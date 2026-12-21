@@ -122,6 +122,46 @@ describe('packet position', () => {
   });
 });
 
+describe('other lanes in flight', () => {
+  const lane = (n: number, kind: FrameKind, at: string, extra: Partial<Frame> = {}) =>
+    frame(kind, at, { lane: n, packet: { id: `p${n}`, lane: n, kind: 'message' }, ...extra });
+  const near = (pos: { x: number; y: number }, id: string, scene: ReturnType<typeof buildScene>) => {
+    const n = scene.nodes.find((x) => x.id === id)!;
+    const c = { x: n.rect.x + n.rect.w / 2, y: n.rect.y + n.rect.h / 2 };
+    return Math.hypot(pos.x - c.x, pos.y - c.y) <= 10;
+  };
+
+  const cases: { name: string; focus: FocusId; running: Frame[]; at: (string | null)[]; lit: string[] }[] = [
+    { name: 'none', focus: null, running: [], at: [], lit: [] },
+    { name: 'resting at an element on this level', focus: 'shop', running: [lane(1, 'arrive', 'db')], at: ['db'], lit: [] },
+    { name: 'inside a box: drawn on the box', focus: null, running: [lane(1, 'arrive', 'repo')], at: ['shop'], lit: [] },
+    { name: 'moving: drawn where it is going, its edge lit', focus: 'api', running: [lane(1, 'send', 'ctrl', { to: 'repo', relationId: 'r-ctrl-repo' })], at: ['repo'], lit: ['r-ctrl-repo'] },
+    { name: 'two lanes at once', focus: 'shop', running: [lane(1, 'arrive', 'db'), lane(2, 'arrive', 'api')], at: ['db', 'api'], lit: [] },
+  ];
+  it.each(cases)('$name', ({ focus, running, at, lit }) => {
+    const s = buildScene(b, h, focus, frame('arrive', 'web'), 1, running);
+    expect(s.others).toHaveLength(at.length);
+    s.others.forEach((o, i) => {
+      expect(o.lane).toBe(running[i].lane);
+      expect(near(o.pos, at[i]!, s), `lane ${o.lane} near ${at[i]}`).toBe(true);
+    });
+    expect(s.edges.filter((e) => e.active).flatMap((e) => e.relationIds).sort()).toEqual(expect.arrayContaining(lit));
+  });
+
+  it('lanes at the same element are drawn apart', () => {
+    const s = buildScene(b, h, 'shop', undefined, 1, [lane(1, 'arrive', 'db'), lane(2, 'arrive', 'db')]);
+    expect(s.others[0].pos).not.toEqual(s.others[1].pos);
+  });
+
+  it("bird's-eye draws them at their real element", () => {
+    const s = buildBirdsEyeScene(b, h, frame('arrive', 'web'), 1, [lane(1, 'arrive', 'repo'), lane(2, 'send', 'ctrl', { to: 'idp', relationId: 'r-ctrl-idp' })]);
+    expect(s.others).toHaveLength(2);
+    expect(near(s.others[0].pos, 'repo', s as ReturnType<typeof buildScene>)).toBe(true);
+    expect(near(s.others[1].pos, 'idp', s as ReturnType<typeof buildScene>)).toBe(true);
+    expect(s.edges.find((e) => e.key === 'r-ctrl-idp')!.active).toBe(true);
+  });
+});
+
 describe('focusShowing', () => {
   const cases: { id: string; want: FocusId }[] = [
     { id: 'ctrl', want: 'api' },

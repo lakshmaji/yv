@@ -58,8 +58,10 @@ export default defineConfig({
         test: { name: 'unit', environment: 'node', include: ['src/**/*.test.ts'], exclude: ['src/**/*.int.test.ts'] },
       },
       // Real modules wired together: PGlite in Node, the simulation worker.
+      // Also reads docs/examples/, to run the documented board end to end.
       {
         extends: true,
+        server: { fs: { allow: ['..'] } },
         test: {
           name: 'integration',
           environment: 'node',

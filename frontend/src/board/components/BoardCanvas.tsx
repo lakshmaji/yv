@@ -38,8 +38,8 @@ export default function BoardCanvas() {
     if (!b) return null;
     const f = s.frame() ?? undefined;
     return s.view() === 'birdseye'
-      ? buildBirdsEyeScene(b, s.hierarchy(), f, progress())
-      : buildScene(b, s.hierarchy(), s.focus(), f, progress());
+      ? buildBirdsEyeScene(b, s.hierarchy(), f, progress(), s.lanesInFlight())
+      : buildScene(b, s.hierarchy(), s.focus(), f, progress(), s.lanesInFlight());
   });
   const nodeIds = createMemo(() => scene()?.nodes.map((n) => n.id) ?? [], [], { equals: sameIds });
   const nodeById = createMemo(() => new Map(scene()?.nodes.map((n) => [n.id, n]) ?? []));
