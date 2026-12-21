@@ -19,8 +19,8 @@ function recorder() {
 }
 
 const edge = (p: Partial<SceneEdge>): SceneEdge => ({
-  key: 'a->b', from: 'a', to: 'b', a: { x: 0, y: 0 }, b: { x: 100, y: 0 }, label: '', async: false,
-  external: false, relationIds: ['r'], active: false, ...p,
+  key: 'a->b', from: 'a', to: 'b', a: { x: 0, y: 0 }, b: { x: 100, y: 0 }, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }],
+  label: '', async: false, external: false, relationIds: ['r'], active: false, ...p,
 });
 const scene = (edges: SceneEdge[], packet: Scene['packet'] = null, others: Scene['others'] = []): Scene => ({
   focus: null, nodes: [], edges, packet, others, offscreen: null, bounds: { x: 0, y: 0, w: 0, h: 0 },
@@ -34,6 +34,8 @@ describe('paintEdges', () => {
     { name: 'active edge is highlighted', e: edge({ active: true }), dashed: false, stroke: defaultTheme.edgeActive, label: false },
     { name: 'external edge is muted', e: edge({ external: true }), dashed: false, stroke: defaultTheme.edgeExternal, label: false },
     { name: 'labelled edge writes text', e: edge({ label: 'sql' }), dashed: false, stroke: defaultTheme.edge, label: true },
+    { name: 'coloured edge uses its colour', e: edge({ color: '#d29922' }), dashed: false, stroke: '#d29922', label: false },
+    { name: 'coloured edge keeps its colour when lit', e: edge({ color: '#d29922', active: true }), dashed: false, stroke: '#d29922', label: false },
   ];
   it.each(cases)('$name', ({ e, dashed, stroke, label }) => {
     const { ctx, calls } = recorder();
@@ -43,6 +45,34 @@ describe('paintEdges', () => {
     expect(line.stroke).toBe(stroke);
     expect(calls.some((c) => c.fn === 'fillText')).toBe(label);
     expect(calls.filter((c) => c.fn === 'save').length).toBe(calls.filter((c) => c.fn === 'restore').length);
+  });
+});
+
+describe('paintEdges along a path', () => {
+  const bent = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 80 }, { x: 120, y: 80 }];
+  const cases: { name: string; points: { x: number; y: number }[]; runs: number; head: { x: number; y: number }; label: { x: number; y: number } }[] = [
+    { name: 'straight: one run', points: [{ x: 0, y: 0 }, { x: 100, y: 0 }], runs: 1, head: { x: 100, y: 0 }, label: { x: 50, y: -4 } },
+    { name: 'bent: every run, head on the last', points: bent, runs: 3, head: { x: 120, y: 80 }, label: { x: 50, y: 50 - 4 } },
+  ];
+  it.each(cases)('$name', ({ points, runs, head, label }) => {
+    const { ctx, calls } = recorder();
+    paintEdges(ctx, scene([edge({ points, a: points[0], b: points[points.length - 1], label: 'x' })]));
+    const firstStroke = calls.findIndex((c) => c.fn === 'stroke');
+    expect(calls.slice(0, firstStroke).filter((c) => c.fn === 'lineTo')).toHaveLength(runs);
+    // The arrowhead starts at the tip, after the line.
+    const tip = calls.slice(firstStroke).find((c) => c.fn === 'moveTo')!;
+    expect(tip.args).toEqual([head.x, head.y]);
+    const text = calls.find((c) => c.fn === 'fillText')!;
+    expect(text.args.slice(1)).toEqual([label.x, label.y]);
+  });
+
+  it('the arrowhead points along the last run', () => {
+    const { ctx, calls } = recorder();
+    paintEdges(ctx, scene([edge({ points: bent })]));
+    const firstStroke = calls.findIndex((c) => c.fn === 'stroke');
+    const [, l1, l2] = calls.slice(firstStroke).filter((c) => c.fn === 'moveTo' || c.fn === 'lineTo');
+    // The last run heads right, so both barbs sit to the left of the tip.
+    expect((l1.args[0] as number) < 120 && (l2.args[0] as number) < 120).toBe(true);
   });
 });
 

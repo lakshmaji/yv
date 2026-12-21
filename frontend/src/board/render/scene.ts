@@ -9,9 +9,11 @@ import {
 } from '../model/hierarchy';
 import { edgeLabel, rollUp } from '../model/relations';
 import type { Frame } from '../sim/trace';
-import { center, exitPoint, lerpPoint, union, type Point, type Rect } from './geometry';
+import { edgeColor } from './colors';
+import { center, lerpPoint, union, type Point, type Rect } from './geometry';
 import { layoutExternals, layoutLevel } from './layout';
 import { layoutNested } from './nested';
+import { pointAlong, routeAll, type Obstacle, type RouteEdge } from './route';
 
 export interface SceneNode {
   id: string;
@@ -34,6 +36,10 @@ export interface SceneEdge {
   to: string;
   a: Point;
   b: Point;
+  /** The whole path, a first and b last; two points for a straight arrow. */
+  points: Point[];
+  /** The arrow's colour; undefined draws the theme's neutral line. */
+  color?: string;
   label: string;
   async: boolean;
   external: boolean;
@@ -86,6 +92,23 @@ const isMoving = (f: Frame) =>
   (f.kind === 'send' || f.kind === 'return' || f.kind === 'descend' || f.kind === 'enqueue') && !!f.to;
 
 /**
+ * Where a packet is `t` of the way from one box to another: along the arrow
+ * between them when there is one (backwards for a reply), else straight.
+ */
+function travel(edges: readonly SceneEdge[], from: string, to: string, relationId: string | undefined, a: Point, b: Point, t: number): Point {
+  const fits = (e: SceneEdge) => (e.from === from && e.to === to) || (e.from === to && e.to === from);
+  const e = edges.find((x) => fits(x) && !!relationId && x.relationIds.includes(relationId)) ?? edges.find(fits);
+  if (!e) return lerpPoint(a, b, t);
+  // From centre to centre, so a packet at rest and one setting off are in one place.
+  return pointAlong([a, ...(e.from === from ? e.points : [...e.points].reverse()), b], t);
+}
+
+/** Every drawn arrow's path, in the style the board chose. */
+function routed(board: Board, list: readonly RouteEdge[], obstacles: readonly Obstacle[]) {
+  return routeAll(board.edgeStyle ?? 'straight', list, obstacles);
+}
+
+/**
  * Where a lane that is not being stepped rests: where its last frame took it.
  * Nudged round the point by lane, so several lanes at one element stay apart.
  */
@@ -110,23 +133,49 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
   const ext = layoutExternals(inner, rolled.externals.map((id) => ({ el: h.byId.get(id)!, side: sides.get(id) ?? 'right' })));
   for (const [id, r] of ext) rects.set(id, r);
 
+  const relById = new Map(board.relations.map((r) => [r.id, r] as const));
+  const drawn = rolled.edges.filter((e) => rects.has(e.from) && rects.has(e.to));
+  const paths = routed(
+    board,
+    drawn.map((e) => ({ key: e.key, from: e.from, to: e.to, a: anchor(rects.get(e.from)!), b: anchor(rects.get(e.to)!) })),
+    [...rects].map(([id, rect]) => ({ id, rect })),
+  );
+  const lit = new Set([frame?.relationId, ...running.filter(isMoving).map((f) => f.relationId)].filter(Boolean));
+  const edges: SceneEdge[] = drawn.map((e) => {
+    const points = paths.get(e.key)!;
+    const edge: SceneEdge = {
+      key: e.key, from: e.from, to: e.to,
+      a: points[0],
+      b: points[points.length - 1],
+      points,
+      label: edgeLabel(e),
+      async: e.async,
+      external: e.external,
+      relationIds: e.relationIds,
+      active: e.relationIds.some((id) => lit.has(id)),
+    };
+    const color = edgeColor(e.relationIds.flatMap((id) => relById.get(id) ?? []), board.edgeColors);
+    if (color) edge.color = color;
+    return edge;
+  });
+
   // Where the packet is at this frame.
   let packet: ScenePacket | null = null;
   let offscreen: string | null = null;
   let here: string | null = null;
   let inside: string | null = null;
-  let activeRelation: string | undefined;
   if (frame) {
     const atVis = visibleFor(h, frame.at, focus);
-    const moving = (frame.kind === 'send' || frame.kind === 'return' || frame.kind === 'descend' || frame.kind === 'enqueue') && frame.to;
-    const toVis = moving ? visibleFor(h, frame.to!, focus) : null;
-    activeRelation = frame.relationId;
+    const toVis = isMoving(frame) ? visibleFor(h, frame.to!, focus) : null;
     const base = { lane: frame.lane, error: !!frame.error, response: frame.packet.kind === 'response' };
-    if (moving && atVis && toVis && atVis !== toVis && rects.has(atVis) && rects.has(toVis)) {
-      packet = { ...base, pos: lerpPoint(center(anchor(rects.get(atVis)!)), center(anchor(rects.get(toVis)!)), progress) };
+    if (toVis && atVis && atVis !== toVis && rects.has(atVis) && rects.has(toVis)) {
+      const a = center(anchor(rects.get(atVis)!));
+      const b = center(anchor(rects.get(toVis)!));
+      packet = { ...base, pos: travel(edges, atVis, toVis, frame.relationId, a, b, progress) };
     } else {
-      const where = moving && progress >= 0.5 && toVis ? toVis : atVis;
-      const real = moving && progress >= 0.5 ? frame.to! : frame.at;
+      const late = isMoving(frame) && progress >= 0.5;
+      const where = late && toVis ? toVis : atVis;
+      const real = late ? frame.to! : frame.at;
       if (where && rects.has(where)) {
         packet = { ...base, pos: center(anchor(rects.get(where)!)) };
         if (where === real) here = where;
@@ -142,7 +191,6 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
     const p = restingPacket(f, vis && rects.has(vis) ? center(anchor(rects.get(vis)!)) : undefined);
     return p ? [p] : [];
   });
-  const lit = new Set([activeRelation, ...running.filter(isMoving).map((f) => f.relationId)].filter(Boolean));
 
   const nodes: SceneNode[] = [...rects.entries()].map(([id, rect]) => {
     const el = h.byId.get(id)!;
@@ -155,23 +203,6 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
       error: !!frame?.error && (here === id || inside === id),
     };
   });
-
-  const edges: SceneEdge[] = rolled.edges
-    .filter((e) => rects.has(e.from) && rects.has(e.to))
-    .map((e) => {
-      const ra = anchor(rects.get(e.from)!);
-      const rb = anchor(rects.get(e.to)!);
-      return {
-        key: e.key, from: e.from, to: e.to,
-        a: exitPoint(ra, center(rb)),
-        b: exitPoint(rb, center(ra)),
-        label: edgeLabel(e),
-        async: e.async,
-        external: e.external,
-        relationIds: e.relationIds,
-        active: e.relationIds.some((id) => lit.has(id)),
-      };
-    });
 
   return { focus, nodes, edges, packet, others, offscreen, bounds: union([...rects.values()]) };
 }
@@ -188,14 +219,41 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
   // Icon style shrinks a leaf to its icon; a frame stays the frame.
   const anchor = (id: string) => (groups.has(id) ? rects.get(id)! : anchorRect(rects.get(id)!, board.nodeStyle));
 
+  const drawn = board.relations.filter((r) => rects.has(r.from) && rects.has(r.to) && r.from !== r.to);
+  // Arrows go round the leaves; a frame is a place, not an obstacle.
+  const paths = routed(
+    board,
+    drawn.map((r) => ({ key: r.id, from: r.from, to: r.to, a: anchor(r.from), b: anchor(r.to) })),
+    boxes.filter((b) => !b.group).map((b) => ({ id: b.id, rect: b.rect })),
+  );
+  const lit = new Set([frame?.relationId, ...running.filter(isMoving).map((f) => f.relationId)].filter(Boolean));
+  const edges: SceneEdge[] = drawn.map((r) => {
+    const points = paths.get(r.id)!;
+    const edge: SceneEdge = {
+      key: r.id, from: r.from, to: r.to,
+      a: points[0],
+      b: points[points.length - 1],
+      points,
+      label: r.label || r.protocol || '',
+      async: r.mode === 'async',
+      external: false,
+      relationIds: [r.id],
+      active: lit.has(r.id),
+    };
+    const color = edgeColor([r], board.edgeColors);
+    if (color) edge.color = color;
+    return edge;
+  });
+
   let packet: ScenePacket | null = null;
   let here: string | null = null;
   if (frame && rects.has(frame.at)) {
-    const moving = (frame.kind === 'send' || frame.kind === 'return' || frame.kind === 'descend' || frame.kind === 'enqueue') && frame.to && rects.has(frame.to);
+    const moving = isMoving(frame) && rects.has(frame.to!);
     const base = { lane: frame.lane, error: !!frame.error, response: frame.packet.kind === 'response' };
+    const a = center(anchor(frame.at));
     packet = moving
-      ? { ...base, pos: lerpPoint(center(anchor(frame.at)), center(anchor(frame.to!)), progress) }
-      : { ...base, pos: center(anchor(frame.at)) };
+      ? { ...base, pos: travel(edges, frame.at, frame.to!, frame.relationId, a, center(anchor(frame.to!)), progress) }
+      : { ...base, pos: a };
     here = moving && progress >= 0.5 ? frame.to! : frame.at;
   }
 
@@ -204,7 +262,6 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
     const p = restingPacket(f, rects.has(id) ? center(anchor(id)) : undefined);
     return p ? [p] : [];
   });
-  const lit = new Set([frame?.relationId, ...running.filter(isMoving).map((f) => f.relationId)].filter(Boolean));
 
   const nodes: SceneNode[] = boxes.map((b) => {
     const el = h.byId.get(b.id)!;
@@ -219,23 +276,6 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
     if (b.group) node.frame = { depth: b.depth };
     return node;
   });
-
-  const edges: SceneEdge[] = board.relations
-    .filter((r) => rects.has(r.from) && rects.has(r.to) && r.from !== r.to)
-    .map((r) => {
-      const ra = anchor(r.from);
-      const rb = anchor(r.to);
-      return {
-        key: r.id, from: r.from, to: r.to,
-        a: exitPoint(ra, center(rb)),
-        b: exitPoint(rb, center(ra)),
-        label: r.label || r.protocol || '',
-        async: r.mode === 'async',
-        external: false,
-        relationIds: [r.id],
-        active: lit.has(r.id),
-      };
-    });
 
   return { focus: null, nodes, edges, packet, others, offscreen: null, bounds: union(boxes.map((b) => b.rect)) };
 }

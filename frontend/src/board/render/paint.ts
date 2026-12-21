@@ -2,6 +2,7 @@
 // HTML-in-Canvas renderer calls it before drawing node elements into the same
 // canvas; the overlay renderer calls it on the canvas under the node layer.
 import type { Camera } from './camera';
+import { pointAlong } from './route';
 import type { Scene, SceneEdge, ScenePacket } from './scene';
 
 export interface PaintTheme {
@@ -46,33 +47,40 @@ export function applyCamera(ctx: Paintable, cam: Camera, dpr: number) {
 }
 
 function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
+  const pts = e.points.length >= 2 ? e.points : [e.a, e.b];
   ctx.save();
-  ctx.strokeStyle = e.active ? theme.edgeActive : e.external ? theme.edgeExternal : theme.edge;
+  ctx.strokeStyle = e.color ?? (e.active ? theme.edgeActive : e.external ? theme.edgeExternal : theme.edge);
   ctx.fillStyle = ctx.strokeStyle;
-  ctx.lineWidth = e.active ? 2.5 : 1.5;
+  // A coloured arrow is quieter until a packet uses it, so the lit one stands out.
+  ctx.globalAlpha = e.color && !e.active ? (e.external ? 0.45 : 0.75) : 1;
+  ctx.lineWidth = e.active ? (e.color ? 3 : 2.5) : 1.5;
   ctx.setLineDash(e.async ? [6, 5] : []);
   ctx.beginPath();
-  ctx.moveTo(e.a.x, e.a.y);
-  ctx.lineTo(e.b.x, e.b.y);
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
   ctx.stroke();
 
-  // Arrowhead at b.
-  const ang = Math.atan2(e.b.y - e.a.y, e.b.x - e.a.x);
+  // Arrowhead at the end, along the last run.
+  const tip = pts[pts.length - 1];
+  const from = pts[pts.length - 2];
+  const ang = Math.atan2(tip.y - from.y, tip.x - from.x);
   const size = 9;
   ctx.setLineDash([]);
   ctx.beginPath();
-  ctx.moveTo(e.b.x, e.b.y);
-  ctx.lineTo(e.b.x - size * Math.cos(ang - 0.4), e.b.y - size * Math.sin(ang - 0.4));
-  ctx.lineTo(e.b.x - size * Math.cos(ang + 0.4), e.b.y - size * Math.sin(ang + 0.4));
+  ctx.moveTo(tip.x, tip.y);
+  ctx.lineTo(tip.x - size * Math.cos(ang - 0.4), tip.y - size * Math.sin(ang - 0.4));
+  ctx.lineTo(tip.x - size * Math.cos(ang + 0.4), tip.y - size * Math.sin(ang + 0.4));
   ctx.closePath();
   ctx.fill();
 
   if (e.label) {
+    const mid = pointAlong(pts, 0.5);
+    ctx.globalAlpha = 1;
     ctx.font = theme.font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.fillStyle = theme.label;
-    ctx.fillText(e.label, (e.a.x + e.b.x) / 2, (e.a.y + e.b.y) / 2 - 4);
+    ctx.fillText(e.label, mid.x, mid.y - 4);
   }
   ctx.restore();
 }
