@@ -10,6 +10,7 @@ package board
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 
 	"yv/internal/models"
@@ -18,9 +19,12 @@ import (
 // Limits. Each is generous for a hand-drawn architecture and small enough
 // that a hostile file cannot make the canvas or the simulator unusable.
 const (
-	MaxFileBytes         = 4 << 20
-	MaxElements          = 2000
-	MaxRelations         = 5000
+	MaxFileBytes = 4 << 20
+	MaxElements  = 2000
+	MaxRelations = 5000
+	// MaxCoord bounds a stored bird's-eye position: far beyond any real
+	// board, small enough that a hand-edited file cannot blow up a layout.
+	MaxCoord             = 1_000_000
 	MaxWorkflows         = 200
 	MaxDepth             = 8
 	MaxTransformsPerSite = 32
@@ -47,6 +51,9 @@ var (
 	catalogIDRe = regexp.MustCompile(`^[a-z0-9]+\.[a-z0-9-]{1,48}$`)
 	protocolRe  = regexp.MustCompile(`^[a-z0-9+-]{1,16}$`)
 	groupRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	// Hex only: the colour reaches a canvas and inline styles, so nothing
+	// that could carry anything else gets through.
+	colorRe = regexp.MustCompile(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 )
 
 func levelIndex(l string) int {
@@ -98,6 +105,21 @@ func (v *validator) board(b *models.Board) {
 	default:
 		v.add("board: nodeStyle %q must be card or icon", b.NodeStyle)
 	}
+	switch b.Layout {
+	case "", "grid", "layered-lr", "layered-tb":
+	default:
+		v.add("board: layout %q must be grid, layered-lr or layered-tb", b.Layout)
+	}
+	switch b.EdgeStyle {
+	case "", "straight", "orthogonal", "curved":
+	default:
+		v.add("board: edgeStyle %q must be straight, orthogonal or curved", b.EdgeStyle)
+	}
+	switch b.EdgeColors {
+	case "", "protocol", "plain":
+	default:
+		v.add("board: edgeColors %q must be protocol or plain", b.EdgeColors)
+	}
 	if b.Name == "" {
 		v.add("board: name is required")
 	}
@@ -147,6 +169,9 @@ func (v *validator) board(b *models.Board) {
 		if e.W < 0 || e.H < 0 {
 			v.add("%s: size must not be negative", where)
 		}
+		if p := e.BirdsEye; p != nil && (p.X < 0 || p.Y < 0 || p.X > MaxCoord || p.Y > MaxCoord) {
+			v.add("%s: birdsEye must be between 0 and %d", where, MaxCoord)
+		}
 		v.transforms(where, e.Transforms, transformIDs)
 	}
 	v.hierarchy(elems)
@@ -179,6 +204,12 @@ func (v *validator) board(b *models.Board) {
 			v.add("%s: mode %q must be empty (sync) or async", where, r.Mode)
 		}
 		v.text(where, "label", r.Label)
+		if r.Color != "" && !colorRe.MatchString(r.Color) {
+			v.add("%s: color %q must be #rgb or #rrggbb", where, r.Color)
+		}
+		if p := r.Bend; p != nil && (math.Abs(p.X) > MaxCoord || math.Abs(p.Y) > MaxCoord || math.IsNaN(p.X) || math.IsNaN(p.Y)) {
+			v.add("%s: bend must be within %d of the middle", where, MaxCoord)
+		}
 		if r.Group != "" && !groupRe.MatchString(r.Group) {
 			v.add("%s: group %q must be letters, digits, '.', '_' or '-', at most 64", where, r.Group)
 		}

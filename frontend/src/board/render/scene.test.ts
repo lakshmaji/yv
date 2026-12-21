@@ -3,6 +3,10 @@ import { anchorRect, buildBirdsEyeScene, buildScene, focusShowing, ICON_ANCHOR }
 import { buildHierarchy, type FocusId } from '../model/hierarchy';
 import { fixtureBoard } from '../model/fixtures';
 import type { Frame, FrameKind } from '../sim/trace';
+import type { Board, EdgeStyle } from '../../types';
+import { protocolColor } from './colors';
+import { pointAlong } from './route';
+import { center } from './geometry';
 
 const b = fixtureBoard();
 const h = buildHierarchy(b.elements);
@@ -48,6 +52,72 @@ describe('edges', () => {
   it('marks the relation being travelled as active', () => {
     const s = buildScene(b, h, 'api', frame('send', 'ctrl', { to: 'repo', relationId: 'r-ctrl-repo' }));
     expect(s.edges.filter((e) => e.active).map((e) => e.key)).toEqual(['ctrl->repo']);
+  });
+});
+
+describe('arrow style', () => {
+  const axisAligned = (ps: { x: number; y: number }[]) => ps.every((p, i) => i === 0 || p.x === ps[i - 1].x || p.y === ps[i - 1].y);
+  const cases: { style: EdgeStyle | undefined; check: (ps: { x: number; y: number }[]) => boolean }[] = [
+    { style: undefined, check: (ps) => ps.length === 2 },
+    { style: 'straight', check: (ps) => ps.length === 2 },
+    { style: 'orthogonal', check: axisAligned },
+    { style: 'curved', check: (ps) => ps.length > 2 },
+  ];
+  it.each(cases)('$style, at a level and in bird\'s-eye', ({ style, check }) => {
+    const board: Board = { ...b, edgeStyle: style };
+    for (const s of [buildScene(board, h, 'api'), buildBirdsEyeScene(board, h)]) {
+      expect(s.edges.length).toBeGreaterThan(0);
+      for (const e of s.edges) {
+        expect(check(e.points)).toBe(true);
+        expect(e.a).toEqual(e.points[0]);
+        expect(e.b).toEqual(e.points[e.points.length - 1]);
+      }
+    }
+  });
+});
+
+describe('arrow colour', () => {
+  const cases: { name: string; board: Partial<Board>; key: string; focus: FocusId; want: string | undefined }[] = [
+    { name: 'by protocol', board: {}, key: 'ctrl->repo', focus: 'api', want: protocolColor('call') },
+    { name: 'plain board', board: { edgeColors: 'plain' }, key: 'ctrl->repo', focus: 'api', want: undefined },
+    {
+      name: 'own colour wins', focus: 'api', key: 'ctrl->repo', want: '#123456',
+      board: { relations: b.relations.map((r) => (r.id === 'r-ctrl-repo' ? { ...r, color: '#123456' } : r)) },
+    },
+    // At the top level web->shop stands for an http call; shop->idp likewise.
+    { name: 'rolled up, all agree', board: {}, key: 'web->shop', focus: null, want: protocolColor('http') },
+  ];
+  it.each(cases)('$name', ({ board, key, focus, want }) => {
+    const s = buildScene({ ...b, ...board }, h, focus);
+    expect(s.edges.find((e) => e.key === key)?.color).toBe(want);
+  });
+
+  it("bird's-eye colours each relation", () => {
+    const s = buildBirdsEyeScene(b, h);
+    expect(s.edges.find((e) => e.key === 'r-repo-db')!.color).toBe(protocolColor('sql'));
+  });
+});
+
+describe('packet follows the arrow', () => {
+  const board: Board = { ...b, edgeStyle: 'orthogonal' };
+  const cases: { name: string; f: Frame; progress: number; reverse: boolean }[] = [
+    { name: 'a send, half way', f: frame('send', 'ctrl', { to: 'repo', relationId: 'r-ctrl-repo' }), progress: 0.5, reverse: false },
+    { name: 'a send, a quarter way', f: frame('send', 'ctrl', { to: 'repo', relationId: 'r-ctrl-repo' }), progress: 0.25, reverse: false },
+    { name: 'a reply runs it backwards', f: frame('return', 'repo', { to: 'ctrl', relationId: 'r-ctrl-repo' }), progress: 0.25, reverse: true },
+  ];
+  it.each(cases)('$name', ({ f, progress, reverse }) => {
+    for (const s of [buildScene(board, h, 'api', f, progress), buildBirdsEyeScene(board, h, f, progress)]) {
+      const e = s.edges.find((x) => x.relationIds.includes('r-ctrl-repo'))!;
+      const mid = (id: string) => center(anchorRect(s.nodes.find((n) => n.id === id)!.rect, board.nodeStyle));
+      const path = reverse ? [mid('repo'), ...[...e.points].reverse(), mid('ctrl')] : [mid('ctrl'), ...e.points, mid('repo')];
+      expect(s.packet!.pos).toEqual(pointAlong(path, progress));
+    }
+  });
+
+  it('sets off from the centre of the box, as a packet at rest sits', () => {
+    const f = frame('send', 'ctrl', { to: 'repo', relationId: 'r-ctrl-repo' });
+    const rest = buildScene(board, h, 'api', frame('arrive', 'ctrl'));
+    expect(buildScene(board, h, 'api', f, 0).packet!.pos).toEqual(rest.packet!.pos);
   });
 });
 
@@ -240,5 +310,31 @@ describe("bird's-eye", () => {
       expect(n.rect.x).toBeGreaterThanOrEqual(s.bounds.x);
       expect(n.rect.x + n.rect.w).toBeLessThanOrEqual(s.bounds.x + s.bounds.w);
     }
+  });
+});
+
+describe('bend grips', () => {
+  const withBend = (bend?: { x: number; y: number }): Board =>
+    ({ ...b, edgeStyle: 'straight', relations: b.relations.map((r) => (r.id === 'r-ctrl-repo' ? { ...r, bend } : r)) });
+  const cases: { name: string; build: (bd: Board) => ReturnType<typeof buildScene>; key: string }[] = [
+    { name: 'at a level', build: (bd) => buildScene(bd, h, 'api'), key: 'ctrl->repo' },
+    { name: "in bird's-eye", build: (bd) => buildBirdsEyeScene(bd, h), key: 'r-ctrl-repo' },
+  ];
+  it.each(cases)('$name: unbent, the grip sits half way along', ({ build, key }) => {
+    const e = build(withBend()).edges.find((x) => x.key === key)!;
+    expect(e.bend).toMatchObject({ relationId: 'r-ctrl-repo', bent: false });
+    expect(e.bend!.handle).toEqual(pointAlong(e.points, 0.5));
+  });
+  it.each(cases)('$name: bent, the grip and the path are at the bend', ({ build, key }) => {
+    const e = build(withBend({ x: 30, y: -50 })).edges.find((x) => x.key === key)!;
+    const via = { x: e.bend!.origin.x + 30, y: e.bend!.origin.y - 50 };
+    expect(e.bend).toMatchObject({ bent: true, handle: via });
+    expect(e.points[1]).toEqual(via);
+  });
+  it('a rolled-up arrow standing for several relations has no grip', () => {
+    const s = buildScene(b, h, 'shop');
+    const many = s.edges.filter((e) => e.relationIds.length > 1);
+    expect(many.length).toBeGreaterThan(0);
+    for (const e of many) expect(e.bend).toBeUndefined();
   });
 });

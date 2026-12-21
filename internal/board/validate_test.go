@@ -1,6 +1,7 @@
 package board
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -13,13 +14,14 @@ func op(name string) models.TransformOp { return models.TransformOp{Op: name} }
 func validBoard() models.Board {
 	return models.Board{
 		ID: "shop", Name: "Shop", Version: models.BoardFormatVersion,
+		Layout: "layered-lr", EdgeStyle: "orthogonal", EdgeColors: "plain",
 		Elements: []models.BoardElement{
 			{ID: "sys", Level: "context", Name: "Shop"},
-			{ID: "api", ParentID: "sys", Level: "container", Name: "API", CatalogID: "aws.alb"},
+			{ID: "api", ParentID: "sys", Level: "container", Name: "API", CatalogID: "aws.alb", BirdsEye: &models.BoardPoint{X: 12, Y: 0}},
 			{ID: "db", ParentID: "sys", Level: "container", Name: "DB",
 				Transforms: []models.Transform{{ID: "t-db", Ops: []models.TransformOp{op("log")}}}},
 		},
-		Relations:  []models.BoardRelation{{ID: "r1", From: "api", To: "db", Protocol: "sql", Group: "db.writers-1"}},
+		Relations:  []models.BoardRelation{{ID: "r1", From: "api", To: "db", Protocol: "sql", Group: "db.writers-1", Color: "#3fb950", Bend: &models.BoardPoint{X: -40, Y: 25}}},
 		Transforms: []models.Transform{{ID: "t-board", Ops: []models.TransformOp{op("setHeader")}}},
 		Workflows:  []models.Workflow{{ID: "w1", Name: "Checkout", Entry: "api"}},
 	}
@@ -58,6 +60,16 @@ func TestValidateRejects(t *testing.T) {
 		{"self relation", func(b *models.Board) { b.Relations[0].To = "api" }, "connects \"api\" to itself"},
 		{"duplicate relation", func(b *models.Board) { b.Relations = append(b.Relations, b.Relations[0]) }, `relation "r1": duplicate id`},
 		{"bad protocol", func(b *models.Board) { b.Relations[0].Protocol = "HTTP/2" }, `protocol "HTTP/2"`},
+		{"bad layout", func(b *models.Board) { b.Layout = "radial" }, `layout "radial"`},
+		{"bad edge style", func(b *models.Board) { b.EdgeStyle = "wavy" }, `edgeStyle "wavy"`},
+		{"bad edge colours", func(b *models.Board) { b.EdgeColors = "rainbow" }, `edgeColors "rainbow"`},
+		{"colour name", func(b *models.Board) { b.Relations[0].Color = "red" }, `color "red"`},
+		{"colour with css", func(b *models.Board) { b.Relations[0].Color = "#fff;background:url(x)" }, `color "#fff;`},
+		{"colour too short", func(b *models.Board) { b.Relations[0].Color = "#ff" }, `color "#ff"`},
+		{"negative birds-eye", func(b *models.Board) { b.Elements[1].BirdsEye = &models.BoardPoint{X: -1, Y: 0} }, "birdsEye must be"},
+		{"huge birds-eye", func(b *models.Board) { b.Elements[1].BirdsEye = &models.BoardPoint{X: 0, Y: 2e6} }, "birdsEye must be"},
+		{"huge bend", func(b *models.Board) { b.Relations[0].Bend = &models.BoardPoint{X: -2e6, Y: 0} }, "bend must be"},
+		{"NaN bend", func(b *models.Board) { b.Relations[0].Bend = &models.BoardPoint{X: math.NaN(), Y: 0} }, "bend must be"},
 		{"group with a space", func(b *models.Board) { b.Relations[0].Group = "order workers" }, `group "order workers"`},
 		{"group too long", func(b *models.Board) { b.Relations[0].Group = strings.Repeat("g", 65) }, `group "ggg`},
 		{"bad mode", func(b *models.Board) { b.Relations[0].Mode = "sometimes" }, `mode "sometimes"`},

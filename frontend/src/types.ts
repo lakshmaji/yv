@@ -428,6 +428,11 @@ export interface BoardElement {
   y?: number;
   w?: number;
   h?: number;
+  /**
+   * Where the user moved this box in the bird's-eye view, relative to the
+   * top-left of its parent frame's contents. Absent: the layout places it.
+   */
+  birdsEye?: { x: number; y: number };
   transforms?: Transform[];
 }
 
@@ -444,6 +449,10 @@ export interface BoardRelation {
    * one of them gets it, like a NATS queue group or a Kafka consumer group.
    */
   group?: string;
+  /** Where the arrow's middle was pulled to: an offset from the midpoint between its boxes. */
+  bend?: { x: number; y: number };
+  /** The arrow's colour, #rgb or #rrggbb; overrides the protocol colour. */
+  color?: string;
   transforms?: Transform[];
 }
 
@@ -466,6 +475,12 @@ export interface Workflow {
 
 /** A box with its icon in the corner, or the icon itself with the name underneath. */
 export type NodeStyle = 'card' | 'icon';
+/** How the bird's-eye view arranges each group's children. Absent means 'grid'. */
+export type BoardLayout = 'grid' | 'layered-lr' | 'layered-tb';
+/** How connections are drawn. Absent means 'straight'. */
+export type EdgeStyle = 'straight' | 'orthogonal' | 'curved';
+/** 'protocol' (absent): each protocol its colour; 'plain': only relations that set one. */
+export type EdgeColors = 'protocol' | 'plain';
 
 export interface Board {
   id: string;
@@ -474,6 +489,9 @@ export interface Board {
   version: number;
   /** How boxes are drawn; absent means 'card'. */
   nodeStyle?: NodeStyle;
+  layout?: BoardLayout;
+  edgeStyle?: EdgeStyle;
+  edgeColors?: EdgeColors;
   elements: BoardElement[];
   relations: BoardRelation[];
   /** Apply to every hop of every workflow on the board. */

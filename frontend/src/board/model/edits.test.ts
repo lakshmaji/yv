@@ -10,6 +10,51 @@ describe('applyEdit succeeds', () => {
     // 'card' is the default and is stored as the field's absence.
     { name: 'setNodeStyle card', op: { type: 'setNodeStyle', style: 'card' }, check: (b) => expect('nodeStyle' in b).toBe(false) },
     {
+      name: 'setLook sets all three',
+      op: { type: 'setLook', layout: 'layered-lr', edgeStyle: 'orthogonal', edgeColors: 'plain' },
+      check: (b) => expect([b.layout, b.edgeStyle, b.edgeColors]).toEqual(['layered-lr', 'orthogonal', 'plain']),
+    },
+    {
+      name: 'setLook defaults are absences',
+      op: { type: 'setLook', layout: 'grid', edgeStyle: 'straight', edgeColors: 'protocol' },
+      check: (b) => expect(['layout', 'edgeStyle', 'edgeColors'].filter((k) => k in b)).toEqual([]),
+    },
+    {
+      name: 'setLook leaves what it is not given',
+      op: { type: 'setLook', edgeStyle: 'curved' },
+      check: (b) => expect([b.layout, b.edgeStyle]).toEqual([undefined, 'curved']),
+    },
+    {
+      name: 'setBirdsEye rounds and stores',
+      op: { type: 'setBirdsEye', id: 'api', at: { x: 10.6, y: 4.2 } },
+      check: (b) => expect(b.elements.find((e) => e.id === 'api')!.birdsEye).toEqual({ x: 11, y: 4 }),
+    },
+    {
+      name: 'setBirdsEye clamps above-left of the frame to 0',
+      op: { type: 'setBirdsEye', id: 'api', at: { x: -30, y: -1 } },
+      check: (b) => expect(b.elements.find((e) => e.id === 'api')!.birdsEye).toEqual({ x: 0, y: 0 }),
+    },
+    {
+      name: 'setBirdsEye null hands it back to the layout',
+      op: { type: 'setBirdsEye', id: 'api', at: null },
+      check: (b) => expect('birdsEye' in b.elements.find((e) => e.id === 'api')!).toBe(false),
+    },
+    {
+      name: 'setBend rounds and stores, negatives allowed',
+      op: { type: 'setBend', id: 'r-repo-db', at: { x: -40.4, y: 12.6 } },
+      check: (b) => expect(b.relations.find((r) => r.id === 'r-repo-db')!.bend).toEqual({ x: -40, y: 13 }),
+    },
+    {
+      name: 'setBend null straightens it',
+      op: { type: 'setBend', id: 'r-repo-db', at: null },
+      check: (b) => expect('bend' in b.relations.find((r) => r.id === 'r-repo-db')!).toBe(false),
+    },
+    {
+      name: 'updateRelation sets a colour',
+      op: { type: 'updateRelation', id: 'r-repo-db', patch: { color: '#ff8800' } },
+      check: (b) => expect(b.relations.find((r) => r.id === 'r-repo-db')!.color).toBe('#ff8800'),
+    },
+    {
       name: 'addElement at root',
       op: { type: 'addElement', element: { id: 'n', level: 'context', name: 'N' } },
       check: (b) => expect(b.elements.at(-1)!.id).toBe('n'),
@@ -116,6 +161,17 @@ describe('applyEdit rejects', () => {
   const cases: { name: string; prep?: EditOp; op: EditOp; want: RegExp }[] = [
     { name: 'empty board name', op: { type: 'renameBoard', name: ' ' }, want: /needs a name/ },
     { name: 'unknown node style', op: { type: 'setNodeStyle', style: 'hex' as never }, want: /unknown node style/ },
+    { name: 'unknown layout', op: { type: 'setLook', layout: 'radial' as never }, want: /unknown layout/ },
+    { name: 'unknown edge style', op: { type: 'setLook', edgeStyle: 'wavy' as never }, want: /unknown edge style/ },
+    { name: 'unknown edge colours', op: { type: 'setLook', edgeColors: 'rainbow' as never }, want: /unknown edge colours/ },
+    { name: 'birds-eye on a ghost', op: { type: 'setBirdsEye', id: 'ghost', at: { x: 1, y: 1 } }, want: /no ghost/ },
+    { name: 'birds-eye not finite', op: { type: 'setBirdsEye', id: 'api', at: { x: NaN, y: 1 } }, want: /finite/ },
+    { name: 'reset with nothing moved', op: { type: 'resetBirdsEye' }, want: /nothing has been moved/ },
+    { name: 'bend on a ghost', op: { type: 'setBend', id: 'ghost', at: { x: 1, y: 1 } }, want: /no ghost/ },
+    { name: 'bend not finite', op: { type: 'setBend', id: 'r-repo-db', at: { x: 1, y: Infinity } }, want: /finite/ },
+    { name: 'a colour that is a word', op: { type: 'updateRelation', id: 'r-repo-db', patch: { color: 'red' } }, want: /#rgb or #rrggbb/ },
+    { name: 'a colour smuggling CSS', op: { type: 'updateRelation', id: 'r-repo-db', patch: { color: '#fff;background:url(x)' } }, want: /#rgb or #rrggbb/ },
+    { name: 'a colour of the wrong length', op: { type: 'updateRelation', id: 'r-repo-db', patch: { color: '#abcd' } }, want: /#rgb or #rrggbb/ },
     { name: 'duplicate element', op: { type: 'addElement', element: { id: 'web', level: 'context', name: 'x' } }, want: /already exists/ },
     { name: 'unnamed element', op: { type: 'addElement', element: { id: 'n', level: 'context', name: '' } }, want: /needs a name/ },
     { name: 'missing parent', op: { type: 'addElement', element: { id: 'n', parentId: 'ghost', level: 'code', name: 'n' } }, want: /not on this board/ },
@@ -151,6 +207,17 @@ describe('applyEdit rejects', () => {
   it('replacing a scope may reuse its own transform ids', () => {
     const b = applyEdit(fixtureBoard(), { type: 'setTransforms', scope: { kind: 'board' }, transforms: [{ id: 't', ops: [] }] });
     expect(() => applyEdit(b, { type: 'setTransforms', scope: { kind: 'board' }, transforms: [{ id: 't', name: 'renamed' }] })).not.toThrow();
+  });
+});
+
+describe('resetBirdsEye', () => {
+  it('clears every moved box and nothing else', () => {
+    let b = applyEdit(fixtureBoard(), { type: 'setBirdsEye', id: 'api', at: { x: 5, y: 5 } });
+    b = applyEdit(b, { type: 'setBirdsEye', id: 'ctrl', at: { x: 1, y: 2 } });
+    const reset = applyEdit(b, { type: 'resetBirdsEye' });
+    expect(reset.elements.filter((e) => e.birdsEye)).toEqual([]);
+    expect(reset.elements.map((e) => e.id)).toEqual(b.elements.map((e) => e.id));
+    expect(applyEdit(fixtureBoard(), { type: 'setNodeStyle', style: 'card' }).elements).toEqual(reset.elements);
   });
 });
 

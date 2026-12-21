@@ -11,12 +11,19 @@ export function distanceToSegment(p: Point, a: Point, b: Point): number {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
+/** Distance to the nearest run of a polyline. */
+export function distanceToPath(p: Point, pts: readonly Point[]): number {
+  let d = Infinity;
+  for (let i = 1; i < pts.length; i++) d = Math.min(d, distanceToSegment(p, pts[i - 1], pts[i]));
+  return d;
+}
+
 /** The edge nearest to a world point, within tolerance (world units). */
 export function edgeAt(scene: Scene, p: Point, tolerance: number): SceneEdge | null {
   let best: SceneEdge | null = null;
   let bestD = tolerance;
   for (const e of scene.edges) {
-    const d = distanceToSegment(p, e.a, e.b);
+    const d = distanceToPath(p, e.points.length >= 2 ? e.points : [e.a, e.b]);
     // Strictly nearer wins, so on a tie the edge drawn first is kept.
     if (d < bestD || (best === null && d <= tolerance)) {
       best = e;

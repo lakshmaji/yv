@@ -5,7 +5,7 @@ import { lerp } from './geometry';
 export interface Camera { tx: number; ty: number; k: number }
 export interface Viewport { w: number; h: number }
 
-export const MIN_ZOOM = 0.2;
+export const MIN_ZOOM = 0.05;
 export const MAX_ZOOM = 3;
 
 export const identity: Camera = { tx: 0, ty: 0, k: 1 };

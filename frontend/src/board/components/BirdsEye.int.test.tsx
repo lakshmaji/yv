@@ -106,13 +106,13 @@ describe("in bird's-eye", () => {
     expect(store.selection()).toEqual(selection);
   });
 
-  it('is read-only: no connection ports, no adding from the palette, Delete does nothing', () => {
+  it('adds and removes nothing: no connection ports, no adding from the palette, Delete does nothing', () => {
     store.setMode('edit');
     birdseye();
     expect(document.querySelector('.node-port')).toBeNull();
     const item = within(document.querySelector<HTMLElement>('.palette')!).getByRole('button', { name: /^S3/ }) as HTMLButtonElement;
     expect(item.disabled).toBe(true);
-    expect(screen.getByText(/Bird's-eye is read-only/)).toBeTruthy();
+    expect(screen.getByText(/Bird's-eye can only rearrange boxes/)).toBeTruthy();
     expect(store.place('aws.s3')).toBeNull();
     const before = store.board()!.elements.length;
     fireEvent.click(leaf('checkout-handler')!);
@@ -129,16 +129,17 @@ describe("in bird's-eye", () => {
     expect(store.focus()).toBe('shop');
   });
 
-  const keys: { name: string; key: KeyboardEventInit; edit?: boolean; handled: boolean; view: string }[] = [
+  const keys: { name: string; key: KeyboardEventInit; edit?: boolean; handled: boolean; view: string; unselected?: boolean }[] = [
     { name: 'Escape returns to levels', key: { key: 'Escape' }, handled: true, view: 'levels' },
+    { name: 'Escape with nothing selected returns to levels', key: { key: 'Escape' }, unselected: true, handled: true, view: 'levels' },
     { name: 'Delete in edit mode is refused', key: { key: 'Delete' }, edit: true, handled: false, view: 'birdseye' },
     { name: 'Backspace in edit mode is refused', key: { key: 'Backspace' }, edit: true, handled: false, view: 'birdseye' },
     { name: 'undo still works', key: { key: 'z', metaKey: true }, handled: true, view: 'birdseye' },
   ];
-  it.each(keys)('key: $name', ({ key, edit, handled, view }) => {
+  it.each(keys)('key: $name', ({ key, edit, handled, view, unselected }) => {
     if (edit) store.setMode('edit');
     birdseye();
-    fireEvent.click(leaf('checkout-handler')!);
+    if (!unselected) fireEvent.click(leaf('checkout-handler')!);
     expect(boardKeydown(store, new KeyboardEvent('keydown', key))).toBe(handled);
     expect(store.view()).toBe(view);
   });
@@ -155,5 +156,82 @@ describe("in bird's-eye", () => {
       expect(store.focus()).toBeNull();
       await waitFor(() => expect(document.querySelectorAll('.packet-here').length).toBe(1));
     }
+  });
+});
+
+describe("rearranging in bird's-eye", () => {
+  /** Where the overlay renderer put a box, in world units. */
+  const slot = (id: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-node-id="${id}"]`)!.closest<HTMLElement>('.node-slot')!;
+    return { x: parseFloat(el.style.left), y: parseFloat(el.style.top) };
+  };
+
+  /** Drags an element by its pointer handle: a group by its strip, a leaf by its card. */
+  const drag = (target: HTMLElement, dx: number, dy: number) => {
+    fireEvent.pointerDown(target, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 100 + dx / 2, clientY: 100 + dy / 2 });
+    fireEvent.pointerMove(window, { clientX: 100 + dx, clientY: 100 + dy });
+    fireEvent.pointerUp(window, { clientX: 100 + dx, clientY: 100 + dy });
+  };
+
+  const drags: { name: string; id: string; handle: () => HTMLElement }[] = [
+    { name: 'a leaf by its card', id: 'checkout-handler', handle: () => leaf('checkout-handler')! },
+    { name: 'a group by its strip', id: 'eks', handle: () => head('eks') },
+  ];
+  it.each(drags)('in Edit mode, dragging $name stores where it went, and leaves its level position alone', ({ id, handle }) => {
+    store.setMode('edit');
+    birdseye();
+    const el = () => store.board()!.elements.find((e) => e.id === id)!;
+    const before = { x: el().x, y: el().y };
+    const offset = store.hierarchy() && el().birdsEye;
+    expect(offset).toBeUndefined();
+    drag(handle(), 60, 30);
+    expect(el().birdsEye).toBeDefined();
+    expect({ x: el().x, y: el().y }).toEqual(before);
+    // One drag, one undo.
+    store.undo();
+    expect(el().birdsEye).toBeUndefined();
+  });
+
+  it('in View mode, dragging pans instead and stores nothing', () => {
+    birdseye();
+    drag(leaf('checkout-handler')!, 60, 30);
+    expect(store.board()!.elements.some((e) => e.birdsEye)).toBe(false);
+  });
+
+  it('a click after a drag does not count as a click', () => {
+    store.setMode('edit');
+    birdseye();
+    store.setSelection(null);
+    const card = leaf('checkout-handler')!;
+    drag(card, 60, 30);
+    fireEvent.click(card);
+    expect(store.selection()).toBeNull();
+  });
+
+  it('the dragged box is drawn where it was dropped, by the distance dragged', () => {
+    store.setMode('edit');
+    birdseye();
+    const before = slot('checkout-handler');
+    // The camera fits the board, so a screen drag is divided by its zoom.
+    const k = Number(document.querySelector('.hud-zoom')!.textContent!.replace('%', '')) / 100;
+    drag(leaf('checkout-handler')!, 120, 40);
+    const after = slot('checkout-handler');
+    expect(after.x - before.x).toBeCloseTo(120 / k, -1);
+    expect(after.y - before.y).toBeCloseTo(40 / k, -1);
+  });
+
+  it('Reset dragged boxes puts every box back, as one undo', () => {
+    store.setMode('edit');
+    birdseye();
+    const before = slot('checkout-handler');
+    drag(leaf('checkout-handler')!, 120, 40);
+    drag(head('eks'), 50, 50);
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange ▾' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset dragged boxes' }));
+    expect(store.board()!.elements.some((e) => e.birdsEye)).toBe(false);
+    expect(slot('checkout-handler')).toEqual(before);
+    store.undo();
+    expect(store.board()!.elements.filter((e) => e.birdsEye).map((e) => e.id).sort()).toEqual(['checkout-handler', 'eks']);
   });
 });

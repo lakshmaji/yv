@@ -129,7 +129,8 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .crumb:hover { background: var(--card); color: var(--text); }
 .crumb.current { color: var(--text); font-weight: 600; }
 .crumb-sep { color: var(--muted); }
-.board-toolbar { display: flex; align-items: center; gap: 4px; }
+.board-toolbar { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.board-toolbar button { white-space: nowrap; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-right: 6px; }
 .seg button { font: inherit; background: none; border: none; color: var(--muted); padding: 3px 10px; cursor: pointer; }
 .seg button.on { background: var(--card); color: var(--text); }
@@ -153,7 +154,11 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .board-layer { position: absolute; inset: 0; pointer-events: none; }
 .board-surface[data-renderer='html-in-canvas'] { pointer-events: auto; width: 100%; height: 100%; }
 .board-nodes { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.node-slot { position: absolute; }
+/* A slot is only a positioner: the box inside takes the pointer, the slot
+   never does. Otherwise a frame's slot (bird's-eye) swallows every click on
+   the arrows drawn inside it, and no arrow there can be selected. */
+.node-slot { position: absolute; pointer-events: none; }
+.node-slot > .node-card:not(.node-group) { pointer-events: auto; }
 .board-surface[data-renderer='html-in-canvas'] .node-slot { position: static; }
 .board-hint { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); color: var(--muted); pointer-events: none; text-align: center; }
 .board-hint-packet { top: auto; bottom: 12px; pointer-events: auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; color: var(--text); }
@@ -407,3 +412,45 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .node-group.selected { box-shadow: 0 0 0 2px color-mix(in srgb, var(--frame) 45%, transparent); }
 .node-group.packet-here { background: color-mix(in srgb, var(--frame) 14%, transparent); }
 .palette-note { padding: 6px 12px 0; }
+
+/* Arrange menu, legend, colour field */
+.arrange { position: relative; }
+.arrange-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; width: 300px;
+  display: flex; flex-direction: column; gap: 6px; padding: 10px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .4);
+}
+.arrange-menu .seg { align-self: flex-start; }
+.arrange-menu p { margin: 0; }
+.arrange-label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 4px; }
+.arrange-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.arrange-check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.board-legend {
+  position: absolute; left: 10px; bottom: 10px; max-width: 200px; display: flex; flex-direction: column; gap: 2px;
+  font-size: 11px; line-height: 1.4; color: var(--muted); background: rgba(13, 17, 23, .85);
+  border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 8px;
+}
+.legend-toggle { font: inherit; background: none; border: none; padding: 0; color: var(--muted); cursor: pointer; text-align: left; }
+.legend-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.legend-swatch { width: 14px; height: 3px; border-radius: 2px; flex: none; }
+.legend-swatches { display: inline-flex; gap: 2px; width: 14px; flex-wrap: wrap; flex: none; }
+.legend-dot { width: 4px; height: 4px; border-radius: 50%; }
+.legend-label { color: var(--text); }
+.color-field { display: flex; align-items: center; gap: 8px; }
+.field .color-field input[type='color'] { width: 36px; height: 22px; padding: 0; border: 1px solid var(--border); background: none; }
+.node-group .group-head.editing { cursor: move; }
+/* Selection highlight: what is off it fades back, its ends are ringed. */
+.node-card.dim { opacity: .28; transition: opacity .12s; }
+.node-card.linked:not(.selected) { box-shadow: 0 0 0 2px var(--accent); }
+.node-card[data-style='icon'].linked:not(.selected) { box-shadow: none; }
+.node-card[data-style='icon'].linked:not(.selected) .node-icon-wrap { box-shadow: 0 0 0 2px var(--accent); border-radius: 8px; }
+
+/* The grip on a selected arrow (Edit mode): drag to bend, double-click to straighten. */
+.bend-handle {
+  position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; z-index: 5;
+  border-radius: 50%; background: var(--bg); border: 2px solid var(--accent);
+  cursor: grab; touch-action: none;
+}
+.bend-handle.bent { background: var(--accent); }
+.bend-handle:active { cursor: grabbing; }

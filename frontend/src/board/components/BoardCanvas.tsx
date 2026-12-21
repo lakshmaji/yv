@@ -10,10 +10,12 @@ import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera 
 import { chooseRenderMode } from '../render/detect';
 import { center, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
+import { applyHighlight, highlightFor } from '../render/highlight';
 import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
 import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
 import { createReducedMotion } from './motion';
+import Legend from './Legend';
 import NodeCard from './NodeCard';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
@@ -37,9 +39,16 @@ export default function BoardCanvas() {
     const b = s.board();
     if (!b) return null;
     const f = s.frame() ?? undefined;
-    return s.view() === 'birdseye'
+    const sc = s.view() === 'birdseye'
       ? buildBirdsEyeScene(b, s.hierarchy(), f, progress(), s.lanesInFlight())
       : buildScene(b, s.hierarchy(), s.focus(), f, progress(), s.lanesInFlight());
+    return applyHighlight(sc, highlightFor(sc, s.hierarchy(), s.selection()));
+  });
+  // The selected arrow's grip, in Edit mode, when it stands for one relation.
+  const grip = createMemo(() => {
+    const sel = s.selection();
+    if (s.mode() !== 'edit' || sel?.kind !== 'relation') return null;
+    return scene()?.edges.find((e) => e.bend?.relationId === sel.id)?.bend ?? null;
   });
   const nodeIds = createMemo(() => scene()?.nodes.map((n) => n.id) ?? [], [], { equals: sameIds });
   const nodeById = createMemo(() => new Map(scene()?.nodes.map((n) => [n.id, n]) ?? []));
@@ -207,7 +216,10 @@ export default function BoardCanvas() {
     const n = nodeById().get(id);
     if (!n) return;
     const start = { x: e.clientX, y: e.clientY };
-    const origin = { x: n.rect.x, y: n.rect.y };
+    // Bird's-eye stores its own position, relative to the parent frame, and
+    // leaves the levels view's x/y alone.
+    const birdseye = s.view() === 'birdseye';
+    const origin = birdseye ? (n.offset ?? { x: 0, y: 0 }) : { x: n.rect.x, y: n.rect.y };
     const key = `drag:${id}:${performance.now()}`;
     let moved = false;
     const move = (ev: PointerEvent) => {
@@ -215,12 +227,36 @@ export default function BoardCanvas() {
       const dy = (ev.clientY - start.y) / camera().k;
       if (!moved && Math.hypot(dx, dy) < 3) return;
       moved = true;
-      s.edit({ type: 'moveElement', id, x: Math.round(origin.x + dx), y: Math.round(origin.y + dy) }, key);
+      const x = Math.round(origin.x + dx), y = Math.round(origin.y + dy);
+      s.edit(birdseye ? { type: 'setBirdsEye', id, at: { x, y } } : { type: 'moveElement', id, x, y }, key);
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       if (moved) suppressClick = true;
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  /** Drags the selected arrow's grip: the bend is where it is let go, from the arrow's origin. */
+  const onGripDown = (e: PointerEvent) => {
+    const g = grip();
+    if (!g || e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const start = { x: e.clientX, y: e.clientY };
+    const from = g.handle;
+    const { relationId, origin } = g;
+    const key = `bend:${relationId}:${performance.now()}`;
+    const move = (ev: PointerEvent) => {
+      const k = camera().k;
+      const at = { x: from.x + (ev.clientX - start.x) / k - origin.x, y: from.y + (ev.clientY - start.y) / k - origin.y };
+      s.edit({ type: 'setBend', id: relationId, at }, key);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -265,7 +301,7 @@ export default function BoardCanvas() {
 
   // ── palette drop ──────────────────────────────────────────────────────
   const onDragOver = (e: DragEvent) => {
-    // Not accepted in bird's-eye: its positions are computed, not stored.
+    // Not accepted in bird's-eye: a new box belongs to a level, which this view does not show.
     if (s.view() === 'birdseye') return;
     if (e.dataTransfer?.types.includes(CATALOG_MIME)) {
       e.preventDefault();
@@ -308,7 +344,8 @@ export default function BoardCanvas() {
                     <NodeCard
                       node={n()}
                       selected={s.selection()?.kind === 'element' && (s.selection() as { id: string }).id === id}
-                      editing={s.mode() === 'edit' && s.view() === 'levels'}
+                      editing={s.mode() === 'edit'}
+                      connectable={s.mode() === 'edit' && s.view() === 'levels'}
                       style={s.board()?.nodeStyle ?? 'card'}
                       onActivate={onActivate}
                       onOpen={onOpen}
@@ -336,6 +373,21 @@ export default function BoardCanvas() {
           </>
         )}
       </Show>
+      <Show when={grip()}>
+        {(g) => (
+          <div
+            class="bend-handle"
+            classList={{ bent: g().bent }}
+            role="button"
+            aria-label="Drag to bend this arrow; double-click to straighten it"
+            title="Drag to bend this arrow; double-click to straighten it"
+            style={{ left: `${g().handle.x * camera().k + camera().tx}px`, top: `${g().handle.y * camera().k + camera().ty}px` }}
+            onPointerDown={onGripDown}
+            onDblClick={() => g().bent && s.edit({ type: 'setBend', id: g().relationId, at: null })}
+          />
+        )}
+      </Show>
+      <Legend />
       <div class="board-hud">
         <span class="hud-renderer" title={renderMode === 'html-in-canvas'
           ? 'Drawn with HTML-in-Canvas'

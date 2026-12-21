@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { BoardElement } from '../../types';
+import type { BoardElement, BoardLayout, BoardRelation } from '../../types';
 import { DEFAULT_SIZE } from '../catalog/registry';
 import { buildHierarchy } from '../model/hierarchy';
 import { sampleBoard, type SampleId } from '../sample';
 import type { Rect } from './geometry';
-import { FRAME, layoutNested, packRows, type NestedBox } from './nested';
+import { arrangeLevel, FRAME, layoutNested, levelEdges, packRows, type NestedBox } from './nested';
 
 const el = (id: string, extra: Partial<BoardElement> = {}): BoardElement => ({ id, level: 'container', name: id, ...extra });
 const nested = (els: BoardElement[]) => layoutNested(buildHierarchy(els));
@@ -56,7 +56,7 @@ describe('layoutNested', () => {
 
   it('a leaf keeps its own size', () => {
     const [b] = nested([el('a', { x: 0, y: 0, w: 220, h: 100 })]);
-    expect(b).toEqual({ id: 'a', rect: { x: 0, y: 0, w: 220, h: 100 }, depth: 0, group: false });
+    expect(b).toEqual({ id: 'a', rect: { x: 0, y: 0, w: 220, h: 100 }, depth: 0, group: false, offset: { x: 0, y: 0 } });
   });
 
   it('a leaf with no size gets the default', () => {
@@ -101,12 +101,13 @@ describe('layoutNested', () => {
     expect(JSON.stringify(els)).toBe(before);
   });
 
-  // The invariants, on the boards people actually open first.
-  const samples: SampleId[] = ['aws', 'chat'];
-  describe.each(samples)('the %s sample', (id) => {
-    const board = sampleBoard(id);
+  // The invariants, on the boards people actually open first, in every arrangement.
+  const samples: { id: SampleId; layout: BoardLayout | undefined }[] = (['aws', 'chat'] as SampleId[]).flatMap((id) =>
+    ([undefined, 'grid', 'layered-lr', 'layered-tb'] as const).map((layout) => ({ id, layout })));
+  describe.each(samples)('the $id sample, $layout', ({ id, layout }) => {
+    const board = { ...sampleBoard(id), layout };
     const h = buildHierarchy(board.elements);
-    const boxes = layoutNested(h);
+    const boxes = layoutNested(h, board);
     const m = byId(boxes);
 
     it('shows every element exactly once', () => {
@@ -142,4 +143,94 @@ describe('layoutNested', () => {
       }
     });
   });
+});
+
+const rel = (from: string, to: string): BoardRelation => ({ id: `${from}-${to}`, from, to });
+
+describe('levelEdges', () => {
+  // sys holds api and db; api holds ctrl and repo.
+  const els = [
+    el('web'), el('sys'), el('idp'),
+    el('api', { parentId: 'sys' }), el('db', { parentId: 'sys' }),
+    el('ctrl', { parentId: 'api' }), el('repo', { parentId: 'api' }),
+  ];
+  const h = buildHierarchy(els);
+  const rels = [rel('web', 'ctrl'), rel('ctrl', 'repo'), rel('repo', 'db'), rel('ctrl', 'idp'), rel('web', 'api')];
+  const cases: { parent: string | null; want: string[] }[] = [
+    { parent: null, want: ['web>sys', 'sys>idp'] },
+    { parent: 'sys', want: ['api>db'] },
+    { parent: 'api', want: ['ctrl>repo'] },
+  ];
+  it.each(cases)('inside $parent', ({ parent, want }) =>
+    expect(levelEdges(h, rels, parent).map((e) => `${e.from}>${e.to}`)).toEqual(want));
+});
+
+describe('arrangement presets', () => {
+  // Stored positions put the callee first in reading order; layering must not care.
+  const els = [el('c', { x: 0, y: 0 }), el('b', { x: 300, y: 0 }), el('a', { x: 600, y: 0 })];
+  const relations = [rel('a', 'b'), rel('b', 'c')];
+  const h = buildHierarchy(els);
+  const cases: { layout: BoardLayout | undefined; order: (m: Map<string, NestedBox>) => boolean }[] = [
+    { layout: undefined, order: (m) => m.get('c')!.rect.x < m.get('b')!.rect.x && m.get('b')!.rect.x < m.get('a')!.rect.x },
+    { layout: 'grid', order: (m) => m.get('c')!.rect.x < m.get('b')!.rect.x },
+    { layout: 'layered-lr', order: (m) => m.get('a')!.rect.x < m.get('b')!.rect.x && m.get('b')!.rect.x < m.get('c')!.rect.x },
+    { layout: 'layered-tb', order: (m) => m.get('a')!.rect.y < m.get('b')!.rect.y && m.get('b')!.rect.y < m.get('c')!.rect.y },
+  ];
+  it.each(cases)('$layout', ({ layout, order }) => expect(order(byId(layoutNested(h, { layout, relations })))).toBe(true));
+});
+
+describe('positions dragged in the bird\'s-eye view', () => {
+  const cases: { name: string; els: BoardElement[]; layout?: BoardLayout; id: string; want: { x: number; y: number } }[] = [
+    { name: 'top level, grid', els: [el('a', { birdsEye: { x: 500, y: 40 } }), el('b')], id: 'a', want: { x: 500, y: 40 } },
+    { name: 'top level, layered', els: [el('a', { birdsEye: { x: 500, y: 40 } }), el('b')], layout: 'layered-lr', id: 'a', want: { x: 500, y: 40 } },
+    {
+      name: 'inside a frame, relative to its content',
+      els: [el('g', { birdsEye: { x: 100, y: 100 } }), el('c', { parentId: 'g', birdsEye: { x: 30, y: 10 } })],
+      id: 'c', want: { x: 100 + FRAME.pad + 30, y: 100 + FRAME.head + FRAME.pad + 10 },
+    },
+  ];
+  it.each(cases)('$name', ({ els, layout, id, want }) => {
+    const m = byId(layoutNested(buildHierarchy(els), { layout, relations: [] }));
+    expect({ x: m.get(id)!.rect.x, y: m.get(id)!.rect.y }).toEqual(want);
+  });
+
+  it('offset is what a drag stores, at every depth', () => {
+    const els = [el('g', { x: 0, y: 0 }), el('h', { x: 400, y: 0 }), el('c', { parentId: 'h', x: 0, y: 0 }), el('d', { parentId: 'h', x: 300, y: 0 })];
+    const boxes = layoutNested(buildHierarchy(els));
+    const m = byId(boxes);
+    for (const b of boxes) {
+      const parent = els.find((e) => e.id === b.id)!.parentId;
+      const origin = parent ? { x: m.get(parent)!.rect.x + FRAME.pad, y: m.get(parent)!.rect.y + FRAME.head + FRAME.pad } : { x: 0, y: 0 };
+      expect({ x: b.rect.x - origin.x, y: b.rect.y - origin.y }, b.id).toEqual(b.offset);
+    }
+  });
+
+  it('a frame grows to hold a child dragged outward', () => {
+    const els = [el('g'), el('c', { parentId: 'g', w: 100, h: 50, birdsEye: { x: 400, y: 300 } })];
+    const g = byId(layoutNested(buildHierarchy(els))).get('g')!.rect;
+    expect(g.w).toBeGreaterThanOrEqual(400 + 100 + 2 * FRAME.pad);
+    expect(g.h).toBe(300 + 50 + 2 * FRAME.pad + FRAME.head);
+  });
+});
+
+describe('arrangeLevel', () => {
+  // The callee sits first in reading order, and the level starts at 500,300.
+  const els = [
+    el('c', { x: 500, y: 300, w: 100, h: 50 }), el('b', { x: 800, y: 300, w: 100, h: 50 }), el('a', { x: 1100, y: 300, w: 100, h: 50 }),
+    el('inner', { parentId: 'a', x: 0, y: 0 }),
+  ];
+  const relations = [rel('a', 'b'), rel('b', 'c'), rel('inner', 'c')];
+  const h = buildHierarchy(els);
+  const cases: { layout: BoardLayout | undefined; want: Record<string, { x: number; y: number }> }[] = [
+    { layout: undefined, want: { c: { x: 500, y: 300 }, b: { x: 660, y: 300 }, a: { x: 820, y: 300 } } },
+    { layout: 'layered-lr', want: { a: { x: 500, y: 300 }, b: { x: 720, y: 300 }, c: { x: 940, y: 300 } } },
+    { layout: 'layered-tb', want: { a: { x: 500, y: 300 }, b: { x: 500, y: 470 }, c: { x: 500, y: 640 } } },
+  ];
+  it.each(cases)('$layout', ({ layout, want }) =>
+    expect(Object.fromEntries(arrangeLevel(h, { layout, relations }, null))).toEqual(want));
+
+  it('arranges only the level asked for', () => {
+    expect([...arrangeLevel(h, { relations }, 'a').keys()]).toEqual(['inner']);
+  });
+  it('an empty level arranges nothing', () => expect(arrangeLevel(h, { relations }, 'c').size).toBe(0));
 });

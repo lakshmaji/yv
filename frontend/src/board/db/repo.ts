@@ -5,7 +5,7 @@
 // transaction. One implementation of every edit, not a reducer plus a SQL
 // twin that can disagree — and undo is just saving an earlier Board.
 import type { PGliteInterface, Transaction } from '@electric-sql/pglite';
-import type { Board, BoardElement, BoardRelation, NodeStyle, Packet, Transform, Workflow } from '../../types';
+import type { Board, BoardElement, BoardLayout, BoardRelation, EdgeColors, EdgeStyle, NodeStyle, Packet, Transform, Workflow } from '../../types';
 import type { Trace } from '../sim/trace';
 import { cleanName, sanitizeDoc, type Design } from '../design/doc';
 
@@ -55,9 +55,10 @@ export async function deleteBoard(db: Tx, id: string): Promise<void> {
 /** Inserts a board that must not exist yet. */
 export async function insertBoard(db: PGliteInterface, board: Board): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.query(`INSERT INTO boards (id, name, description, node_style) VALUES ($1, $2, $3, $4)`, [
-      board.id, board.name, board.description ?? '', board.nodeStyle ?? 'card',
-    ]);
+    await tx.query(
+      `INSERT INTO boards (id, name, description, node_style, layout, edge_style, edge_colors) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      boardRow(board),
+    );
     await writeContents(tx, board);
   });
 }
@@ -72,10 +73,11 @@ export async function renameBoard(db: Tx, id: string, name: string): Promise<boo
 export async function saveBoard(db: PGliteInterface, board: Board): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.query(
-      `INSERT INTO boards (id, name, description, node_style) VALUES ($1, $2, $3, $4)
+      `INSERT INTO boards (id, name, description, node_style, layout, edge_style, edge_colors) VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
-         node_style = EXCLUDED.node_style, updated_at = now()`,
-      [board.id, board.name, board.description ?? '', board.nodeStyle ?? 'card'],
+         node_style = EXCLUDED.node_style, layout = EXCLUDED.layout, edge_style = EXCLUDED.edge_style,
+         edge_colors = EXCLUDED.edge_colors, updated_at = now()`,
+      boardRow(board),
     );
     // Runs reference workflows, so they are kept aside and restored for the
     // workflows that still exist — saving an edit must not erase history.
@@ -95,6 +97,14 @@ export async function saveBoard(db: PGliteInterface, board: Board): Promise<void
       );
     }
   });
+}
+
+/** The boards row; defaults are stored as their names so the CHECKs hold. */
+function boardRow(board: Board) {
+  return [
+    board.id, board.name, board.description ?? '', board.nodeStyle ?? 'card',
+    board.layout ?? 'grid', board.edgeStyle ?? 'straight', board.edgeColors ?? 'protocol',
+  ];
 }
 
 /** Parents before children, so the self-referencing FK is satisfied row by row. */
@@ -119,20 +129,22 @@ async function writeContents(tx: Transaction, board: Board): Promise<void> {
   const order = new Map(board.elements.map((e, i) => [e.id, i]));
   for (const e of parentFirst(board.elements)) {
     await tx.query(
-      `INSERT INTO elements (board_id, id, parent_id, level, catalog_id, name, description, technology, props, x, y, w, h, ord)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      `INSERT INTO elements (board_id, id, parent_id, level, catalog_id, name, description, technology, props, x, y, w, h, be_x, be_y, ord)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
       [
         board.id, e.id, e.parentId || null, e.level, e.catalogId || null, e.name,
         e.description || null, e.technology || null, e.props ? JSON.stringify(e.props) : null,
-        e.x ?? null, e.y ?? null, e.w ?? null, e.h ?? null, order.get(e.id),
+        e.x ?? null, e.y ?? null, e.w ?? null, e.h ?? null,
+        e.birdsEye?.x ?? null, e.birdsEye?.y ?? null, order.get(e.id),
       ],
     );
   }
   for (const [i, r] of board.relations.entries()) {
     await tx.query(
-      `INSERT INTO relations (board_id, id, from_id, to_id, protocol, mode, label, grp, ord)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [board.id, r.id, r.from, r.to, r.protocol || null, r.mode || null, r.label || null, r.group || null, i],
+      `INSERT INTO relations (board_id, id, from_id, to_id, protocol, mode, label, grp, color, bend_x, bend_y, ord)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [board.id, r.id, r.from, r.to, r.protocol || null, r.mode || null, r.label || null, r.group || null, r.color || null,
+        r.bend?.x ?? null, r.bend?.y ?? null, i],
     );
   }
   for (const [i, w] of (board.workflows ?? []).entries()) {
@@ -169,10 +181,13 @@ interface ElementRow {
   id: string; parent_id: string | null; level: BoardElement['level']; catalog_id: string | null;
   name: string; description: string | null; technology: string | null; props: Record<string, unknown> | null;
   x: number | null; y: number | null; w: number | null; h: number | null;
+  be_x: number | null; be_y: number | null;
 }
 interface RelationRow {
   id: string; from_id: string; to_id: string; protocol: string | null; mode: '' | 'async' | null; label: string | null;
   grp: string | null;
+  color: string | null;
+  bend_x: number | null; bend_y: number | null;
 }
 interface WorkflowRow { id: string; name: string; entry_id: string; request: Packet; seed: string | number | null }
 interface TransformRow {
@@ -190,8 +205,11 @@ function compact<T extends object>(o: T): T {
 }
 
 export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
-  const { rows: boards } = await db.query<{ id: string; name: string; description: string; node_style: NodeStyle }>(
-    `SELECT id, name, description, node_style FROM boards WHERE id = $1`, [id],
+  const { rows: boards } = await db.query<{
+    id: string; name: string; description: string; node_style: NodeStyle;
+    layout: BoardLayout; edge_style: EdgeStyle; edge_colors: EdgeColors;
+  }>(
+    `SELECT id, name, description, node_style, layout, edge_style, edge_colors FROM boards WHERE id = $1`, [id],
   );
   if (!boards.length) return null;
   const [els, rels, wfs, tfs] = await Promise.all([
@@ -226,6 +244,9 @@ export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
     // 'card' is the default and is left out, so a board that never chose
     // round-trips without gaining a field.
     nodeStyle: b.node_style === 'card' ? undefined : b.node_style,
+    layout: b.layout === 'grid' ? undefined : b.layout,
+    edgeStyle: b.edge_style === 'straight' ? undefined : b.edge_style,
+    edgeColors: b.edge_colors === 'protocol' ? undefined : b.edge_colors,
     elements: els.rows.map((e) => compact<BoardElement>({
       id: e.id,
       parentId: e.parent_id ?? undefined,
@@ -239,6 +260,7 @@ export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
       y: e.y ?? undefined,
       w: e.w ?? undefined,
       h: e.h ?? undefined,
+      birdsEye: e.be_x != null && e.be_y != null ? { x: e.be_x, y: e.be_y } : undefined,
       transforms: scoped(`element:${e.id}`),
     })),
     relations: rels.rows.map((r) => compact<BoardRelation>({
@@ -249,6 +271,8 @@ export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
       mode: r.mode || undefined,
       label: r.label ?? undefined,
       group: r.grp ?? undefined,
+      color: r.color ?? undefined,
+      bend: r.bend_x != null && r.bend_y != null ? { x: r.bend_x, y: r.bend_y } : undefined,
       transforms: scoped(`relation:${r.id}`),
     })),
     transforms: scoped('board:'),

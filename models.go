@@ -42,6 +42,7 @@ type (
 	Board             = models.Board
 	BoardElement      = models.BoardElement
 	BoardRelation     = models.BoardRelation
+	BoardPoint        = models.BoardPoint
 	Transform         = models.Transform
 	TransformOp       = models.TransformOp
 	Workflow          = models.Workflow

@@ -91,6 +91,18 @@ describe('drill-down', () => {
     expect(store.focus()).toBeNull();
     await waitFor(() => expect(visible()).toContain('Customer'));
   });
+
+  it('with an arrow selected, Escape first lets go of it and stays on the level', async () => {
+    await openSample();
+    for (const step of path) fireEvent.click(card(step.click));
+    const r = store.board()!.relations.find((x) => x.from === 'checkout-handler')!;
+    store.setSelection({ kind: 'relation', id: r.id });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(store.selection()).toBeNull();
+    expect(store.focus()).toBe('orders');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(store.focus()).toBe('eks');
+  });
 });
 
 describe('replay controls', () => {

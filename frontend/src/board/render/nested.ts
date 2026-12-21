@@ -5,11 +5,20 @@
 // own level, not to its parent's box), and a group's frame has to grow to
 // hold its children, so the stored positions cannot simply be reused: two
 // neighbours that sat side by side would overlap once they became frames.
-// Instead each level keeps its *reading order* — rows by stored y, then x —
-// and is packed into rows that cannot overlap. Nothing here writes back:
-// the levels view keeps exactly the positions the user chose.
-import type { BoardElement } from '../../types';
-import { childrenOf, type FocusId, type Hierarchy } from '../model/hierarchy';
+// Each level is therefore arranged afresh, by the board's preset:
+//
+//   grid        the level's reading order — rows by stored y, then x —
+//               packed into rows that cannot overlap;
+//   layered-*   callers before callees (render/arrange.ts), using the
+//               relations between the level's boxes, rolled up to them.
+//
+// An element the user dragged here keeps where they left it: `birdsEye` is
+// its top-left inside its parent frame's content area (or on the board, at
+// the top level), and wins over the preset. The levels view's x/y are never
+// touched: the two arrangements are independent.
+import type { Board, BoardElement } from '../../types';
+import { childrenOf, representative, type FocusId, type Hierarchy } from '../model/hierarchy';
+import { layered } from './arrange';
 import type { Rect } from './geometry';
 import { layoutLevel, rectOf } from './layout';
 
@@ -23,7 +32,12 @@ export interface NestedBox {
   depth: number;
   /** Has children, so drawn as a frame around them. */
   group: boolean;
+  /** Top-left inside the parent's content area: what a drag stores as `birdsEye`. */
+  offset: { x: number; y: number };
 }
+
+/** What the layout reads from the board. */
+export type Arrangement = Pick<Board, 'layout' | 'relations'>;
 
 interface Sized {
   id: string;
@@ -68,21 +82,49 @@ export function packRows(
   return out;
 }
 
-function sizeLevel(h: Hierarchy, parent: FocusId, guard: Set<string>): { boxes: Sized[]; at: Map<string, { x: number; y: number }> } {
-  const level = childrenOf(h, parent).filter((e) => !guard.has(e.id));
-  const stored = layoutLevel(level);
-  const boxes = level.map((e) => sizeOf(h, e, guard));
-  const size = new Map(boxes.map((b) => [b.id, b] as const));
-  const order = level.map((e) => ({ id: e.id, x: stored.get(e.id)!.x, y: stored.get(e.id)!.y, h: stored.get(e.id)!.h }));
-  return { boxes, at: packRows(order, size) };
+/**
+ * Arrows between the boxes of one level: each relation rolled up to the
+ * children of `parent` that hold its ends, once per pair.
+ */
+export function levelEdges(h: Hierarchy, relations: Arrangement['relations'], parent: FocusId): { from: string; to: string }[] {
+  const seen = new Set<string>();
+  const out: { from: string; to: string }[] = [];
+  for (const r of relations) {
+    const from = representative(h, r.from, parent);
+    const to = representative(h, r.to, parent);
+    if (!from || !to || from === to || seen.has(`${from}\u0000${to}`)) continue;
+    seen.add(`${from}\u0000${to}`);
+    out.push({ from, to });
+  }
+  return out;
 }
 
-function sizeOf(h: Hierarchy, e: BoardElement, guard: Set<string>): Sized {
+function placeLevel(h: Hierarchy, parent: FocusId, level: readonly BoardElement[], boxes: readonly Sized[], board: Arrangement) {
+  const size = new Map(boxes.map((b) => [b.id, b] as const));
+  let at: Map<string, { x: number; y: number }>;
+  if (board.layout === 'layered-lr' || board.layout === 'layered-tb') {
+    at = layered(boxes, levelEdges(h, board.relations, parent), board.layout === 'layered-lr' ? 'lr' : 'tb', { layer: 3 * FRAME.gap, row: FRAME.gap });
+  } else {
+    const stored = layoutLevel(level);
+    const order = level.map((e) => ({ id: e.id, x: stored.get(e.id)!.x, y: stored.get(e.id)!.y, h: stored.get(e.id)!.h }));
+    at = packRows(order, size);
+  }
+  for (const e of level) if (e.birdsEye) at.set(e.id, { x: e.birdsEye.x, y: e.birdsEye.y });
+  return at;
+}
+
+function sizeLevel(h: Hierarchy, parent: FocusId, guard: Set<string>, board: Arrangement): { boxes: Sized[]; at: Map<string, { x: number; y: number }> } {
+  const level = childrenOf(h, parent).filter((e) => !guard.has(e.id));
+  const boxes = level.map((e) => sizeOf(h, e, guard, board));
+  return { boxes, at: placeLevel(h, parent, level, boxes, board) };
+}
+
+function sizeOf(h: Hierarchy, e: BoardElement, guard: Set<string>, board: Arrangement): Sized {
   const own = rectOf(e, 0, 0);
   // A parent cycle cannot come from a validated board, but a box must never
   // contain itself: stop rather than recurse forever.
   const next = new Set(guard).add(e.id);
-  const { boxes, at } = sizeLevel(h, e.id, next);
+  const { boxes, at } = sizeLevel(h, e.id, next, board);
   if (!boxes.length) return { id: e.id, w: own.w, h: own.h, kids: [] };
   let w = 0, hh = 0;
   const kids = boxes.map((box) => {
@@ -101,16 +143,35 @@ function sizeOf(h: Hierarchy, e: BoardElement, guard: Set<string>): Sized {
 }
 
 /** Every element, parents before their children (the order to draw them in). */
-export function layoutNested(h: Hierarchy): NestedBox[] {
+export function layoutNested(h: Hierarchy, board: Arrangement = { relations: [] }): NestedBox[] {
   const out: NestedBox[] = [];
-  const place = (s: Sized, x: number, y: number, depth: number) => {
-    out.push({ id: s.id, rect: { x, y, w: s.w, h: s.h }, depth, group: s.kids.length > 0 });
-    for (const k of s.kids) place(k.box, x + FRAME.pad + k.x, y + FRAME.head + FRAME.pad + k.y, depth + 1);
+  const place = (s: Sized, x: number, y: number, depth: number, offset: { x: number; y: number }) => {
+    out.push({ id: s.id, rect: { x, y, w: s.w, h: s.h }, depth, group: s.kids.length > 0, offset });
+    for (const k of s.kids) place(k.box, x + FRAME.pad + k.x, y + FRAME.head + FRAME.pad + k.y, depth + 1, { x: k.x, y: k.y });
   };
-  const { boxes, at } = sizeLevel(h, null, new Set());
+  const { boxes, at } = sizeLevel(h, null, new Set(), board);
   for (const b of boxes) {
     const p = at.get(b.id)!;
-    place(b, p.x, p.y, 0);
+    place(b, p.x, p.y, 0, { x: p.x, y: p.y });
   }
   return out;
+}
+
+/**
+ * New x/y for the boxes of one level in the levels view, by the board's
+ * preset: grid packs the reading order into rows, layered puts callers
+ * before callees. The result starts where the level's boxes already start,
+ * so arranging does not send the level off screen.
+ */
+export function arrangeLevel(h: Hierarchy, board: Arrangement, parent: FocusId): Map<string, { x: number; y: number }> {
+  const level = childrenOf(h, parent);
+  if (!level.length) return new Map();
+  const stored = layoutLevel(level);
+  const sizes = level.map((e) => ({ id: e.id, w: stored.get(e.id)!.w, h: stored.get(e.id)!.h }));
+  const at = board.layout === 'layered-lr' || board.layout === 'layered-tb'
+    ? layered(sizes, levelEdges(h, board.relations, parent), board.layout === 'layered-lr' ? 'lr' : 'tb')
+    : packRows(level.map((e) => ({ id: e.id, ...stored.get(e.id)! })), new Map(sizes.map((s) => [s.id, s] as const)), 60);
+  const x0 = Math.min(...[...stored.values()].map((r) => r.x));
+  const y0 = Math.min(...[...stored.values()].map((r) => r.y));
+  return new Map([...at].map(([id, p]) => [id, { x: Math.round(x0 + p.x), y: Math.round(y0 + p.y) }]));
 }

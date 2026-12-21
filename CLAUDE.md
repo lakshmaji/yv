@@ -277,10 +277,19 @@ namespace. A new bound type needs an alias there and a mirror in
   shape. A design doc is sanitised on save *and* on load (`sanitizeDoc`) — the
   snapshot is a file. The editor is plain SVG + pointer events on purpose: no
   HTML-in-Canvas and no clipboard, so it is identical on WebKitGTK.
-- **Bird's-eye positions are computed, never stored** (`render/nested.ts`):
+- **Bird's-eye positions are their own, never x/y** (`render/nested.ts`):
   stored x/y are per level and frames grow to hold children, so each level is
-  re-packed in reading order. That is why the view is read-only — a drag
-  there would have no stored position to change.
+  re-laid by the board's `layout` preset, and a box dragged there keeps
+  `birdsEye`, relative to its parent frame's *content* (`NestedBox.offset`
+  is exactly what a drag stores). Writing a bird's-eye drag into x/y would
+  scramble the Levels view; the two arrangements must stay independent.
+- **Arrows are polylines in every style** (`render/route.ts`): painting, the
+  arrowhead, labels, hit-testing and a packet in flight all walk
+  `SceneEdge.points`, never the a→b chord. Routing is cached by geometry
+  because the scene rebuilds every animation frame — keep anything
+  per-frame (progress, lit lanes, selection) out of the routing inputs or
+  the cache never hits. A relation's `color` lands in an inline style (the
+  legend), so it is validated as #rgb/#rrggbb in Go and in `updateRelation`.
 - The simulation worker has its own copy of the registry and no list of the
   user's components; their latencies travel with each run
   (`SimOptions.latencies`).

@@ -6,6 +6,7 @@ import { getEntry } from '../catalog/registry';
 import { hasChildren, LEVELS, pathTo } from '../model/hierarchy';
 import { newId } from '../model/ids';
 import { groupName, rollUp } from '../model/relations';
+import { pickerValue, relationColor } from '../render/colors';
 import { elementTransforms } from '../transform/resolve';
 import { useBoard } from './context';
 import Glyph from './Glyph';
@@ -135,6 +136,7 @@ function RelationInspector(p: { id: string }) {
     return (edge?.relationIds ?? []).filter((id) => id !== p.id);
   });
   const key = (f: string) => `rel:${p.id}:${f}`;
+  const shownColor = (rel: { protocol?: string; color?: string }) => relationColor(rel, s.board()?.edgeColors);
   return (
     <Show when={r()}>
       {(rel) => (
@@ -157,6 +159,24 @@ function RelationInspector(p: { id: string }) {
           <label class="field"><span class="field-label">Label</span>
             <input value={rel().label ?? ''} onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { label: e.currentTarget.value || undefined } }, key('label'))} />
           </label>
+          <div class="field"><span class="field-label">Colour</span>
+            <div class="color-field">
+              <input type="color" aria-label="Arrow colour" value={pickerValue(shownColor(rel()))}
+                onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { color: e.currentTarget.value } }, key('color'))} />
+              <span class="muted small">{rel().color ? 'its own colour' : shownColor(rel()) ? `${rel().protocol} colour` : 'no colour'}</span>
+              <Show when={rel().color}>
+                <button class="link" onClick={() => s.edit({ type: 'updateRelation', id: p.id, patch: { color: undefined } })}>
+                  Use the protocol's
+                </button>
+              </Show>
+            </div>
+          </div>
+          <Show when={rel().bend} fallback={<p class="muted small">In Edit mode, drag the round grip on this arrow to move it off other lines.</p>}>
+            <p class="muted small">
+              Bent by hand.{' '}
+              <button class="link" onClick={() => s.edit({ type: 'setBend', id: p.id, at: null })}>Straighten</button>
+            </p>
+          </Show>
           <label class="field"><span class="field-label">Consumer group</span>
             <input value={rel().group ?? ''} placeholder="none: gets every message"
               onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { group: groupName(e.currentTarget.value) } }, key('group'))} />

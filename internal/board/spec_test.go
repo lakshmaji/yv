@@ -4,6 +4,8 @@ import (
 	"os"
 	"reflect"
 	"testing"
+
+	"yv/internal/models"
 )
 
 // specExample is the complete example in docs/board.md. It is read from the
@@ -25,6 +27,9 @@ func TestDocumentedExample(t *testing.T) {
 
 	if b.ID != "orders" || b.Name != "Orders" || b.Version != 1 || b.Description == "" || b.NodeStyle != "icon" {
 		t.Errorf("board header: got %q %q v%d %q style %q", b.ID, b.Name, b.Version, b.Description, b.NodeStyle)
+	}
+	if b.Layout != "layered-lr" || b.EdgeStyle != "orthogonal" || b.EdgeColors != "" {
+		t.Errorf("look: layout %q edgeStyle %q edgeColors %q", b.Layout, b.EdgeStyle, b.EdgeColors)
 	}
 	if len(b.Elements) != 12 || len(b.Relations) != 9 || len(b.Workflows) != 1 || len(b.Transforms) != 1 {
 		t.Fatalf("counts: %d elements, %d relations, %d workflows, %d transforms",
@@ -51,6 +56,9 @@ func TestDocumentedExample(t *testing.T) {
 			t.Errorf("%s: got parent %q level %q catalog %q", tc.id, e.ParentID, e.Level, e.CatalogID)
 		}
 	}
+	if p := b.Elements[el["mailer"]].BirdsEye; p == nil || p.X != 600 || p.Y != 0 {
+		t.Errorf("mailer birdsEye: %+v", p)
+	}
 	api := b.Elements[el["api"]]
 	if api.Technology != "Go" || api.Props["replicas"] != float64(3) { // numbers decode as JSON numbers
 		t.Errorf("api: technology %q props %v", api.Technology, api.Props)
@@ -70,7 +78,8 @@ func TestDocumentedExample(t *testing.T) {
 	for i, r := range b.Relations {
 		rels[r.ID] = i
 	}
-	if r := b.Relations[rels["r-customer-gateway"]]; r.Protocol != "https" || r.Label != "POST /orders" {
+	if r := b.Relations[rels["r-customer-gateway"]]; r.Protocol != "https" || r.Label != "POST /orders" || r.Color != "#bc8cff" ||
+		r.Bend == nil || *r.Bend != (models.BoardPoint{X: 0, Y: -60}) {
 		t.Errorf("r-customer-gateway: %+v", r)
 	}
 	groupCases := []struct{ id, mode, group string }{

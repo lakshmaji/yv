@@ -9,6 +9,8 @@ export interface NodeCardProps {
   node: SceneNode;
   selected: boolean;
   editing: boolean;
+  /** Offers the port to draw a new connection; defaults to `editing`. */
+  connectable?: boolean;
   /** 'icon' draws the icon itself with the name underneath, and no box. */
   style: NodeStyle;
   onActivate: (id: string, e: MouseEvent) => void;
@@ -48,10 +50,15 @@ function GroupFrame(p: NodeCardProps & { depth: number }) {
         role="button"
         tabindex={0}
         aria-label={`${n().el.name}, group — double-click to open`}
+        classList={{ editing: p.editing }}
         onClick={(e) => p.onActivate(n().id, e)}
         onDblClick={() => p.onOpen(n().id)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') p.onOpen(n().id);
+        }}
+        onPointerDown={(e) => {
+          // The strip is the frame's handle: dragging it moves the whole group.
+          if (p.editing && e.button === 0) p.onDragStart(n().id, e);
         }}
       >
         <Glyph entry={n().entry} fallback={n().el.level.slice(0, 3).toUpperCase()} size="sm" />
@@ -86,6 +93,8 @@ function Card(p: NodeCardProps) {
         'packet-inside': n().packet === 'inside',
         error: n().error,
         editing: p.editing && !n().ghost,
+        dim: !!n().dim,
+        linked: !!n().linked,
       }}
       onClick={(e) => p.onActivate(n().id, e)}
       onDblClick={() => p.onOpen(n().id)}
@@ -120,7 +129,7 @@ function Card(p: NodeCardProps) {
       <Show when={n().hasChildren}>
         <div class="node-open" title="Open">⤵ inside</div>
       </Show>
-      <Show when={p.editing && !n().ghost}>
+      <Show when={(p.connectable ?? p.editing) && !n().ghost}>
         <span
           class="node-port"
           title="Drag to another box to connect"
