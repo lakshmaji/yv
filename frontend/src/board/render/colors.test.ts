@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardRelation, EdgeColors } from '../../types';
-import { edgeColor, FAMILIES, legend, protocolColor, relationColor, SPARE } from './colors';
+import { edgeColor, FAMILIES, legend, pickerValue, protocolColor, relationColor, SPARE } from './colors';
 
 type Rel = Pick<BoardRelation, 'protocol' | 'color'>;
 const web = FAMILIES.find((f) => f.name === 'Web')!.color;
@@ -79,4 +79,15 @@ describe('legend', () => {
   });
   it('a plain board has no legend', () => expect(legend(rs, 'plain')).toEqual([]));
   it('a board without relations has no legend', () => expect(legend([], undefined)).toEqual([]));
+});
+
+describe('pickerValue', () => {
+  const cases: { in: string | undefined; want: string }[] = [
+    { in: undefined, want: '#8b949e' },
+    { in: '', want: '#8b949e' },
+    { in: '#abc', want: '#aabbcc' },
+    { in: '#ABC', want: '#aabbcc' },
+    { in: '#A1B2C3', want: '#a1b2c3' },
+  ];
+  it.each(cases)('$in', (c) => expect(pickerValue(c.in)).toBe(c.want));
 });

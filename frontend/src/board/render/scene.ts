@@ -28,6 +28,8 @@ export interface SceneNode {
   error: boolean;
   /** Bird's-eye only: a group drawn as a frame round its children, at this depth. */
   frame?: { depth: number };
+  /** Bird's-eye only: top-left inside the parent frame, what dragging changes. */
+  offset?: { x: number; y: number };
 }
 
 export interface SceneEdge {
@@ -272,6 +274,7 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
       hasChildren: b.group,
       packet: here === b.id ? 'here' : null,
       error: !!frame?.error && here === b.id,
+      offset: b.offset,
     };
     if (b.group) node.frame = { depth: b.depth };
     return node;

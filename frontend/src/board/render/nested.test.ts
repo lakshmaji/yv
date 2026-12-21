@@ -4,7 +4,7 @@ import { DEFAULT_SIZE } from '../catalog/registry';
 import { buildHierarchy } from '../model/hierarchy';
 import { sampleBoard, type SampleId } from '../sample';
 import type { Rect } from './geometry';
-import { FRAME, layoutNested, levelEdges, packRows, type NestedBox } from './nested';
+import { arrangeLevel, FRAME, layoutNested, levelEdges, packRows, type NestedBox } from './nested';
 
 const el = (id: string, extra: Partial<BoardElement> = {}): BoardElement => ({ id, level: 'container', name: id, ...extra });
 const nested = (els: BoardElement[]) => layoutNested(buildHierarchy(els));
@@ -211,4 +211,26 @@ describe('positions dragged in the bird\'s-eye view', () => {
     expect(g.w).toBeGreaterThanOrEqual(400 + 100 + 2 * FRAME.pad);
     expect(g.h).toBe(300 + 50 + 2 * FRAME.pad + FRAME.head);
   });
+});
+
+describe('arrangeLevel', () => {
+  // The callee sits first in reading order, and the level starts at 500,300.
+  const els = [
+    el('c', { x: 500, y: 300, w: 100, h: 50 }), el('b', { x: 800, y: 300, w: 100, h: 50 }), el('a', { x: 1100, y: 300, w: 100, h: 50 }),
+    el('inner', { parentId: 'a', x: 0, y: 0 }),
+  ];
+  const relations = [rel('a', 'b'), rel('b', 'c'), rel('inner', 'c')];
+  const h = buildHierarchy(els);
+  const cases: { layout: BoardLayout | undefined; want: Record<string, { x: number; y: number }> }[] = [
+    { layout: undefined, want: { c: { x: 500, y: 300 }, b: { x: 660, y: 300 }, a: { x: 820, y: 300 } } },
+    { layout: 'layered-lr', want: { a: { x: 500, y: 300 }, b: { x: 720, y: 300 }, c: { x: 940, y: 300 } } },
+    { layout: 'layered-tb', want: { a: { x: 500, y: 300 }, b: { x: 500, y: 470 }, c: { x: 500, y: 640 } } },
+  ];
+  it.each(cases)('$layout', ({ layout, want }) =>
+    expect(Object.fromEntries(arrangeLevel(h, { layout, relations }, null))).toEqual(want));
+
+  it('arranges only the level asked for', () => {
+    expect([...arrangeLevel(h, { relations }, 'a').keys()]).toEqual(['inner']);
+  });
+  it('an empty level arranges nothing', () => expect(arrangeLevel(h, { relations }, 'c').size).toBe(0));
 });

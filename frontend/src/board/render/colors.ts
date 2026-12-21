@@ -84,3 +84,10 @@ export function legend(rs: readonly Pick<BoardRelation, 'protocol' | 'color'>[],
   for (const p of [...used].filter((p) => !familyOf(p)).sort()) out.push({ label: p, color: hashed(p), protocols: [p] });
   return out;
 }
+
+/** What an <input type="color"> accepts: #rrggbb only. Neutral grey when there is no colour. */
+export function pickerValue(c: string | undefined): string {
+  if (!c) return '#8b949e';
+  if (/^#[0-9a-fA-F]{3}$/.test(c)) return `#${[...c.slice(1)].map((d) => d + d).join('')}`.toLowerCase();
+  return c.toLowerCase();
+}

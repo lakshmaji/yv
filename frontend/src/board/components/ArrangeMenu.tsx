@@ -1,0 +1,96 @@
+// The toolbar's Arrange menu: how each level is laid out, how arrows are
+// drawn, and whether they are coloured by protocol. Every choice is an edit,
+// so it is saved with the board, exported in its YAML, and undoable.
+import { createSignal, For, onCleanup, Show } from 'solid-js';
+import type { BoardLayout, EdgeStyle } from '../../types';
+import { useBoard } from './context';
+
+const LAYOUT_CHOICES: { value: BoardLayout; label: string; title: string }[] = [
+  { value: 'grid', label: 'Grid', title: 'Rows in the order the boxes read' },
+  { value: 'layered-lr', label: 'Layered →', title: 'Callers on the left, what they call to their right' },
+  { value: 'layered-tb', label: 'Layered ↓', title: 'Callers at the top, what they call below' },
+];
+
+const ARROW_CHOICES: { value: EdgeStyle; label: string; title: string }[] = [
+  { value: 'straight', label: 'Straight', title: 'Border to border' },
+  { value: 'orthogonal', label: 'Bent', title: 'Horizontal and vertical runs that go round boxes' },
+  { value: 'curved', label: 'Curved', title: 'Smooth curves leaving each box square' },
+];
+
+export default function ArrangeMenu() {
+  const s = useBoard();
+  const [open, setOpen] = createSignal(false);
+  let root!: HTMLDivElement;
+
+  const layout = () => s.board()?.layout ?? 'grid';
+  const edgeStyle = () => s.board()?.edgeStyle ?? 'straight';
+  const byProtocol = () => s.board()?.edgeColors !== 'plain';
+  const moved = () => s.board()?.elements.some((e) => e.birdsEye) ?? false;
+
+  const outside = (e: PointerEvent) => {
+    if (open() && !root.contains(e.target as Node)) setOpen(false);
+  };
+  const escape = (e: KeyboardEvent) => {
+    if (open() && e.key === 'Escape') {
+      e.stopPropagation();
+      setOpen(false);
+    }
+  };
+  window.addEventListener('pointerdown', outside, true);
+  window.addEventListener('keydown', escape, true);
+  onCleanup(() => {
+    window.removeEventListener('pointerdown', outside, true);
+    window.removeEventListener('keydown', escape, true);
+  });
+
+  return (
+    <div class="arrange" ref={root}>
+      <button
+        class="text-btn"
+        aria-haspopup="dialog"
+        aria-expanded={open()}
+        onClick={() => setOpen(!open())}
+        title="Arrangement, arrow style and colours"
+      >Arrange ▾</button>
+      <Show when={open()}>
+        <div class="arrange-menu" role="dialog" aria-label="Arrangement and arrows">
+          <div class="arrange-label">Layout</div>
+          <div class="seg" role="group" aria-label="Layout">
+            <For each={LAYOUT_CHOICES}>
+              {(c) => (
+                <button classList={{ on: layout() === c.value }} aria-pressed={layout() === c.value} title={c.title}
+                  onClick={() => s.edit({ type: 'setLook', layout: c.value })}>{c.label}</button>
+              )}
+            </For>
+          </div>
+          <p class="muted small">
+            The bird's-eye view lays every level out this way. Drag a box there (in Edit mode) to put it somewhere else;
+            where you put it is saved.
+          </p>
+          <div class="arrange-actions">
+            <button class="text-btn" disabled={s.view() !== 'levels'} onClick={() => s.arrangeOpenLevel()}
+              title="Lay out the open level this way (undoable)">Arrange this level</button>
+            <button class="text-btn" disabled={!moved()} onClick={() => s.edit({ type: 'resetBirdsEye' })}
+              title="Forget every box dragged in the bird's-eye view">Reset dragged boxes</button>
+          </div>
+
+          <div class="arrange-label">Arrows</div>
+          <div class="seg" role="group" aria-label="Arrows">
+            <For each={ARROW_CHOICES}>
+              {(c) => (
+                <button classList={{ on: edgeStyle() === c.value }} aria-pressed={edgeStyle() === c.value} title={c.title}
+                  onClick={() => s.edit({ type: 'setLook', edgeStyle: c.value })}>{c.label}</button>
+              )}
+            </For>
+          </div>
+          <label class="arrange-check">
+            <input type="checkbox" checked={byProtocol()}
+              onChange={(e) => s.edit({ type: 'setLook', edgeColors: e.currentTarget.checked ? 'protocol' : 'plain' })} />
+            Colour arrows by protocol
+          </label>
+          <p class="muted small">A connection's own colour, set in its inspector, always wins.</p>
+        </div>
+      </Show>
+    </div>
+  );
+}

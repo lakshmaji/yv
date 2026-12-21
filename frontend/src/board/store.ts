@@ -20,6 +20,7 @@ import { getEntry, instantiate } from './catalog/registry';
 import type { Point } from './render/geometry';
 import { newId } from './model/ids';
 import type { Scope } from './model/scope';
+import { arrangeLevel } from './render/nested';
 import { focusShowing } from './render/scene';
 import { sampleBoard, type SampleId } from './sample';
 import type { SimRunner } from './sim/host';
@@ -61,7 +62,7 @@ export interface Notice {
 
 export type Mode = 'view' | 'edit';
 
-/** One level at a time, or every level at once as nested frames (read-only). */
+/** One level at a time, or every level at once as nested frames (rearrange only). */
 export type View = 'levels' | 'birdseye';
 
 export type BoardStore = ReturnType<typeof createBoardStore>;
@@ -460,6 +461,21 @@ export function createBoardStore(deps: BoardStoreDeps) {
      * From the bird's-eye view back to levels, at the element: inside it if it
      * is a group, else at its level with it selected.
      */
+    /**
+     * Lays the open level out by the board's preset, as one undoable step.
+     * Writes the levels view's own x/y, which the user can drag afterwards.
+     */
+    const arrangeOpenLevel = () => {
+      const b = board();
+      if (!b) return;
+      const key = `arrange:${focus() ?? ''}:${Date.now()}`;
+      batch(() => {
+        for (const [id, p] of arrangeLevel(hierarchy(), b, focus())) {
+          if (!edit({ type: 'moveElement', id, x: p.x, y: p.y }, key)) return;
+        }
+      });
+    };
+
     const openFromBirdseye = (id: string) => {
       const h = hierarchy();
       if (!h.byId.has(id)) return;
@@ -590,7 +606,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       // actions
       refresh, open, close, create, createSample, rename, remove, importFile, exportCurrent,
       edit, undo: doUndo, redo: doRedo, flush, place, setPlacementHint, transformIds,
-      drill, up, focusTo,
+      drill, up, focusTo, arrangeOpenLevel,
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
       canEditComponents: !!components,
       loadComponents, saveComponent, deleteComponent, pickComponentIcon, componentUsage,

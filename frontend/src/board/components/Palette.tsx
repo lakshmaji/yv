@@ -45,7 +45,7 @@ export default function Palette() {
     <section class="palette" aria-label="Components">
       <header class="panel-head"><span>Components</span></header>
       <Show when={s.view() === 'birdseye'}>
-        <p class="muted small palette-note">Bird's-eye is read-only. Switch to Levels to add components.</p>
+        <p class="muted small palette-note">Bird's-eye can only rearrange boxes. Switch to Levels to add components.</p>
       </Show>
       <input
         class="palette-search"

@@ -14,6 +14,7 @@ import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
 import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
 import { createReducedMotion } from './motion';
+import Legend from './Legend';
 import NodeCard from './NodeCard';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
@@ -207,7 +208,10 @@ export default function BoardCanvas() {
     const n = nodeById().get(id);
     if (!n) return;
     const start = { x: e.clientX, y: e.clientY };
-    const origin = { x: n.rect.x, y: n.rect.y };
+    // Bird's-eye stores its own position, relative to the parent frame, and
+    // leaves the levels view's x/y alone.
+    const birdseye = s.view() === 'birdseye';
+    const origin = birdseye ? (n.offset ?? { x: 0, y: 0 }) : { x: n.rect.x, y: n.rect.y };
     const key = `drag:${id}:${performance.now()}`;
     let moved = false;
     const move = (ev: PointerEvent) => {
@@ -215,7 +219,8 @@ export default function BoardCanvas() {
       const dy = (ev.clientY - start.y) / camera().k;
       if (!moved && Math.hypot(dx, dy) < 3) return;
       moved = true;
-      s.edit({ type: 'moveElement', id, x: Math.round(origin.x + dx), y: Math.round(origin.y + dy) }, key);
+      const x = Math.round(origin.x + dx), y = Math.round(origin.y + dy);
+      s.edit(birdseye ? { type: 'setBirdsEye', id, at: { x, y } } : { type: 'moveElement', id, x, y }, key);
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
@@ -265,7 +270,7 @@ export default function BoardCanvas() {
 
   // ── palette drop ──────────────────────────────────────────────────────
   const onDragOver = (e: DragEvent) => {
-    // Not accepted in bird's-eye: its positions are computed, not stored.
+    // Not accepted in bird's-eye: a new box belongs to a level, which this view does not show.
     if (s.view() === 'birdseye') return;
     if (e.dataTransfer?.types.includes(CATALOG_MIME)) {
       e.preventDefault();
@@ -308,7 +313,8 @@ export default function BoardCanvas() {
                     <NodeCard
                       node={n()}
                       selected={s.selection()?.kind === 'element' && (s.selection() as { id: string }).id === id}
-                      editing={s.mode() === 'edit' && s.view() === 'levels'}
+                      editing={s.mode() === 'edit'}
+                      connectable={s.mode() === 'edit' && s.view() === 'levels'}
                       style={s.board()?.nodeStyle ?? 'card'}
                       onActivate={onActivate}
                       onOpen={onOpen}
@@ -336,6 +342,7 @@ export default function BoardCanvas() {
           </>
         )}
       </Show>
+      <Legend />
       <div class="board-hud">
         <span class="hud-renderer" title={renderMode === 'html-in-canvas'
           ? 'Drawn with HTML-in-Canvas'

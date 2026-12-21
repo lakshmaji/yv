@@ -32,6 +32,9 @@ export type EditOp =
 
 export class EditError extends Error {}
 
+/** Matches board.colorRe in Go. */
+export const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
 export const LAYOUTS: readonly BoardLayout[] = ['grid', 'layered-lr', 'layered-tb'];
 export const EDGE_STYLES: readonly EdgeStyle[] = ['straight', 'orthogonal', 'curved'];
 
@@ -182,6 +185,8 @@ export function applyEdit(b: Board, op: EditOp): Board {
       const ids = new Set(b.elements.map((e) => e.id));
       must(ids.has(r.from) && ids.has(r.to), 'both ends of a relation must be on this board');
       must(r.from !== r.to, 'an element cannot connect to itself');
+      // The colour is drawn and shown in the legend's inline style: never trusted.
+      must(!r.color || HEX_COLOR.test(r.color), `a colour is #rgb or #rrggbb, not ${r.color}`);
       return { ...b, relations };
     }
 

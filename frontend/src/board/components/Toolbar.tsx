@@ -1,6 +1,7 @@
 import { createSignal, Show } from 'solid-js';
 import { customUsedBy } from '../catalog/custom';
 import { useBoard } from './context';
+import ArrangeMenu from './ArrangeMenu';
 import ExportDialog from './ExportDialog';
 
 export default function Toolbar() {
@@ -30,7 +31,7 @@ export default function Toolbar() {
           classList={{ on: s.view() === 'birdseye' }}
           aria-pressed={s.view() === 'birdseye'}
           onClick={() => s.setView('birdseye')}
-          title="Every level at once, each group framed round what is inside it (read-only; Esc goes back)"
+          title="Every level at once, each group framed round what is inside it (drag to rearrange in Edit mode; Esc goes back)"
         >⊞ Bird's-eye</button>
       </div>
       <div class="seg" role="group" aria-label="Box style">
@@ -47,6 +48,7 @@ export default function Toolbar() {
           title="Icons only, named underneath — like an AWS architecture diagram"
         >◈ Icons</button>
       </div>
+      <ArrangeMenu />
       <button class="icon-btn" disabled={!s.focus() || s.view() === 'birdseye'} onClick={() => s.up()} title="Up a level (Esc)">↑</button>
       <button class="icon-btn" disabled={!s.canUndo()} onClick={() => s.undo()} title={`Undo (${mod}Z)`}>↶</button>
       <button class="icon-btn" disabled={!s.canRedo()} onClick={() => s.redo()} title={`Redo (${mod}⇧Z)`}>↷</button>

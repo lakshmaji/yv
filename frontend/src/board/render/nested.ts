@@ -156,3 +156,22 @@ export function layoutNested(h: Hierarchy, board: Arrangement = { relations: [] 
   }
   return out;
 }
+
+/**
+ * New x/y for the boxes of one level in the levels view, by the board's
+ * preset: grid packs the reading order into rows, layered puts callers
+ * before callees. The result starts where the level's boxes already start,
+ * so arranging does not send the level off screen.
+ */
+export function arrangeLevel(h: Hierarchy, board: Arrangement, parent: FocusId): Map<string, { x: number; y: number }> {
+  const level = childrenOf(h, parent);
+  if (!level.length) return new Map();
+  const stored = layoutLevel(level);
+  const sizes = level.map((e) => ({ id: e.id, w: stored.get(e.id)!.w, h: stored.get(e.id)!.h }));
+  const at = board.layout === 'layered-lr' || board.layout === 'layered-tb'
+    ? layered(sizes, levelEdges(h, board.relations, parent), board.layout === 'layered-lr' ? 'lr' : 'tb')
+    : packRows(level.map((e) => ({ id: e.id, ...stored.get(e.id)! })), new Map(sizes.map((s) => [s.id, s] as const)), 60);
+  const x0 = Math.min(...[...stored.values()].map((r) => r.x));
+  const y0 = Math.min(...[...stored.values()].map((r) => r.y));
+  return new Map([...at].map(([id, p]) => [id, { x: Math.round(x0 + p.x), y: Math.round(y0 + p.y) }]));
+}
