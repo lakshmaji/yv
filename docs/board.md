@@ -94,6 +94,22 @@ Generic: `generic.person` `generic.external-system` `generic.system`
 `generic.kafka` `generic.rabbitmq` `generic.nats` `generic.redis` `generic.postgres`
 `generic.oidc`.
 
+Kubernetes, one per resource kind: `k8s.pod` `k8s.deployment` `k8s.replicaset`
+`k8s.statefulset` `k8s.daemonset` `k8s.job` `k8s.cronjob` `k8s.hpa`
+`k8s.service` `k8s.ingress` `k8s.endpoints` `k8s.networkpolicy`
+`k8s.configmap` `k8s.secret` `k8s.pvc` `k8s.pv` `k8s.storageclass` `k8s.volume`
+`k8s.namespace` `k8s.node` `k8s.control-plane` `k8s.api-server` `k8s.crd`
+`k8s.serviceaccount` `k8s.role` `k8s.rolebinding`.
+
+Tech stack — languages, runtimes, frameworks and databases: `tech.go` `tech.html`
+`tech.css` `tech.javascript` `tech.typescript` `tech.python` `tech.java`
+`tech.kotlin` `tech.swift` `tech.csharp` `tech.c` `tech.cpp` `tech.rust`
+`tech.ruby` `tech.php` `tech.dart` `tech.scala` `tech.elixir` `tech.nodejs`
+`tech.deno` `tech.bun` `tech.dotnet` `tech.react` `tech.vue` `tech.angular`
+`tech.svelte` `tech.solid` `tech.nextjs` `tech.django` `tech.flask`
+`tech.fastapi` `tech.spring` `tech.laravel` `tech.express` `tech.nestjs`
+`tech.flutter` `tech.graphql` `tech.mysql` `tech.mongodb` `tech.sqlite`.
+
 An unknown `catalogId` of the right shape (`provider.name`) is accepted and
 drawn as a plain box, so a file written by a newer yv still opens.
 
