@@ -120,6 +120,10 @@ func TestValidateComponent(t *testing.T) {
 		{"unknown op in defaults", func(c *models.CustomComponent) { c.Defaults[0].Ops[0].Op = "launchMissiles" }, "unknown op"},
 		{"icon path traversal", func(c *models.CustomComponent) { c.Icon = "../../etc/passwd" }, "not a stored icon name"},
 		{"icon not stored", func(c *models.CustomComponent) { c.Icon = strings.Repeat("b", 64) + ".png" }, "not stored"},
+		{"valid design", func(c *models.CustomComponent) { c.Design = "d-k3x9" }, ""},
+		{"design id with a path", func(c *models.CustomComponent) { c.Design = "../x" }, "not a design id"},
+		{"design id too long", func(c *models.CustomComponent) { c.Design = strings.Repeat("d", 33) }, "not a design id"},
+		{"both a picture and a design", func(c *models.CustomComponent) { c.Icon, c.Design = stored, "d1" }, "keep one"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -15,6 +15,8 @@ export const CUSTOM_PREFIX = 'custom.';
 export const CUSTOM_CATEGORY = 'Components';
 
 const [components, setComponents] = createSignal<readonly CustomComponent[]>([]);
+/** Each design's picture by design id, for components that use one. */
+let designIcons: ReadonlyMap<string, string> = new Map();
 const [entries, setEntries] = createSignal<readonly CatalogEntry[]>([]);
 const [byId, setById] = createSignal<ReadonlyMap<string, CatalogEntry>>(new Map());
 
@@ -39,6 +41,15 @@ export function slugFor(label: string, taken: ReadonlySet<string>): string {
   return id;
 }
 
+/**
+ * A component's picture: its design's, drawn now, when it names one — so
+ * redrawing a design changes every box that uses it — else its upload.
+ */
+function pictureOf(c: CustomComponent): string | undefined {
+  if (c.design) return designIcons.get(c.design);
+  return c.iconUrl || undefined;
+}
+
 export function toEntry(c: CustomComponent): CatalogEntry {
   return {
     id: CUSTOM_PREFIX + c.id,
@@ -53,16 +64,26 @@ export function toEntry(c: CustomComponent): CatalogEntry {
     latencyMs: c.latencyMs ?? 0,
     holds: c.holds || undefined,
     defaults: (c.defaults ?? []).map(({ id: _id, ...rest }) => rest),
-    iconUrl: c.iconUrl || undefined,
+    iconUrl: pictureOf(c),
   };
 }
 
-/** Replaces the loaded list; every reader of the catalog updates. */
-export function setCustomComponents(list: readonly CustomComponent[]) {
+function rebuild(list: readonly CustomComponent[]) {
   const es = list.map(toEntry);
   setComponents(list);
   setEntries(es);
   setById(new Map(es.map((e) => [e.id, e] as const)));
+}
+
+/** Replaces the loaded list; every reader of the catalog updates. */
+export function setCustomComponents(list: readonly CustomComponent[]) {
+  rebuild(list);
+}
+
+/** Replaces the design pictures (design id → URL); components using them redraw. */
+export function setDesignIcons(icons: ReadonlyMap<string, string>) {
+  designIcons = icons;
+  rebuild(components());
 }
 
 export const customComponents = components;

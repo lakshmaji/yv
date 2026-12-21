@@ -41,6 +41,21 @@ describe('migrations', () => {
     await db.close();
   });
 
+  it('upgrades a v2 database, adding designs and keeping its boards', async () => {
+    const db = new PGlite();
+    await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
+    for (const m of migrations.filter((m) => m.version <= 2)) await db.exec(m.sql);
+    await db.query(`INSERT INTO schema_version (version) VALUES (1), (2)`);
+    await db.query(`INSERT INTO boards (id, name, node_style) VALUES ('old', 'From v2', 'icon')`);
+
+    await expect(migrate(db)).resolves.toBe(latestVersion);
+    const { rows } = await db.query<{ name: string; node_style: string }>(`SELECT name, node_style FROM boards`);
+    expect(rows).toEqual([{ name: 'From v2', node_style: 'icon' }]);
+    const { rows: d } = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM designs`);
+    expect(d[0].n).toBe(0);
+    await db.close();
+  });
+
   it('versions are 1..n with no gaps', () => {
     expect(migrations.map((m) => m.version)).toEqual(migrations.map((_, i) => i + 1));
   });
@@ -51,7 +66,7 @@ describe('migrations', () => {
     await expect(migrate(db)).rejects.toThrow(/understands up to/);
   });
 
-  const tables = ['boards', 'elements', 'relations', 'workflows', 'transforms', 'runs'];
+  const tables = ['boards', 'elements', 'relations', 'workflows', 'transforms', 'runs', 'designs'];
   it.each(tables)('creates table %s', async (table) => {
     const db = await fresh();
     const { rows } = await db.query<{ n: number }>(

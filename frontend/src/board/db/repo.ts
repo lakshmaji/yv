@@ -7,6 +7,7 @@
 import type { PGliteInterface, Transaction } from '@electric-sql/pglite';
 import type { Board, BoardElement, BoardRelation, NodeStyle, Packet, Transform, Workflow } from '../../types';
 import type { Trace } from '../sim/trace';
+import { cleanName, sanitizeDoc, type Design } from '../design/doc';
 
 type Tx = PGliteInterface | Transaction;
 
@@ -325,4 +326,44 @@ export async function loadRun(db: Tx, boardId: string, runId: string): Promise<T
 
 export async function deleteRun(db: Tx, boardId: string, runId: string) {
   await db.query(`DELETE FROM runs WHERE board_id = $1 AND id = $2`, [boardId, runId]);
+}
+
+// ── Designs ────────────────────────────────────────────────────────────
+
+type DesignRow = { id: string; name: string; doc: unknown; updated_at: Date };
+const toDesign = (r: DesignRow): Design => ({
+  id: r.id,
+  name: r.name,
+  // Read back from a snapshot file: sanitised, never trusted.
+  doc: sanitizeDoc(r.doc),
+  updatedAt: new Date(r.updated_at).toISOString(),
+});
+
+/** Every design, most recently changed first. */
+export async function listDesigns(db: Tx): Promise<Design[]> {
+  const { rows } = await db.query<DesignRow>(`SELECT id, name, doc, updated_at FROM designs ORDER BY updated_at DESC, name, id`);
+  return rows.map(toDesign);
+}
+
+export async function loadDesign(db: Tx, id: string): Promise<Design | null> {
+  const { rows } = await db.query<DesignRow>(`SELECT id, name, doc, updated_at FROM designs WHERE id = $1`, [id]);
+  return rows[0] ? toDesign(rows[0]) : null;
+}
+
+/** Creates or replaces a design; the stored copy is sanitised like a loaded one. */
+export async function saveDesign(db: Tx, d: Pick<Design, 'id' | 'name' | 'doc'>): Promise<void> {
+  await db.query(
+    `INSERT INTO designs (id, name, doc) VALUES ($1, $2, $3)
+     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, doc = EXCLUDED.doc, updated_at = now()`,
+    [d.id, cleanName(d.name), JSON.stringify(sanitizeDoc(d.doc))],
+  );
+}
+
+export async function renameDesign(db: Tx, id: string, name: string): Promise<boolean> {
+  const { affectedRows } = await db.query(`UPDATE designs SET name = $2, updated_at = now() WHERE id = $1`, [id, cleanName(name)]);
+  return (affectedRows ?? 0) > 0;
+}
+
+export async function deleteDesign(db: Tx, id: string): Promise<void> {
+  await db.query(`DELETE FROM designs WHERE id = $1`, [id]);
 }

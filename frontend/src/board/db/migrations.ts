@@ -120,6 +120,21 @@ export const migrations: Migration[] = [
         CHECK (node_style IN ('card', 'icon'));
     `,
   },
+  {
+    version: 3,
+    name: 'designs',
+    sql: `
+      -- Logos and icons the user drew, kept as strokes and text so they can be
+      -- reopened. Not owned by a board: a component refers to one by id.
+      CREATE TABLE designs (
+        id         text PRIMARY KEY,
+        name       text NOT NULL,
+        doc        jsonb NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

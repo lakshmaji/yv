@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Board } from '../../types';
-import { openBoardDb, type BoardDb } from './client';
+import { dumpBoardDb, openBoardDb, type BoardDb } from './client';
 import {
   ancestorIds, boardExists, deleteBoard, deleteRun, insertBoard, listBoards, listRuns,
-  renameBoard,
+  renameBoard, deleteDesign, listDesigns, loadDesign, renameDesign, saveDesign,
   loadBoard, loadRun, parentFirst, saveBoard, saveRun,
 } from './repo';
 import type { Trace } from '../sim/trace';
@@ -198,5 +198,77 @@ describe('runs', () => {
     noWorkflow.workflows = undefined;
     await saveBoard(db, noWorkflow);
     expect(await loadRun(db, 'shop', 'a')).toBeNull();
+  });
+});
+
+describe('designs', () => {
+  let db: BoardDb;
+  beforeEach(async () => {
+    db = await openBoardDb();
+  });
+  afterEach(async () => {
+    await db.close();
+  });
+
+  const logo = {
+    id: 'logo',
+    name: 'Logo',
+    doc: { v: 1 as const, background: '#112233', items: [
+      { kind: 'stroke' as const, id: 's1', points: [1, 2, 30, 40], color: '#ffffff', width: 6 },
+      { kind: 'text' as const, id: 't1', x: 10, y: 100, text: 'yv', size: 40, color: '#ff8800', bold: true },
+    ] },
+  };
+
+  it('saves, loads and lists a design exactly', async () => {
+    await saveDesign(db, logo);
+    const got = await loadDesign(db, 'logo');
+    expect(got).toMatchObject({ id: 'logo', name: 'Logo', doc: logo.doc });
+    expect(got!.updatedAt).toMatch(/^\d{4}-/);
+    expect((await listDesigns(db)).map((d) => d.id)).toEqual(['logo']);
+  });
+
+  it('a second save replaces the first and moves it to the top', async () => {
+    await saveDesign(db, logo);
+    await saveDesign(db, { id: 'other', name: 'Other', doc: { v: 1, items: [] } });
+    await saveDesign(db, { ...logo, doc: { v: 1, items: [] } });
+    expect((await loadDesign(db, 'logo'))!.doc.items).toEqual([]);
+    expect((await listDesigns(db)).map((d) => d.id)).toEqual(['logo', 'other']);
+  });
+
+  const cleaning: { name: string; input: { name: string; doc: unknown }; check: (d: Awaited<ReturnType<typeof loadDesign>>) => void }[] = [
+    { name: 'a blank name gets a default', input: { name: '  ', doc: { items: [] } }, check: (d) => expect(d!.name).toBe('Untitled design') },
+    { name: 'a hostile colour is stored as black', input: { name: 'x', doc: { items: [{ kind: 'stroke', id: 'a', points: [0, 0], color: 'url(x)', width: 2 }] } }, check: (d) => expect(d!.doc.items[0]).toMatchObject({ color: '#000000' }) },
+    { name: 'unknown items are not stored', input: { name: 'x', doc: { items: [{ kind: 'image', href: 'http://evil' }] } }, check: (d) => expect(d!.doc.items).toEqual([]) },
+  ];
+  it.each(cleaning)('sanitises on save: $name', async ({ input, check }) => {
+    await saveDesign(db, { id: 'd', ...input } as Parameters<typeof saveDesign>[1]);
+    check(await loadDesign(db, 'd'));
+  });
+
+  it('sanitises on load what was written around the repo', async () => {
+    await db.query(`INSERT INTO designs (id, name, doc) VALUES ('raw', 'Raw', $1)`, [JSON.stringify({ items: [{ kind: 'text', id: 't', text: 'x'.repeat(500), x: 1e9, y: 0, size: 12, color: '#000' }] })]);
+    const d = (await loadDesign(db, 'raw'))!;
+    expect(d.doc.items[0]).toMatchObject({ x: 256 });
+    expect((d.doc.items[0] as { text: string }).text.length).toBe(64);
+  });
+
+  const ops: { name: string; run: () => Promise<unknown>; want: string[] }[] = [
+    { name: 'rename', run: () => renameDesign(db, 'logo', 'Brand mark'), want: ['Brand mark'] },
+    { name: 'rename a missing one changes nothing', run: () => renameDesign(db, 'ghost', 'x'), want: ['Logo'] },
+    { name: 'delete', run: () => deleteDesign(db, 'logo'), want: [] },
+    { name: 'delete a missing one is fine', run: () => deleteDesign(db, 'ghost'), want: ['Logo'] },
+  ];
+  it.each(ops)('$name', async ({ run, want }) => {
+    await saveDesign(db, logo);
+    await run();
+    expect((await listDesigns(db)).map((d) => d.name)).toEqual(want);
+  });
+
+  it('survives a snapshot round trip', async () => {
+    await saveDesign(db, logo);
+    const snap = await dumpBoardDb(db);
+    const again = await openBoardDb(snap);
+    expect((await loadDesign(again, 'logo'))!.doc).toEqual(logo.doc);
+    await again.close();
   });
 });

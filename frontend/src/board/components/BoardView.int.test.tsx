@@ -248,7 +248,7 @@ describe('icons and palette groups', () => {
     expect(card('Notification worker').querySelector('.node-badge')?.textContent).toBe('WRK');
   });
 
-  const groupNames = () => [...document.querySelectorAll('.palette-provider')].map((b) => b.textContent?.replace(/[▾▸\d]/g, '').trim());
+  const groupNames = () => [...document.querySelectorAll('.palette .palette-provider')].map((b) => b.textContent?.replace(/[▾▸\d]/g, '').trim());
   const itemNames = () => [...document.querySelectorAll('.palette-item .palette-label')].map((n) => n.textContent);
 
   it('AWS components sit in their own group, which collapses and expands', async () => {

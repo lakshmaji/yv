@@ -54,6 +54,7 @@ var Kinds = []string{
 var (
 	componentIDRe = regexp.MustCompile(`^[a-z0-9-]{1,48}$`)
 	iconNameRe    = regexp.MustCompile(`^[0-9a-f]{64}\.(svg|png|jpg|webp)$`)
+	designIDRe    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 )
 
 var iconMIME = map[string]string{
@@ -435,6 +436,16 @@ func ValidateComponent(c *models.CustomComponent, icons string) []string {
 			v.add("component: icon %q is not a stored icon name", c.Icon)
 		} else if _, err := os.Stat(filepath.Join(icons, c.Icon)); err != nil {
 			v.add("component: icon %q is not stored; choose the image again", c.Icon)
+		}
+	}
+	if c.Design != "" {
+		// The design lives in the board database, which Go cannot see; only
+		// the reference's shape is checked here.
+		if !designIDRe.MatchString(c.Design) {
+			v.add("component: design %q is not a design id", c.Design)
+		}
+		if c.Icon != "" {
+			v.add("component: has both an uploaded picture and a design; keep one")
 		}
 	}
 	return v.errs

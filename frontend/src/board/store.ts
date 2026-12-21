@@ -9,7 +9,9 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { batch, createMemo, createRoot, createSignal } from 'solid-js';
 import type { Board, BoardImportResult, CustomComponent, IconPick } from '../types';
-import { CUSTOM_PREFIX, setCustomComponents } from './catalog/custom';
+import { CUSTOM_PREFIX, customComponents, setCustomComponents, setDesignIcons } from './catalog/custom';
+import { cleanName, emptyDoc, type Design } from './design/doc';
+import { designDataUrl } from './design/svg';
 import type { Persister } from './db/persist';
 import * as repo from './db/repo';
 import { commit, EditError, redo, startHistory, undo, type EditOp, type History } from './model/edits';
@@ -127,7 +129,12 @@ export function createBoardStore(deps: BoardStoreDeps) {
 
     // ── boards ──────────────────────────────────────────────────────────
 
-    const refresh = async () => setBoards(await repo.listBoards(db));
+    const [designs, setDesigns] = createSignal<Design[]>([]);
+
+    const refresh = async () => {
+      setBoards(await repo.listBoards(db));
+      await loadDesigns();
+    };
 
     const resetView = () =>
       batch(() => {
@@ -371,6 +378,52 @@ export function createBoardStore(deps: BoardStoreDeps) {
       return rows;
     };
 
+    // ── designs: logos and icons the user drew ──────────────────────────
+
+    const loadDesigns = async () => {
+      const list = await repo.listDesigns(db);
+      batch(() => {
+        setDesigns(list);
+        // Components refer to a design by id and draw whatever it is now.
+        setDesignIcons(new Map(list.map((d) => [d.id, designDataUrl(d.doc)] as const)));
+      });
+    };
+
+    /** A new, empty design, not yet stored: the editor saves it. */
+    const draftDesign = (): Design => ({
+      id: newId('design', new Set(designs().map((d) => d.id))),
+      name: 'Untitled design',
+      doc: emptyDoc(),
+    });
+
+    const saveDesign = async (d: Pick<Design, 'id' | 'name' | 'doc'>) => {
+      try {
+        await repo.saveDesign(db, { ...d, name: cleanName(d.name) });
+        persister.schedule();
+        await loadDesigns();
+        return true;
+      } catch (e) {
+        fail(e, 'could not save the design: ');
+        return false;
+      }
+    };
+
+    const renameDesign = async (id: string, name: string) => {
+      if (!(await repo.renameDesign(db, id, name))) return false;
+      persister.schedule();
+      await loadDesigns();
+      return true;
+    };
+
+    /** Components that draw this design; they show their badge once it is gone. */
+    const designUsers = (id: string) => customComponents().filter((c) => c.design === id);
+
+    const deleteDesign = async (id: string) => {
+      await repo.deleteDesign(db, id);
+      persister.schedule();
+      await loadDesigns();
+    };
+
     // ── navigation ──────────────────────────────────────────────────────
 
     const drill = (id: string) => {
@@ -516,6 +569,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
       canEditComponents: !!components,
       loadComponents, saveComponent, deleteComponent, pickComponentIcon, componentUsage,
+      designs, loadDesigns, draftDesign, saveDesign, renameDesign, deleteDesign, designUsers,
     };
   });
 }

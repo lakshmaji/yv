@@ -250,7 +250,13 @@ Your own components are kept beside it, outside any board:
 | Path | Holds |
 |---|---|
 | `board-components/components.json` | each component's name, kind, level, group, badge, latency, protocols and default transforms |
-| `board-components/icons/<sha256>.<ext>` | their pictures, named by the hash of their bytes |
+| `board-components/icons/<sha256>.<ext>` | their uploaded pictures, named by the hash of their bytes |
+
+A component's picture is either an upload or a **design** drawn in yv. Designs
+are kept as strokes and text in the board database (the `designs` table), so
+they can be reopened and changed; a component names one by id (`design`), and
+redrawing it redraws every component and box that uses it. Like uploads, they
+stay on the machine that made them.
 
 A picture is SVG, PNG, JPEG or WebP, at most 512 KB. Raster formats are
 recognised by their content, not their file name. An SVG is refused if it

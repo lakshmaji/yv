@@ -271,6 +271,12 @@ namespace. A new bound type needs an alias there and a mirror in
   `frontend/scripts/fetch-board-icons.mjs` is the only place that knows where
   icons come from; files are named by catalog id, so swapping the source is a
   change to that script alone.
+- **Designs are referenced by id, never copied.** A component's `design`
+  names a row in PGlite's `designs` table and the catalog draws it as it is
+  now (`setDesignIcons`). Go cannot see that table, so it checks only the id's
+  shape. A design doc is sanitised on save *and* on load (`sanitizeDoc`) — the
+  snapshot is a file. The editor is plain SVG + pointer events on purpose: no
+  HTML-in-Canvas and no clipboard, so it is identical on WebKitGTK.
 - The simulation worker has its own copy of the registry and no list of the
   user's components; their latencies travel with each run
   (`SimOptions.latencies`).
