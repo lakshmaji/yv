@@ -15,7 +15,9 @@ breadcrumbs and `Esc` go back up.
   API Gateway, ALB/NLB, EKS, ECS, Lambda, RDS, DynamoDB, ElastiCache, S3, SQS,
   SNS, EventBridge, Kinesis, MSK, Cognito, Step Functions…) and generic ones
   (Traefik, Nginx, HTTP/gRPC services, WebSocket gateways, workers, cron jobs,
-  Kafka, RabbitMQ, Redis, Postgres, OIDC). Drag one onto the board; it arrives
+  Kafka, RabbitMQ, Redis, Postgres, OIDC), plus the clients a request starts
+  from — a user, desktop, web browser, Android phone, tablet, iPad and payment
+  terminal, drawn as line art. Drag one onto the board; it arrives
   with sensible behaviour — a cache looks up, a queue enqueues, Cognito checks
   the token. Components carry their real icons, grouped by provider and
   category; each board can be drawn as **cards** or as **icons only**, like an

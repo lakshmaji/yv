@@ -87,6 +87,8 @@ AWS: `aws.route53` `aws.cloudfront` `aws.waf` `aws.api-gateway` `aws.alb`
 `aws.msk` `aws.cognito` `aws.step-functions`.
 
 Generic: `generic.person` `generic.external-system` `generic.system`
+`generic.desktop` `generic.browser` `generic.android-phone` `generic.tablet`
+`generic.ipad` `generic.payment-terminal`
 `generic.traefik` `generic.nginx` `generic.http-service` `generic.grpc-service`
 `generic.ws-gateway` `generic.component` `generic.worker` `generic.cron-job`
 `generic.kafka` `generic.rabbitmq` `generic.nats` `generic.redis` `generic.postgres`

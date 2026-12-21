@@ -270,7 +270,10 @@ namespace. A new bound type needs an alias there and a mirror in
   gets a CSS plate (`PLATED` in `catalog/icons.ts`) instead of a recolour.
   `frontend/scripts/fetch-board-icons.mjs` is the only place that knows where
   icons come from; files are named by catalog id, so swapping the source is a
-  change to that script alone.
+  change to that script alone. yv's own line-art icons (devices, the user)
+  live in `frontend/scripts/board-icons/` and the script copies them — the
+  script empties `catalog/icons/` first, so a file added there by hand is
+  lost on the next run.
 - **Designs are referenced by id, never copied.** A component's `design`
   names a row in PGlite's `designs` table and the catalog draws it as it is
   now (`setDesignIcons`). Go cannot see that table, so it checks only the id's
