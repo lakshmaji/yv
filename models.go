@@ -43,6 +43,8 @@ type (
 	BoardElement      = models.BoardElement
 	BoardRelation     = models.BoardRelation
 	BoardPoint        = models.BoardPoint
+	BoardPort         = models.BoardPort
+	BoardRoute        = models.BoardRoute
 	Transform         = models.Transform
 	TransformOp       = models.TransformOp
 	Workflow          = models.Workflow

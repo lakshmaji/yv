@@ -120,7 +120,9 @@ same. yv says this before it exports such a board.
   label: INSERT order
   group: billing     # optional consumer group; see below
   color: "#d29922"   # optional arrow colour, #rgb or #rrggbb (quote it: # starts a YAML comment)
-  bend: { x: 0, y: -60 }   # optional: where the arrow's middle was pulled to
+  route:             # optional: the arrow drawn by hand; see below
+    from: { side: right, at: 0.5 }       # pin where it leaves: a side, and how far along it (0..1)
+    via: [{ x: -20, y: -60 }, { x: 20, y: -60 }]   # corners, from halfway between the boxes' centres
   transforms: [...]  # run on the packet as it crosses
 ```
 
@@ -158,17 +160,26 @@ as a frame round its children, and arranges them itself:
 - Arrows take their protocol's colour (http blue, grpc teal, nats green, queues
   and topics orange, databases and caches pink, …), listed in a legend. A
   relation's `color` overrides it; `edgeColors: plain` keeps only those.
-- **Bend an arrow by hand**: select it in Edit mode and drag the round grip.
-  The relation keeps `bend`, an offset from the point halfway between its two
-  boxes' centres, so the bend follows the boxes when they move. A straight
-  arrow passes through that point, a curved one curves through it, and a
-  bent (orthogonal) one moves its middle run there: up or down for an arrow
-  leaving a box's side, sideways for one leaving its top or bottom. A hand
-  bend ignores the boxes in its way and is never spread apart from its
-  neighbours. It applies wherever the arrow stands for that relation alone —
-  in the bird's-eye view, and at a level where it is not rolled up with
-  others. Double-click the grip, or **Straighten** in the inspector, to
-  remove it.
+- **Draw an arrow by hand** in Edit mode: press its line and drag, or select
+  it and use its handles — one per run on a bent (orthogonal) arrow, which
+  moves the run square to itself; one per corner on a straight or curved
+  arrow, plus a "+" half way along each span that adds a corner
+  (double-click a corner to remove it); and one at each end, which drags
+  round its box to any side. The relation keeps a `route`:
+  - `from` / `to` pin an end: a `side` (`left`, `right`, `top`, `bottom`)
+    and `at`, how far along that side, 0 to 1. An end left out is placed
+    automatically. A bent arrow pins both once drawn.
+  - `via` are the corners, as offsets from the point halfway between the two
+    boxes' centres, so the arrow follows when both boxes move.
+
+  A straight arrow is drawn through the corners, a curved one as a smooth
+  curve through them, and a bent one through them with right-angled elbows
+  wherever two corners are not square to each other. A drawn arrow ignores
+  the boxes in its way and is never spread apart from its neighbours. It
+  applies wherever the arrow stands for that relation alone — in the
+  bird's-eye view, and at a level where it is not rolled up with others.
+  **Reset route** in the inspector, or **Reset drawn arrows** in the Arrange
+  menu, hands it back to automatic.
 
 Bird's-eye positions are separate from `x`/`y`: arranging the bird's-eye view
 never moves anything in the Levels view. (The Arrange menu's **Arrange this
@@ -291,7 +302,9 @@ across the whole board), a `parentId`, `from`, `to` or `entry` that names no
 element, a relation from an element to itself, an unknown op, a transform with
 neither ops nor a script, a malformed relation `group` or `color`, an unknown
 `layout`, `edgeStyle` or `edgeColors`, a `birdsEye` position below 0 or above
-1,000,000, a `bend` more than 1,000,000 from the middle, and a `version` this build does not read.
+1,000,000, a `route` with an unknown side, an `at` outside 0..1, more than 64
+corners or a corner more than 1,000,000 from the middle, and a `version` this
+build does not read.
 
 ## Storage
 

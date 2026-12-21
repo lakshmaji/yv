@@ -79,7 +79,10 @@ func TestDocumentedExample(t *testing.T) {
 		rels[r.ID] = i
 	}
 	if r := b.Relations[rels["r-customer-gateway"]]; r.Protocol != "https" || r.Label != "POST /orders" || r.Color != "#bc8cff" ||
-		r.Bend == nil || *r.Bend != (models.BoardPoint{X: 0, Y: -60}) {
+		!reflect.DeepEqual(r.Route, &models.BoardRoute{
+			From: &models.BoardPort{Side: "right", At: 0.5},
+			Via:  []models.BoardPoint{{X: -20, Y: -60}, {X: 20, Y: -60}},
+		}) {
 		t.Errorf("r-customer-gateway: %+v", r)
 	}
 	groupCases := []struct{ id, mode, group string }{
