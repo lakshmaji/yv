@@ -257,8 +257,6 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 
 /* Replay dock */
 .replay-dock { border-top: 1px solid var(--border); background: var(--surface); display: grid; grid-template-rows: auto auto 200px; min-height: 0; }
-.replay-dock.collapsed { grid-template-rows: auto; }
-.replay-dock [hidden] { display: none; }
 .dock-bar { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px 4px; flex-wrap: wrap; }
 .dock-workflow, .dock-runs { display: flex; flex-direction: column; gap: 2px; min-width: 180px; }
 .dock-spacer { flex: 1; }

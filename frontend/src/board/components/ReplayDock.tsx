@@ -7,8 +7,7 @@ import FrameLog from './FrameLog';
 import PacketInspector from './PacketInspector';
 import ReplayControls from './ReplayControls';
 
-/** Collapsed, only the play controls stay: the replay can still be stepped. */
-export default function ReplayDock(p: { collapsed?: boolean }) {
+export default function ReplayDock() {
   const s = useBoard();
   const workflows = () => s.board()?.workflows ?? [];
 
@@ -25,8 +24,8 @@ export default function ReplayDock(p: { collapsed?: boolean }) {
   };
 
   return (
-    <section class="replay-dock" classList={{ collapsed: !!p.collapsed }} aria-label="Workflows and replay">
-      <div class="dock-bar" hidden={p.collapsed}>
+    <section class="replay-dock" aria-label="Workflows and replay">
+      <div class="dock-bar">
         <label class="dock-workflow">
           <span class="field-label">Workflow</span>
           <select
@@ -76,7 +75,7 @@ export default function ReplayDock(p: { collapsed?: boolean }) {
         </Show>
       </div>
       <ReplayControls />
-      <div class="dock-body" hidden={p.collapsed}>
+      <div class="dock-body">
         <FrameLog />
         <PacketInspector />
       </div>
