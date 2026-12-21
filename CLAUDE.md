@@ -290,6 +290,10 @@ namespace. A new bound type needs an alias there and a mirror in
   per-frame (progress, lit lanes, selection) out of the routing inputs or
   the cache never hits. A relation's `color` lands in an inline style (the
   legend), so it is validated as #rgb/#rrggbb in Go and in `updateRelation`.
+  A hand-drawn `route` is relative (pinned ends as side + fraction, corners
+  from the boxes' midpoint) so it survives the boxes moving; editing
+  (`render/connector.ts`) works on absolute controls and converts back with
+  `routeOf` on every pointer move, one coalesced undo per drag.
 - The simulation worker has its own copy of the registry and no list of the
   user's components; their latencies travel with each run
   (`SimOptions.latencies`).

@@ -40,10 +40,14 @@ breadcrumbs and `Esc` go back up.
   lay the open level out that way, and resets dragged boxes. Arrows can be
   straight, bent (right angles round the boxes, parallel runs spread apart)
   or curved, coloured by protocol family with a key in the corner; any
-  connection can take its own colour in the inspector. In Edit mode a
-  selected arrow has a round grip: drag it to pull the line off its
-  neighbours (saved; double-click to straighten). All of it is saved
-  with the board and exported in its YAML.
+  connection can take its own colour in the inspector. In Edit mode an
+  arrow can be drawn by hand, the way diagram editors do it: press its line
+  and drag it; a selected arrow shows a handle on each run (bent arrows) or
+  each corner, with a "+" half way along each span to add one (straight and
+  curved; double-click a corner to remove it), and a handle at each end to
+  drag round its box to any side. Saved per connection; **Reset route** in
+  the inspector, or **Reset drawn arrows** in Arrange, hands it back to
+  automatic. All of it is saved with the board and exported in its YAML.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
   the rest; select a box to light every arrow in and out of it. `Esc` or a
   click on empty canvas lets go.
