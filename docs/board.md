@@ -155,11 +155,13 @@ as a frame round its children, and arranges them itself:
   the boxes in its way; `curved` draws a smooth curve leaving and entering each
   box square on. Packets in a replay follow the drawn path.
 - Arrows take their protocol's colour (http blue, grpc teal, nats green, queues
-  and topics orange, databases and caches red, …), listed in a legend. A
+  and topics orange, databases and caches pink, …), listed in a legend. A
   relation's `color` overrides it; `edgeColors: plain` keeps only those.
 
 Bird's-eye positions are separate from `x`/`y`: arranging the bird's-eye view
-never moves anything in the Levels view.
+never moves anything in the Levels view. (The Arrange menu's **Arrange this
+level** is the exception by design: it writes `x`/`y` for the open level,
+using the same preset, as one undoable step.)
 
 ## Transforms
 
