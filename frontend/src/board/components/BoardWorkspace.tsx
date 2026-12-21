@@ -10,12 +10,51 @@ import Inspector from './Inspector';
 import { boardKeydown } from './keyboard';
 import Notice from './Notice';
 import Palette from './Palette';
+import { localPanels, type PanelControl } from './panels';
+import type { BoardSide } from '../../types';
 import DesignsPanel from './DesignsPanel';
 import ReplayDock from './ReplayDock';
 import Toolbar from './Toolbar';
 
-export default function BoardWorkspace(p: { store: BoardStore; active: () => boolean }) {
+const SIDE_LABEL: Record<BoardSide, string> = { left: 'boards and components', right: 'inspector', bottom: 'replay panel' };
+// A window outline with the panel's side filled in: solid when shown.
+const SIDE_FILL: Record<BoardSide, { x: number; y: number; w: number; h: number }> = {
+  left: { x: 2, y: 2, w: 5, h: 12 },
+  right: { x: 9, y: 2, w: 5, h: 12 },
+  bottom: { x: 2, y: 9, w: 12, h: 5 },
+};
+
+function SideIcon(p: { side: BoardSide }) {
+  const f = SIDE_FILL[p.side];
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="none" stroke="currentColor" />
+      <rect x={f.x} y={f.y} width={f.w} height={f.h} rx="1" fill="currentColor" class="side-fill" />
+    </svg>
+  );
+}
+
+function PanelToggle(p: { panels: PanelControl; side: BoardSide }) {
+  const hidden = () => p.panels.collapsed(p.side);
+  return (
+    <button
+      class="icon-btn panel-toggle"
+      classList={{ off: hidden() }}
+      aria-pressed={!hidden()}
+      aria-label={`${hidden() ? 'Show' : 'Hide'} the ${SIDE_LABEL[p.side]}`}
+      title={`${hidden() ? 'Show' : 'Hide'} the ${SIDE_LABEL[p.side]}`}
+      onClick={() => p.panels.toggle(p.side)}
+    >
+      <SideIcon side={p.side} />
+    </button>
+  );
+}
+
+export default function BoardWorkspace(p: { store: BoardStore; active: () => boolean; panels?: PanelControl }) {
   const s = p.store;
+  const panels = p.panels ?? localPanels();
+  // With no board open the list of boards is the only way in, so it stays.
+  const hideLeft = () => !!s.board() && panels.collapsed('left');
   const onKey = (e: KeyboardEvent) => {
     if (p.active() && boardKeydown(s, e)) e.preventDefault();
   };
@@ -24,8 +63,11 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
 
   return (
     <BoardContext.Provider value={s}>
-      <div class="board-view" classList={{ 'no-board': !s.board() }}>
-        <div class="board-side">
+      <div
+        class="board-view"
+        classList={{ 'no-board': !s.board(), 'collapse-left': hideLeft(), 'collapse-right': panels.collapsed('right') }}
+      >
+        <div class="board-side" hidden={hideLeft()}>
           <BoardList />
           <Show when={s.board()}>
             <Palette />
@@ -35,8 +77,13 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
         <div class="board-center">
           <header class="board-header">
             <Show when={s.board()} fallback={<span class="board-title">yv board</span>}>
+              <PanelToggle panels={panels} side="left" />
               <Breadcrumbs />
               <Toolbar />
+              <span class="panel-toggles">
+                <PanelToggle panels={panels} side="bottom" />
+                <PanelToggle panels={panels} side="right" />
+              </span>
             </Show>
           </header>
           <Notice />
@@ -56,10 +103,10 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
             }
           >
             <BoardCanvas />
-            <ReplayDock />
+            <ReplayDock collapsed={panels.collapsed('bottom')} />
           </Show>
         </div>
-        <Show when={s.board()}>
+        <Show when={s.board() && !panels.collapsed('right')}>
           <Inspector />
         </Show>
       </div>

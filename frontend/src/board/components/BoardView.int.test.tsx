@@ -435,3 +435,48 @@ describe("the user's own components", () => {
     await waitFor(() => expect(exported).toBe(2));
   });
 });
+
+describe('collapsible panels', () => {
+  const shown = () => ({
+    left: !document.querySelector<HTMLElement>('.board-side')!.hidden,
+    right: !!document.querySelector('.inspector'),
+    bottom: !document.querySelector<HTMLElement>('.dock-body')!.hidden,
+  });
+  const toggle = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+
+  const cases: { name: string; clicks: RegExp[]; want: { left: boolean; right: boolean; bottom: boolean } }[] = [
+    { name: 'all shown by default', clicks: [], want: { left: true, right: true, bottom: true } },
+    { name: 'hide the left panel', clicks: [/Hide the boards and components/], want: { left: false, right: true, bottom: true } },
+    { name: 'hide the inspector', clicks: [/Hide the inspector/], want: { left: true, right: false, bottom: true } },
+    { name: 'hide the replay panel', clicks: [/Hide the replay panel/], want: { left: true, right: true, bottom: false } },
+    { name: 'hide all three', clicks: [/Hide the boards/, /Hide the inspector/, /Hide the replay/], want: { left: false, right: false, bottom: false } },
+    { name: 'hide then show again', clicks: [/Hide the inspector/, /Show the inspector/], want: { left: true, right: true, bottom: true } },
+  ];
+  it.each(cases)('$name', async ({ clicks, want }) => {
+    await openSample();
+    for (const c of clicks) toggle(c);
+    expect(shown()).toEqual(want);
+  });
+
+  it('a folded replay panel keeps the play controls', async () => {
+    await openSample();
+    toggle(/Hide the replay panel/);
+    expect(screen.getByRole('button', { name: 'Step forward' })).toBeTruthy();
+    expect(document.querySelector<HTMLElement>('.dock-bar')!.hidden).toBe(true);
+  });
+
+  it('the boards list comes back when no board is open', async () => {
+    await openSample();
+    toggle(/Hide the boards and components/);
+    await store.close();
+    await waitFor(() => expect(document.querySelector<HTMLElement>('.board-side')!.hidden).toBe(false));
+  });
+
+  it('toggle buttons say whether their panel is shown', async () => {
+    await openSample();
+    const btn = screen.getByRole('button', { name: /Hide the inspector/ });
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(btn);
+    expect(screen.getByRole('button', { name: /Show the inspector/ }).getAttribute('aria-pressed')).toBe('false');
+  });
+});
