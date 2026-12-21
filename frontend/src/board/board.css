@@ -154,7 +154,11 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .board-layer { position: absolute; inset: 0; pointer-events: none; }
 .board-surface[data-renderer='html-in-canvas'] { pointer-events: auto; width: 100%; height: 100%; }
 .board-nodes { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.node-slot { position: absolute; }
+/* A slot is only a positioner: the box inside takes the pointer, the slot
+   never does. Otherwise a frame's slot (bird's-eye) swallows every click on
+   the arrows drawn inside it, and no arrow there can be selected. */
+.node-slot { position: absolute; pointer-events: none; }
+.node-slot > .node-card:not(.node-group) { pointer-events: auto; }
 .board-surface[data-renderer='html-in-canvas'] .node-slot { position: static; }
 .board-hint { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); color: var(--muted); pointer-events: none; text-align: center; }
 .board-hint-packet { top: auto; bottom: 12px; pointer-events: auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; color: var(--text); }
@@ -441,3 +445,12 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .node-card.linked:not(.selected) { box-shadow: 0 0 0 2px var(--accent); }
 .node-card[data-style='icon'].linked:not(.selected) { box-shadow: none; }
 .node-card[data-style='icon'].linked:not(.selected) .node-icon-wrap { box-shadow: 0 0 0 2px var(--accent); border-radius: 8px; }
+
+/* The grip on a selected arrow (Edit mode): drag to bend, double-click to straighten. */
+.bend-handle {
+  position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; z-index: 5;
+  border-radius: 50%; background: var(--bg); border: 2px solid var(--accent);
+  cursor: grab; touch-action: none;
+}
+.bend-handle.bent { background: var(--accent); }
+.bend-handle:active { cursor: grabbing; }
