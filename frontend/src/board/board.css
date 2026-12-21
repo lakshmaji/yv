@@ -360,3 +360,34 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .de-previews img[width='16'] { width: 16px; height: 16px; border-radius: 2px; }
 .de-previews img[width='32'] { width: 32px; height: 32px; border-radius: 4px; }
 @media (max-width: 720px) { .de-body { flex-direction: column; } .de-side { width: 100%; } }
+
+/* ── bird's-eye: groups as dashed frames, a different border per depth ─── */
+.node-card.node-group {
+  --frame: #58a6ff;
+  /* Plain first: an older WebKitGTK without color-mix() keeps this one. */
+  background: transparent;
+  background: color-mix(in srgb, var(--frame) 5%, transparent);
+  border: 2px dashed var(--frame);
+  border-radius: 12px;
+  box-shadow: none;
+  padding: 0;
+  /* The inside lets the pointer through to children and to the background. */
+  pointer-events: none;
+}
+.node-group[data-depth='0'] { --frame: #58a6ff; border-style: dashed; border-width: 2px; }
+.node-group[data-depth='1'] { --frame: #a371f7; border-style: dotted; border-width: 3px; }
+.node-group[data-depth='2'] { --frame: #3fb950; border-style: dashed; border-width: 1.5px; }
+.node-group[data-depth='3'] { --frame: #d29922; border-style: double; border-width: 4px; }
+.node-group[data-depth='4'] { --frame: #db61a2; border-style: dotted; border-width: 2px; }
+.node-group[data-depth='5'] { --frame: #8b949e; border-style: dashed; border-width: 1px; }
+.node-group .group-head {
+  pointer-events: auto; cursor: pointer;
+  display: flex; align-items: center; gap: 6px;
+  height: 34px; padding: 0 10px;
+  color: var(--frame); font-size: 12px; font-weight: 600;
+}
+.node-group .group-head .node-name { color: var(--text); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node-group .group-head .node-level { margin-left: auto; color: var(--frame); }
+.node-group.selected { box-shadow: 0 0 0 2px color-mix(in srgb, var(--frame) 45%, transparent); }
+.node-group.packet-here { background: color-mix(in srgb, var(--frame) 14%, transparent); }
+.palette-note { padding: 6px 12px 0; }

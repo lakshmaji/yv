@@ -1,0 +1,159 @@
+// The bird's-eye view end to end under jsdom: real PGlite, store and
+// simulator, the DOM-overlay renderer; only Go is faked.
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openBoardDb, type BoardDb } from '../db/client';
+import { createPersister } from '../db/persist';
+import { simulate } from '../sim/engine';
+import { functionEvaluator } from '../sim/evaluator';
+import { createBoardStore, type BoardStore } from '../store';
+import BoardWorkspace from './BoardWorkspace';
+import { boardKeydown } from './keyboard';
+
+let db: BoardDb;
+let store: BoardStore;
+
+beforeEach(async () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  db = await openBoardDb();
+  store = createBoardStore({
+    db,
+    persister: createPersister({ dump: async () => '', save: async () => 'ok', delayMs: 60_000 }),
+    sim: { run: async (b, w) => simulate(b, w, { evaluator: functionEvaluator() }) },
+    bridge: { ImportBoard: async () => ({}), ExportBoard: async () => '' },
+    saveDelayMs: 60_000,
+    rerunDelayMs: 1,
+  });
+  await store.refresh();
+  render(() => <BoardWorkspace store={store} active={() => true} />);
+  fireEvent.click(await screen.findByText('Open the AWS sample'));
+  await waitFor(() => expect(store.board()?.elements.length).toBeGreaterThan(0));
+});
+afterEach(async () => {
+  cleanup();
+  vi.restoreAllMocks();
+  store.dispose();
+  await db.close();
+});
+
+const viewButton = (name: RegExp) => within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name });
+const birdseye = () => fireEvent.click(viewButton(/Bird's-eye/));
+const nodeIds = () => [...document.querySelectorAll<HTMLElement>('[data-node-id]')].map((n) => n.dataset.nodeId!);
+const frameOf = (id: string) => document.querySelector<HTMLElement>(`.node-group[data-node-id="${id}"]`);
+const head = (id: string) => frameOf(id)!.querySelector<HTMLElement>('.group-head')!;
+const leaf = (id: string) => document.querySelector<HTMLElement>(`.node-card:not(.node-group)[data-node-id="${id}"]`);
+
+describe("switching to bird's-eye", () => {
+  it('shows every element of the board at once, down to code', async () => {
+    birdseye();
+    await waitFor(() => expect(nodeIds().sort()).toEqual(store.board()!.elements.map((e) => e.id).sort()));
+    expect(leaf('checkout-handler')).not.toBeNull(); // the deepest leaf in the sample
+    expect(viewButton(/Bird's-eye/).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('draws each group as a frame whose border depth matches its nesting', () => {
+    birdseye();
+    const h = store.hierarchy();
+    const depthOf = (id: string): number => {
+      const p = h.byId.get(id)!.parentId;
+      return p ? depthOf(p) + 1 : 0;
+    };
+    const frames = [...document.querySelectorAll<HTMLElement>('.node-group')];
+    expect(frames.length).toBeGreaterThan(0);
+    for (const f of frames) expect(Number(f.dataset.depth)).toBe(Math.min(depthOf(f.dataset.nodeId!), 5));
+    // Every group is a frame, and no leaf is.
+    const groups = [...h.byId.keys()].filter((id) => h.children.get(id)?.length).sort();
+    expect(frames.map((f) => f.dataset.nodeId).sort()).toEqual(groups);
+    // Three levels of nesting in the sample, so at least three border styles.
+    expect(new Set(frames.map((f) => f.dataset.depth)).size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('parents come before children in the DOM, so children are drawn on top', () => {
+    birdseye();
+    const ids = nodeIds();
+    for (const e of store.board()!.elements.filter((x) => x.parentId)) {
+      expect(ids.indexOf(e.parentId!), `${e.parentId} before ${e.id}`).toBeLessThan(ids.indexOf(e.id));
+    }
+  });
+
+  it('says where you are in the breadcrumbs, and the board crumb goes back', () => {
+    birdseye();
+    expect(screen.getByText(/Bird's-eye · every level/)).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Level' })).getByRole('button', { name: store.board()!.name }));
+    expect(store.view()).toBe('levels');
+  });
+});
+
+describe("in bird's-eye", () => {
+  it('a click selects, it never opens', () => {
+    birdseye();
+    fireEvent.click(head('shop'));
+    expect(store.selection()).toEqual({ kind: 'element', id: 'shop' });
+    expect(store.view()).toBe('birdseye');
+    fireEvent.click(leaf('checkout-handler')!);
+    expect(store.selection()).toEqual({ kind: 'element', id: 'checkout-handler' });
+  });
+
+  const opens: { name: string; target: () => HTMLElement; focus: string; selection: unknown }[] = [
+    { name: 'double-clicking a group opens levels inside it', target: () => head('eks'), focus: 'eks', selection: null },
+    { name: 'double-clicking a leaf opens its level with it selected', target: () => leaf('checkout-handler')!, focus: 'orders', selection: { kind: 'element', id: 'checkout-handler' } },
+  ];
+  it.each(opens)('$name', ({ target, focus, selection }) => {
+    birdseye();
+    fireEvent.dblClick(target());
+    expect(store.view()).toBe('levels');
+    expect(store.focus()).toBe(focus);
+    expect(store.selection()).toEqual(selection);
+  });
+
+  it('is read-only: no connection ports, no adding from the palette, Delete does nothing', () => {
+    store.setMode('edit');
+    birdseye();
+    expect(document.querySelector('.node-port')).toBeNull();
+    const item = within(document.querySelector<HTMLElement>('.palette')!).getByRole('button', { name: /^S3/ }) as HTMLButtonElement;
+    expect(item.disabled).toBe(true);
+    expect(screen.getByText(/Bird's-eye is read-only/)).toBeTruthy();
+    expect(store.place('aws.s3')).toBeNull();
+    const before = store.board()!.elements.length;
+    fireEvent.click(leaf('checkout-handler')!);
+    fireEvent.keyDown(document, { key: 'Delete' });
+    expect(store.board()!.elements.length).toBe(before);
+  });
+
+  it('Escape goes back to levels, where the level was', () => {
+    fireEvent.click(document.querySelector<HTMLElement>('[data-node-id="shop"]')!);
+    expect(store.focus()).toBe('shop');
+    birdseye();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(store.view()).toBe('levels');
+    expect(store.focus()).toBe('shop');
+  });
+
+  const keys: { name: string; key: KeyboardEventInit; edit?: boolean; handled: boolean; view: string }[] = [
+    { name: 'Escape returns to levels', key: { key: 'Escape' }, handled: true, view: 'levels' },
+    { name: 'Delete in edit mode is refused', key: { key: 'Delete' }, edit: true, handled: false, view: 'birdseye' },
+    { name: 'Backspace in edit mode is refused', key: { key: 'Backspace' }, edit: true, handled: false, view: 'birdseye' },
+    { name: 'undo still works', key: { key: 'z', metaKey: true }, handled: true, view: 'birdseye' },
+  ];
+  it.each(keys)('key: $name', ({ key, edit, handled, view }) => {
+    if (edit) store.setMode('edit');
+    birdseye();
+    fireEvent.click(leaf('checkout-handler')!);
+    expect(boardKeydown(store, new KeyboardEvent('keydown', key))).toBe(handled);
+    expect(store.view()).toBe(view);
+  });
+
+  it('a replay keeps the packet on a visible box at every frame, with no level changes', async () => {
+    store.setFollow(true);
+    birdseye();
+    const wf = store.board()!.workflows![0];
+    await store.runWorkflow(wf.id);
+    const frames = store.trace()!.frames.length;
+    expect(frames).toBeGreaterThan(3);
+    for (let i = 0; i < Math.min(frames, 25); i++) {
+      store.replay({ type: 'jumpTo', index: i });
+      expect(store.focus()).toBeNull();
+      await waitFor(() => expect(document.querySelectorAll('.packet-here').length).toBe(1));
+    }
+  });
+});

@@ -19,6 +19,20 @@ export default function Toolbar() {
         <button classList={{ on: s.mode() === 'view' }} onClick={() => s.setMode('view')} title="Click a box to open it">View</button>
         <button classList={{ on: s.mode() === 'edit' }} onClick={() => s.setMode('edit')} title="Click selects, double-click opens, drag moves">Edit</button>
       </div>
+      <div class="seg" role="group" aria-label="View">
+        <button
+          classList={{ on: s.view() === 'levels' }}
+          aria-pressed={s.view() === 'levels'}
+          onClick={() => s.setView('levels')}
+          title="One level at a time; click a box to open it"
+        >⊟ Levels</button>
+        <button
+          classList={{ on: s.view() === 'birdseye' }}
+          aria-pressed={s.view() === 'birdseye'}
+          onClick={() => s.setView('birdseye')}
+          title="Every level at once, each group framed round what is inside it (read-only; Esc goes back)"
+        >⊞ Bird's-eye</button>
+      </div>
       <div class="seg" role="group" aria-label="Box style">
         <button
           classList={{ on: (s.board()?.nodeStyle ?? 'card') === 'card' }}
@@ -33,7 +47,7 @@ export default function Toolbar() {
           title="Icons only, named underneath — like an AWS architecture diagram"
         >◈ Icons</button>
       </div>
-      <button class="icon-btn" disabled={!s.focus()} onClick={() => s.up()} title="Up a level (Esc)">↑</button>
+      <button class="icon-btn" disabled={!s.focus() || s.view() === 'birdseye'} onClick={() => s.up()} title="Up a level (Esc)">↑</button>
       <button class="icon-btn" disabled={!s.canUndo()} onClick={() => s.undo()} title={`Undo (${mod}Z)`}>↶</button>
       <button class="icon-btn" disabled={!s.canRedo()} onClick={() => s.redo()} title={`Redo (${mod}⇧Z)`}>↷</button>
       <button class="text-btn" onClick={exportBoard} title="Export as YAML">Export</button>

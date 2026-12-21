@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import type { BoardElement } from '../../types';
+import { DEFAULT_SIZE } from '../catalog/registry';
+import { buildHierarchy } from '../model/hierarchy';
+import { sampleBoard, type SampleId } from '../sample';
+import type { Rect } from './geometry';
+import { FRAME, layoutNested, packRows, type NestedBox } from './nested';
+
+const el = (id: string, extra: Partial<BoardElement> = {}): BoardElement => ({ id, level: 'container', name: id, ...extra });
+const nested = (els: BoardElement[]) => layoutNested(buildHierarchy(els));
+const byId = (boxes: NestedBox[]) => new Map(boxes.map((b) => [b.id, b]));
+
+const inside = (a: Rect, b: Rect) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+const overlap = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+describe('packRows', () => {
+  const size = (w = 100, h = 50) => ({ w, h });
+  const cases: {
+    name: string;
+    order: { id: string; x: number; y: number; h: number }[];
+    sizes?: Record<string, { w: number; h: number }>;
+    want: Record<string, { x: number; y: number }>;
+  }[] = [
+    { name: 'one box at the origin', order: [{ id: 'a', x: 500, y: 300, h: 50 }], want: { a: { x: 0, y: 0 } } },
+    {
+      name: 'a row keeps left-to-right order',
+      order: [{ id: 'b', x: 400, y: 0, h: 50 }, { id: 'a', x: 0, y: 10, h: 50 }],
+      want: { a: { x: 0, y: 0 }, b: { x: 140, y: 0 } },
+    },
+    {
+      name: 'clearly lower starts a new row',
+      order: [{ id: 'a', x: 0, y: 0, h: 50 }, { id: 'b', x: 0, y: 200, h: 50 }],
+      want: { a: { x: 0, y: 0 }, b: { x: 0, y: 90 } },
+    },
+    {
+      name: 'a row is as tall as its tallest box',
+      order: [{ id: 'a', x: 0, y: 0, h: 50 }, { id: 'big', x: 300, y: 5, h: 50 }, { id: 'c', x: 0, y: 400, h: 50 }],
+      sizes: { big: size(100, 300) },
+      want: { a: { x: 0, y: 0 }, big: { x: 140, y: 0 }, c: { x: 0, y: 340 } },
+    },
+    {
+      name: 'a wide grown frame pushes its neighbour along',
+      order: [{ id: 'wide', x: 0, y: 0, h: 50 }, { id: 'b', x: 250, y: 0, h: 50 }],
+      sizes: { wide: size(800, 50) },
+      want: { wide: { x: 0, y: 0 }, b: { x: 840, y: 0 } },
+    },
+  ];
+  it.each(cases)('$name', ({ order, sizes = {}, want }) => {
+    const all = new Map(order.map((o) => [o.id, sizes[o.id] ?? size()]));
+    expect(Object.fromEntries(packRows(order, all))).toEqual(want);
+  });
+});
+
+describe('layoutNested', () => {
+  it('an empty board is empty', () => expect(nested([])).toEqual([]));
+
+  it('a leaf keeps its own size', () => {
+    const [b] = nested([el('a', { x: 0, y: 0, w: 220, h: 100 })]);
+    expect(b).toEqual({ id: 'a', rect: { x: 0, y: 0, w: 220, h: 100 }, depth: 0, group: false });
+  });
+
+  it('a leaf with no size gets the default', () => {
+    expect(nested([el('a')])[0].rect).toMatchObject({ w: DEFAULT_SIZE.w, h: DEFAULT_SIZE.h });
+  });
+
+  it('a group frames its child with padding and a name strip', () => {
+    const m = byId(nested([el('g', { x: 0, y: 0 }), el('c', { parentId: 'g', x: 300, y: 300, w: 200, h: 96 })]));
+    expect(m.get('g')).toMatchObject({ group: true, depth: 0 });
+    expect(m.get('c')!.rect).toEqual({ x: FRAME.pad, y: FRAME.head + FRAME.pad, w: 200, h: 96 });
+    expect(m.get('g')!.rect).toEqual({ x: 0, y: 0, w: 200 + 2 * FRAME.pad, h: 96 + 2 * FRAME.pad + FRAME.head });
+  });
+
+  it('a frame is never narrower than the element itself', () => {
+    const m = byId(nested([el('g', { w: 600 }), el('c', { parentId: 'g', w: 100, h: 50 })]));
+    expect(m.get('g')!.rect.w).toBe(600);
+  });
+
+  const depths: { name: string; els: BoardElement[]; want: Record<string, [number, boolean]> }[] = [
+    { name: 'flat', els: [el('a'), el('b')], want: { a: [0, false], b: [0, false] } },
+    {
+      name: 'three deep',
+      els: [el('sys'), el('ctr', { parentId: 'sys' }), el('cmp', { parentId: 'ctr' }), el('code', { parentId: 'cmp' })],
+      want: { sys: [0, true], ctr: [1, true], cmp: [2, true], code: [3, false] },
+    },
+    { name: 'a dangling parent sits at the top', els: [el('orphan', { parentId: 'ghost' })], want: { orphan: [0, false] } },
+  ];
+  it.each(depths)('depth and grouping: $name', ({ els, want }) => {
+    const got = Object.fromEntries(nested(els).map((b) => [b.id, [b.depth, b.group]]));
+    expect(got).toEqual(want);
+  });
+
+  it('draws parents before their children', () => {
+    const boxes = nested([el('c', { parentId: 'g' }), el('d', { parentId: 'c' }), el('g')]);
+    expect(boxes.map((b) => b.id)).toEqual(['g', 'c', 'd']);
+  });
+
+  it('does not change the elements it was given', () => {
+    const els = [el('g', { x: 5, y: 6 }), el('c', { parentId: 'g', x: 700, y: 800 })];
+    const before = JSON.stringify(els);
+    nested(els);
+    expect(JSON.stringify(els)).toBe(before);
+  });
+
+  // The invariants, on the boards people actually open first.
+  const samples: SampleId[] = ['aws', 'chat'];
+  describe.each(samples)('the %s sample', (id) => {
+    const board = sampleBoard(id);
+    const h = buildHierarchy(board.elements);
+    const boxes = layoutNested(h);
+    const m = byId(boxes);
+
+    it('shows every element exactly once', () => {
+      expect(boxes.map((b) => b.id).sort()).toEqual(board.elements.map((e) => e.id).sort());
+    });
+
+    it('puts every child inside its parent, below the name strip', () => {
+      for (const e of board.elements.filter((x) => x.parentId)) {
+        const parent = m.get(e.parentId!)!.rect;
+        const content = { x: parent.x, y: parent.y + FRAME.head, w: parent.w, h: parent.h - FRAME.head };
+        expect(inside(m.get(e.id)!.rect, content), `${e.id} inside ${e.parentId}`).toBe(true);
+      }
+    });
+
+    it('never overlaps siblings', () => {
+      const siblings = new Map<string, NestedBox[]>();
+      for (const e of board.elements) {
+        const k = e.parentId ?? '';
+        siblings.set(k, [...(siblings.get(k) ?? []), m.get(e.id)!]);
+      }
+      for (const list of siblings.values()) {
+        for (let i = 0; i < list.length; i++) {
+          for (let j = i + 1; j < list.length; j++) {
+            expect(overlap(list[i].rect, list[j].rect), `${list[i].id} / ${list[j].id}`).toBe(false);
+          }
+        }
+      }
+    });
+
+    it('a child is one deeper than its parent', () => {
+      for (const e of board.elements.filter((x) => x.parentId)) {
+        expect(m.get(e.id)!.depth).toBe(m.get(e.parentId!)!.depth + 1);
+      }
+    });
+  });
+});

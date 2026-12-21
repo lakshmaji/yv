@@ -60,6 +60,9 @@ export interface Notice {
 
 export type Mode = 'view' | 'edit';
 
+/** One level at a time, or every level at once as nested frames (read-only). */
+export type View = 'levels' | 'birdseye';
+
 export type BoardStore = ReturnType<typeof createBoardStore>;
 
 export function createBoardStore(deps: BoardStoreDeps) {
@@ -72,6 +75,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const [focus, setFocus] = createSignal<FocusId>(null);
     const [selection, setSelection] = createSignal<Scope | null>(null);
     const [mode, setMode] = createSignal<Mode>('view');
+    const [view, setView] = createSignal<View>('levels');
     const [notice, setNotice] = createSignal<Notice | null>(null);
 
     const [trace, setTrace] = createSignal<Trace | null>(null);
@@ -309,6 +313,8 @@ export function createBoardStore(deps: BoardStoreDeps) {
 
     /** Adds a catalog component inside the current focus. Returns its id. */
     const place = (entryId: string, at?: Point): string | null => {
+      // Bird's-eye positions are computed, not stored: nothing is placed there.
+      if (view() === 'birdseye') return null;
       const b = board();
       const entry = getEntry(entryId);
       if (!b || !entry) return null;
@@ -447,6 +453,21 @@ export function createBoardStore(deps: BoardStoreDeps) {
       return true;
     };
 
+    /**
+     * From the bird's-eye view back to levels, at the element: inside it if it
+     * is a group, else at its level with it selected.
+     */
+    const openFromBirdseye = (id: string) => {
+      const h = hierarchy();
+      if (!h.byId.has(id)) return;
+      const group = !!h.children.get(id)?.length;
+      batch(() => {
+        setView('levels');
+        setFocus(group ? id : parentOf(h, id));
+        setSelection(group ? null : { kind: 'element', id });
+      });
+    };
+
     const focusTo = (id: FocusId) => setFocus(id !== null && !hierarchy().byId.has(id) ? null : id);
 
     // ── workflows and replay ────────────────────────────────────────────
@@ -549,7 +570,8 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const replay = (a: TimelineAction) => {
       setTimeline((s) => timelineReducer(s, a));
       const f = frame();
-      if (follow() && f) {
+      // Bird's-eye shows every box already; following would only change the level view behind it.
+      if (follow() && f && view() !== 'birdseye') {
         const want = focusShowing(hierarchy(), f.to && (f.kind === 'descend' || f.kind === 'send') ? f.to : f.at);
         if (want !== focus()) setFocus(want);
       }
@@ -558,10 +580,10 @@ export function createBoardStore(deps: BoardStoreDeps) {
     return {
       dispose,
       // state
-      boards, board, history, hierarchy, focus, selection, mode, notice, canUndo, canRedo,
+      boards, board, history, hierarchy, focus, selection, mode, view, notice, canUndo, canRedo,
       trace, timeline, frame, activeWorkflow, runs, running, follow, autoRerun,
       // setters for plain UI state
-      setMode, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
+      setMode, setView: (v: View) => setView(v), openFromBirdseye, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
       // actions
       refresh, open, close, create, createSample, rename, remove, importFile, exportCurrent,
       edit, undo: doUndo, redo: doRedo, flush, place, setPlacementHint, transformIds,
