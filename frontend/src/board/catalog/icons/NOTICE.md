@@ -49,6 +49,7 @@ optimising, recolouring, cropping — is a derivative. Re-run the script instead
 | `generic.cron-job.svg` | CronJob (thesvg `k8s-cronjob`) | Apache-2.0 | https://kubernetes.io |
 | `generic.kafka.svg` | Apache Kafka (thesvg `apache-kafka`) | Apache-2.0 | https://kafka.apache.org/ |
 | `generic.rabbitmq.svg` | RabbitMQ (thesvg `rabbitmq`) | CC0-1.0 | https://www.rabbitmq.com |
+| `generic.nats.svg` | NATS.io (thesvg `natsdotio`) | CC0-1.0 | https://github.com/cncf/artwork/blob/88bc5e7a0cc7f3770ba6edddc92e1ab8a6006171/projects/nats/icon/black/nats-icon-black.svg |
 | `generic.redis.svg` | Redis (thesvg `redis`) | CC0-1.0 | https://redis.io/ |
 | `generic.postgres.svg` | PostgreSQL (thesvg `postgresql`) | CC0-1.0 | https://www.postgresql.org/ |
 | `generic.oidc.svg` | OpenID (thesvg `openid`) | CC0-1.0 | https://openid.net/add-openid/logos/ |

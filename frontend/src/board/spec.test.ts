@@ -25,6 +25,20 @@ describe('docs/examples/board.yaml', () => {
     expect((priced?.packet.body as { total: number }).total).toBe(50);
   });
 
+  it('the mailer gets every event and one billing worker shares each', () => {
+    const billed = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const t = run(seed);
+      const consumers = t.frames.filter((f) => f.lane > 0 && f.kind === 'arrive').map((f) => f.at);
+      expect(consumers.filter((id) => id === 'mailer'), `seed ${seed}`).toHaveLength(1);
+      const billing = consumers.filter((id) => id.startsWith('billing-'));
+      expect(billing, `seed ${seed}`).toHaveLength(1);
+      billed.add(billing[0]);
+    }
+    // The queue group really is shared, not pinned to one member.
+    expect(billed).toEqual(new Set(['billing-1', 'billing-2']));
+  });
+
   it('is refused without a token', () => {
     const t = run(42, {});
     expect(t.outcome.status).toBe(401);

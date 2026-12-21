@@ -26,7 +26,7 @@ func TestDocumentedExample(t *testing.T) {
 	if b.ID != "orders" || b.Name != "Orders" || b.Version != 1 || b.Description == "" || b.NodeStyle != "icon" {
 		t.Errorf("board header: got %q %q v%d %q style %q", b.ID, b.Name, b.Version, b.Description, b.NodeStyle)
 	}
-	if len(b.Elements) != 10 || len(b.Relations) != 7 || len(b.Workflows) != 1 || len(b.Transforms) != 1 {
+	if len(b.Elements) != 12 || len(b.Relations) != 9 || len(b.Workflows) != 1 || len(b.Transforms) != 1 {
 		t.Fatalf("counts: %d elements, %d relations, %d workflows, %d transforms",
 			len(b.Elements), len(b.Relations), len(b.Workflows), len(b.Transforms))
 	}
@@ -43,6 +43,7 @@ func TestDocumentedExample(t *testing.T) {
 		{"customer", "", "context", "generic.person"},
 		{"gateway", "orders-system", "container", "aws.api-gateway"},
 		{"handler", "api", "component", "generic.component"},
+		{"events", "orders-system", "container", "generic.nats"},
 	}
 	for _, tc := range elementCases {
 		e := b.Elements[el[tc.id]]
@@ -72,8 +73,15 @@ func TestDocumentedExample(t *testing.T) {
 	if r := b.Relations[rels["r-customer-gateway"]]; r.Protocol != "https" || r.Label != "POST /orders" {
 		t.Errorf("r-customer-gateway: %+v", r)
 	}
-	if r := b.Relations[rels["r-events-mailer"]]; r.Mode != "async" {
-		t.Errorf("r-events-mailer mode: %q", r.Mode)
+	groupCases := []struct{ id, mode, group string }{
+		{"r-events-mailer", "async", ""},
+		{"r-events-billing-1", "async", "billing"},
+		{"r-events-billing-2", "async", "billing"},
+	}
+	for _, tc := range groupCases {
+		if r := b.Relations[rels[tc.id]]; r.Mode != tc.mode || r.Group != tc.group {
+			t.Errorf("%s: mode %q group %q, want %q %q", tc.id, r.Mode, r.Group, tc.mode, tc.group)
+		}
 	}
 	if r := b.Relations[rels["r-handler-events"]]; len(r.Transforms) != 1 || r.Transforms[0].Ops[0].Op != "setField" {
 		t.Errorf("r-handler-events transforms: %+v", r.Transforms)

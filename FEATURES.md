@@ -46,6 +46,11 @@ breadcrumbs and `Esc` go back up.
   to any frame. The inspector shows the packet at that frame, what changed and
   which transform changed it. Edit a transform mid-replay and the replay
   re-runs, keeping your place. Runs are saved and can be reopened.
+- **Parallel consumers.** Publish to NATS, Kafka, SNS or EventBridge and every
+  subscriber gets the event on its own lane; give subscribers a shared
+  consumer group and they compete for it instead, like a NATS queue group.
+  The replay runs in simulated time, so consumers working at once are drawn at
+  once — the stepped packet with a halo, every other running lane as a dot.
 - **Export and import** boards as YAML — see the [board format](./docs/board.md).
 
 On webviews that support Chrome's HTML-in-Canvas API the boxes are drawn into

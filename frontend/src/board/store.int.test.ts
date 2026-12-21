@@ -12,6 +12,8 @@ import { simulate } from './sim/engine';
 import { functionEvaluator } from './sim/evaluator';
 import type { SimRunner } from './sim/host';
 import { sampleBoard } from './sample';
+import { parse } from 'yaml';
+import example from '../../../docs/examples/board.yaml?raw';
 
 const inProcessSim: SimRunner = { run: async (b, w) => simulate(b, w, { evaluator: functionEvaluator() }) };
 
@@ -279,6 +281,31 @@ describe('workflows and the time machine', () => {
     await store.flush();
     await store.openRun(store.runs()[0].id);
     expect(store.trace()).toEqual(original);
+  });
+
+  it('a NATS fan-out replays its consumers in parallel, through PGlite and back', async () => {
+    // The documented example: one event to a mailer and to one of two billing
+    // workers in a queue group. Imported, so the group goes through the repo.
+    bridge.nextImport = { path: '/board.yaml', board: parse(example) as Board };
+    await store.importFile();
+    const reloaded = await loadBoard(db, store.board()!.id);
+    expect(reloaded!.relations.filter((r) => r.group === 'billing')).toHaveLength(2);
+
+    await store.runWorkflow('create-order');
+    const t = store.trace()!;
+    expect(t.lanes).toHaveLength(3);
+    for (let i = 1; i < t.frames.length; i++) expect(t.frames[i].t).toBeGreaterThanOrEqual(t.frames[i - 1].t);
+
+    // Somewhere in the replay both consumers are busy at once: the stepped
+    // packet is on one consumer lane while the other is drawn in flight.
+    let parallel = -1;
+    for (let i = 0; i < t.frames.length && parallel < 0; i++) {
+      store.replay({ type: 'jumpTo', index: i });
+      if (store.frame()!.lane > 0 && store.lanesInFlight().some((f) => f.lane > 0)) parallel = i;
+    }
+    expect(parallel).toBeGreaterThan(0);
+    store.replay({ type: 'jumpTo', index: t.frames.length - 1 });
+    expect(store.lanesInFlight()).toEqual([]);
   });
 
   it('follow mode moves focus to where the packet is', async () => {

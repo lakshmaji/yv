@@ -53,6 +53,11 @@ export interface Scene {
   nodes: SceneNode[];
   edges: SceneEdge[];
   packet: ScenePacket | null;
+  /**
+   * Packets of the other lanes still running at this frame, drawn where each
+   * last was — consumers of a fan-out working at the same time.
+   */
+  others: ScenePacket[];
   /** The frame's element when it cannot be seen from this level. */
   offscreen: string | null;
   bounds: Rect;
@@ -77,7 +82,20 @@ export function anchorRect(r: Rect, style: NodeStyle | undefined): Rect {
   return { x: r.x + (r.w - size) / 2, y: r.y + 2, w: size, h: size };
 }
 
-export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: Frame, progress = 1): Scene {
+const isMoving = (f: Frame) =>
+  (f.kind === 'send' || f.kind === 'return' || f.kind === 'descend' || f.kind === 'enqueue') && !!f.to;
+
+/**
+ * Where a lane that is not being stepped rests: where its last frame took it.
+ * Nudged round the point by lane, so several lanes at one element stay apart.
+ */
+function restingPacket(f: Frame, pos: Point | undefined): ScenePacket | null {
+  if (!pos) return null;
+  const a = f.lane * 2.4;
+  return { lane: f.lane, error: !!f.error, response: f.packet.kind === 'response', pos: { x: pos.x + Math.cos(a) * 9, y: pos.y + Math.sin(a) * 9 } };
+}
+
+export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: Frame, progress = 1, running: readonly Frame[] = []): Scene {
   const anchor = (r: Rect) => anchorRect(r, board.nodeStyle);
   const level = childrenOf(h, focus);
   const rects = layoutLevel(level);
@@ -119,6 +137,13 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
     }
   }
 
+  const others = running.flatMap((f) => {
+    const vis = visibleFor(h, isMoving(f) ? f.to! : f.at, focus);
+    const p = restingPacket(f, vis && rects.has(vis) ? center(anchor(rects.get(vis)!)) : undefined);
+    return p ? [p] : [];
+  });
+  const lit = new Set([activeRelation, ...running.filter(isMoving).map((f) => f.relationId)].filter(Boolean));
+
   const nodes: SceneNode[] = [...rects.entries()].map(([id, rect]) => {
     const el = h.byId.get(id)!;
     return {
@@ -144,11 +169,11 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
         async: e.async,
         external: e.external,
         relationIds: e.relationIds,
-        active: !!activeRelation && e.relationIds.includes(activeRelation),
+        active: e.relationIds.some((id) => lit.has(id)),
       };
     });
 
-  return { focus, nodes, edges, packet, offscreen, bounds: union([...rects.values()]) };
+  return { focus, nodes, edges, packet, others, offscreen, bounds: union([...rects.values()]) };
 }
 
 /**
@@ -156,7 +181,7 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
  * leaves. Nothing is rolled up — every box is on screen — so each relation is
  * drawn between its real endpoints, and the packet is always visible.
  */
-export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, progress = 1): Scene {
+export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, progress = 1, running: readonly Frame[] = []): Scene {
   const boxes = layoutNested(h);
   const rects = new Map(boxes.map((b) => [b.id, b.rect] as const));
   const groups = new Map(boxes.filter((b) => b.group).map((b) => [b.id, b.depth] as const));
@@ -173,6 +198,13 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
       : { ...base, pos: center(anchor(frame.at)) };
     here = moving && progress >= 0.5 ? frame.to! : frame.at;
   }
+
+  const others = running.flatMap((f) => {
+    const id = isMoving(f) ? f.to! : f.at;
+    const p = restingPacket(f, rects.has(id) ? center(anchor(id)) : undefined);
+    return p ? [p] : [];
+  });
+  const lit = new Set([frame?.relationId, ...running.filter(isMoving).map((f) => f.relationId)].filter(Boolean));
 
   const nodes: SceneNode[] = boxes.map((b) => {
     const el = h.byId.get(b.id)!;
@@ -201,11 +233,11 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
         async: r.mode === 'async',
         external: false,
         relationIds: [r.id],
-        active: !!frame?.relationId && frame.relationId === r.id,
+        active: lit.has(r.id),
       };
     });
 
-  return { focus: null, nodes, edges, packet, offscreen: null, bounds: union(boxes.map((b) => b.rect)) };
+  return { focus: null, nodes, edges, packet, others, offscreen: null, bounds: union(boxes.map((b) => b.rect)) };
 }
 
 /** The focus that shows elementId as a box: its parent. */

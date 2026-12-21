@@ -77,16 +77,19 @@ function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
   ctx.restore();
 }
 
-function drawPacket(ctx: Paintable, p: ScenePacket, theme: PaintTheme) {
+/** The stepped packet has a halo; another lane's is a smaller, dimmer dot. */
+function drawPacket(ctx: Paintable, p: ScenePacket, theme: PaintTheme, background = false) {
   ctx.save();
   ctx.fillStyle = p.error ? theme.packetError : p.response ? theme.packetResponse : theme.packet;
-  ctx.globalAlpha = 0.25;
+  if (!background) {
+    ctx.globalAlpha = 0.25;
+    ctx.beginPath();
+    ctx.arc(p.pos.x, p.pos.y, 14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = background ? 0.7 : 1;
   ctx.beginPath();
-  ctx.arc(p.pos.x, p.pos.y, 14, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.beginPath();
-  ctx.arc(p.pos.x, p.pos.y, 7, 0, Math.PI * 2);
+  ctx.arc(p.pos.x, p.pos.y, background ? 5 : 7, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -96,5 +99,6 @@ export function paintEdges(ctx: Paintable, scene: Scene, theme: PaintTheme = def
 }
 
 export function paintPacket(ctx: Paintable, scene: Scene, theme: PaintTheme = defaultTheme) {
+  for (const o of scene.others) drawPacket(ctx, o, theme, true);
   if (scene.packet) drawPacket(ctx, scene.packet, theme);
 }

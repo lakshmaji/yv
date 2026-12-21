@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Board, BoardElement, BoardRelation, Transform, Workflow } from '../../types';
-import { simulate, type SimOptions } from './engine';
+import { byTime, simulate, type SimOptions } from './engine';
 import { functionEvaluator } from './evaluator';
 import { getEntry } from '../catalog/registry';
-import type { Trace } from './trace';
+import type { Frame, Trace } from './trace';
 
 // ── builders ──────────────────────────────────────────────────────────────
 
@@ -124,10 +124,12 @@ describe('async delivery', () => {
     const t = run(b, wf('api'));
     expect(t.lanes).toHaveLength(lanes);
     expect(t.outcome.status).toBe(status);
-    // Async lanes run after the request lane has finished.
-    const firstEnd = t.frames.findIndex((f) => f.kind === 'end' && f.lane === 0);
-    expect(t.frames.slice(0, firstEnd).every((f) => f.lane === 0)).toBe(true);
+    // A lane's first step comes after the frame that started it.
     for (const lane of t.lanes.slice(1)) {
+      const started = t.frames.findIndex((f) => f.kind === 'enqueue' && f.packet.lane === lane.id);
+      const first = t.frames.findIndex((f) => f.lane === lane.id);
+      expect(started).toBeGreaterThanOrEqual(0);
+      expect(first).toBeGreaterThan(started);
       expect(lane.kind).toBe('async');
       expect(lane.parent).toBe(0);
       expect(t.frames.some((f) => f.lane === lane.id && f.kind === 'end')).toBe(true);
@@ -138,6 +140,98 @@ describe('async delivery', () => {
     const b = board([el('api'), el('sqs', { catalogId: 'aws.sqs' }), el('w')], [rel('api', 'sqs'), rel('sqs', 'w')]);
     const ret = run(b, wf('api')).frames.find((f) => f.kind === 'return' && f.at === 'sqs')!;
     expect(ret.packet.status).toBe(202);
+  });
+});
+
+describe('consumer groups on a fan-out', () => {
+  // The topic's subscribers: id → group ('' for none).
+  const topic = (subs: Record<string, string>) =>
+    board([el('api'), el('bus', { catalogId: 'aws.sns' }), ...Object.keys(subs).map((id) => el(id))],
+      [rel('api', 'bus'), ...Object.entries(subs).map(([id, group]) => rel('bus', id, group ? { group } : {}))]);
+  const delivered = (t: Trace) =>
+    t.frames.filter((f) => f.kind === 'enqueue' && f.at === 'bus').map((f) => f.to!).sort();
+
+  const cases: { name: string; subs: Record<string, string>; count: number; always: string[]; oneOf: string[][] }[] = [
+    { name: 'no groups: every subscriber', subs: { a: '', b: '', c: '' }, count: 3, always: ['a', 'b', 'c'], oneOf: [] },
+    { name: 'one group: one member', subs: { a: 'billing', b: 'billing' }, count: 1, always: [], oneOf: [['a', 'b']] },
+    { name: 'two groups: one member of each', subs: { a: 'billing', b: 'billing', c: 'email', d: 'email' }, count: 2, always: [], oneOf: [['a', 'b'], ['c', 'd']] },
+    { name: 'mixed: ungrouped plus one of the group', subs: { audit: '', a: 'billing', b: 'billing', c: 'billing' }, count: 2, always: ['audit'], oneOf: [['a', 'b', 'c']] },
+    { name: 'a group of one always gets it', subs: { a: 'solo', b: '' }, count: 2, always: ['a', 'b'], oneOf: [] },
+  ];
+  it.each(cases)('$name', ({ subs, count, always, oneOf }) => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const t = run(topic(subs), wf('api', { seed }));
+      const got = delivered(t);
+      expect(got).toHaveLength(count);
+      expect(t.lanes).toHaveLength(count + 1);
+      for (const id of always) expect(got).toContain(id);
+      for (const members of oneOf) expect(got.filter((id) => members.includes(id))).toHaveLength(1);
+    }
+  });
+
+  it('members of a group take turns across seeds', () => {
+    const subs = { a: 'billing', b: 'billing' };
+    const seen = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((seed) => delivered(run(topic(subs), wf('api', { seed })))));
+    expect([...seen].sort()).toEqual(['a', 'b']);
+  });
+
+  it('a queue ignores groups: still one consumer', () => {
+    const b = board([el('api'), el('q', { catalogId: 'aws.sqs' }), el('a'), el('b')],
+      [rel('api', 'q'), rel('q', 'a', { group: 'x' }), rel('q', 'b', { group: 'y' })]);
+    expect(run(b, wf('api')).lanes).toHaveLength(2);
+  });
+});
+
+describe('lanes replay in simulated-time order', () => {
+  // A NATS subject with three slow subscribers, published from an API that
+  // then spends 12 ms in its database: the request and all three consumers
+  // are busy at the same time.
+  const b = board(
+    [el('api'), el('bus', { catalogId: 'generic.nats' }), el('db', { catalogId: 'generic.postgres' }),
+      el('a', { catalogId: 'generic.worker' }), el('b', { catalogId: 'generic.worker' }), el('c', { catalogId: 'generic.worker' })],
+    [rel('api', 'bus'), rel('api', 'db'), rel('bus', 'a'), rel('bus', 'b'), rel('bus', 'c')]);
+  const traces: { name: string; t: Trace }[] = [
+    { name: 'fan-out with a slow request', t: run(b, wf('api')) },
+    { name: 'another seed', t: run(b, wf('api', { seed: 9 })) },
+    { name: 'queue', t: run(board([el('api'), el('q', { catalogId: 'aws.sqs' }), el('w')], [rel('api', 'q'), rel('q', 'w')]), wf('api')) },
+  ];
+
+  it.each(traces)('$name: time never goes backwards and frames are numbered in order', ({ t }) => {
+    t.frames.forEach((f, i) => expect(f.index).toBe(i));
+    for (let i = 1; i < t.frames.length; i++) expect(t.frames[i].t).toBeGreaterThanOrEqual(t.frames[i - 1].t);
+  });
+
+  it.each(traces)('$name: each lane still reads start to finish', ({ t }) => {
+    for (const lane of t.lanes) {
+      const own = t.frames.filter((f) => f.lane === lane.id);
+      expect(own.at(-1)!.kind).toBe('end');
+      expect(own.filter((f) => f.kind === 'end')).toHaveLength(1);
+    }
+  });
+
+  it('consumers interleave with each other and with the request', () => {
+    const t = traces[0].t;
+    const order = t.frames.map((f) => f.lane);
+    // Lane 1's last frame comes after lane 2's first: they overlap.
+    expect(order.lastIndexOf(1)).toBeGreaterThan(order.indexOf(2));
+    // The request is still at the database while consumers have started.
+    expect(order.indexOf(1)).toBeLessThan(order.lastIndexOf(0));
+  });
+});
+
+describe('byTime', () => {
+  const f = (lane: number, t: number, kind: Frame['kind'] = 'arrive'): Frame =>
+    ({ index: -1, lane, t, kind, at: 'x', packet: { id: 'p', lane } } as Frame);
+  const cases: { name: string; in: Frame[]; want: [number, number][] }[] = [
+    { name: 'empty', in: [], want: [] },
+    { name: 'already ordered', in: [f(0, 0), f(0, 1), f(0, 2)], want: [[0, 0], [0, 1], [0, 2]] },
+    { name: 'a later lane interleaves', in: [f(0, 0), f(0, 5), f(1, 2), f(1, 7)], want: [[0, 0], [1, 2], [0, 5], [1, 7]] },
+    { name: 'ties keep the order they were made in', in: [f(0, 3), f(1, 3), f(0, 3)], want: [[0, 3], [1, 3], [0, 3]] },
+  ];
+  it.each(cases)('$name', ({ in: frames, want }) => {
+    const out = byTime(frames);
+    expect(out.map((x) => [x.lane, x.t])).toEqual(want);
+    out.forEach((x, i) => expect(x.index).toBe(i));
   });
 });
 

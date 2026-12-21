@@ -12,10 +12,14 @@
 //      nearest ancestor's — running relation transforms first, starting a
 //      lane for async relations, and merging each response's meta back so
 //      later calls see e.g. meta.cacheHit. enqueue / fanOut answer 202 now
-//      and deliver to one consumer / every subscriber on async lanes
+//      and deliver to one consumer / every subscriber on async lanes; a
+//      relation's group makes the subscribers sharing it compete
 //
-// Async lanes run after the request lane, oldest first. Everything random is
-// drawn from one rng seeded by the workflow, so a run is reproducible.
+// Each lane is simulated whole, async lanes after the request lane, but the
+// trace is then ordered by simulated time: lanes running at the same moment
+// interleave, so a fan-out replays as consumers working in parallel rather
+// than one after another. Everything random is drawn from one rng seeded by
+// the workflow, so a run is reproducible.
 import type { Board, BoardRelation, Workflow } from '../../types';
 import { getEntry } from '../catalog/registry';
 import { ancestorsOf, buildHierarchy, childrenOf, isUnder, type Hierarchy } from '../model/hierarchy';
@@ -104,7 +108,7 @@ class Sim {
       if (!(e instanceof Truncated)) throw e;
       truncated = e.message;
     }
-    return { workflowId: this.wf.id, seed: this.seed, frames: this.frames, lanes: this.lanes, truncated, outcome };
+    return { workflowId: this.wf.id, seed: this.seed, frames: byTime(this.frames), lanes: this.lanes, truncated, outcome };
   }
 
   // ── frames ────────────────────────────────────────────────────────────
@@ -200,8 +204,9 @@ class Sim {
     // Queues and topics answer now and deliver later.
     if ((enqueue || fanOut) && outgoing.length) {
       // A queue has competing consumers: one gets the message. A topic or
-      // stream delivers to every subscriber.
-      const targets = fanOut ? outgoing : [outgoing[Math.floor(this.rng() * outgoing.length)]];
+      // stream delivers to every subscriber — and subscribers sharing a
+      // group (a NATS queue group, a Kafka consumer group) compete within it.
+      const targets = fanOut ? this.subscribers(outgoing) : [this.pick(outgoing)];
       for (const rel of targets) this.startLane(lane, at, rel, packet, t);
       const res = this.response(packet, 202, { accepted: true });
       this.frame({ kind: 'respond', lane, t, at, packet: res, message: fanOut ? `published to ${targets.length}` : 'queued' });
@@ -248,6 +253,18 @@ class Sim {
     const res = this.response(packet, 200);
     this.frame({ kind: 'respond', lane, t, at, packet: res, message: 'answered 200' });
     return { res, t };
+  }
+
+  private pick<T>(xs: readonly T[]): T {
+    return xs[Math.floor(this.rng() * xs.length)];
+  }
+
+  /** Every ungrouped subscriber, plus one member of each group, in board order. */
+  private subscribers(rels: BoardRelation[]): BoardRelation[] {
+    const groups = new Map<string, BoardRelation[]>();
+    for (const r of rels) if (r.group) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
+    const chosen = new Set([...groups.values()].map((members) => this.pick(members)));
+    return rels.filter((r) => !r.group || chosen.has(r));
   }
 
   private name(id: string) {
@@ -359,4 +376,17 @@ class Sim {
       this.frame({ kind: 'end', lane, t, at: job.rel.to, packet: v.res, message: `lane ${lane} done (${v.res.status})`, error: (v.res.status ?? 200) >= 400 });
     }
   }
+}
+
+/**
+ * Frames in simulated-time order, renumbered. The sort is stable, so frames
+ * at the same moment keep the order they were made in: a lane's own frames
+ * never reorder (time within a lane only moves forward), and the frame that
+ * starts a lane always comes before the lane's first step, which is later.
+ */
+export function byTime(frames: Frame[]): Frame[] {
+  return frames
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => a.f.t - b.f.t || a.i - b.i)
+    .map(({ f }, index) => ({ ...f, index }));
 }

@@ -135,6 +135,15 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    version: 4,
+    name: 'relation consumer group',
+    sql: `
+      -- Subscribers of a fan-out sharing a group compete for each message.
+      -- "group" is a reserved word, hence grp.
+      ALTER TABLE relations ADD COLUMN grp text;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

@@ -65,6 +65,8 @@ describe('searchEntries', () => {
     { q: '', min: entries.length },
     { q: 'queue', includes: 'aws.sqs' },
     { q: 'REDIS', includes: 'generic.redis' },
+    { q: 'nats', includes: 'generic.nats' },
+    { q: 'queue group', includes: 'generic.nats' },
     { q: 'nothing-matches-this', max: 0 },
   ];
   it.each(cases)('"$q"', ({ q, min, includes, max }) => {

@@ -62,3 +62,13 @@ export function edgeLabel(e: VisibleEdge): string {
   const base = e.labels.length === 1 ? e.labels[0] : e.protocols.join(' · ');
   return e.relationIds.length > 1 ? `${base}${base ? ' ' : ''}×${e.relationIds.length}` : base;
 }
+
+/**
+ * A typed consumer-group name made into one Go accepts: letters, digits,
+ * '.', '_' and '-', starting with a letter or digit, at most 64. Empty means
+ * no group.
+ */
+export function groupName(raw: string): string | undefined {
+  const v = raw.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 64);
+  return v || undefined;
+}
