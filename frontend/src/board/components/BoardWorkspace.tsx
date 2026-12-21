@@ -103,7 +103,9 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
             }
           >
             <BoardCanvas />
-            <ReplayDock collapsed={panels.collapsed('bottom')} />
+            <Show when={!panels.collapsed('bottom')}>
+              <ReplayDock />
+            </Show>
           </Show>
         </div>
         <Show when={s.board() && !panels.collapsed('right')}>

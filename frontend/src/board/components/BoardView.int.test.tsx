@@ -452,7 +452,7 @@ describe('collapsible panels', () => {
   const shown = () => ({
     left: !document.querySelector<HTMLElement>('.board-side')!.hidden,
     right: !!document.querySelector('.inspector'),
-    bottom: !document.querySelector<HTMLElement>('.dock-body')!.hidden,
+    bottom: !!document.querySelector('.replay-dock'),
   });
   const toggle = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 
@@ -470,11 +470,15 @@ describe('collapsible panels', () => {
     expect(shown()).toEqual(want);
   });
 
-  it('a folded replay panel keeps the play controls', async () => {
+  it('a folded replay panel is gone, play controls and all, and comes back as it was', async () => {
     await openSample();
+    const workflow = store.activeWorkflow();
     toggle(/Hide the replay panel/);
+    expect(document.querySelector('.replay-dock')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Step forward' })).toBeNull();
+    toggle(/Show the replay panel/);
     expect(screen.getByRole('button', { name: 'Step forward' })).toBeTruthy();
-    expect(document.querySelector<HTMLElement>('.dock-bar')!.hidden).toBe(true);
+    expect(store.activeWorkflow()).toBe(workflow);
   });
 
   it('the boards list comes back when no board is open', async () => {
