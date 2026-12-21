@@ -171,10 +171,10 @@ function RelationInspector(p: { id: string }) {
               </Show>
             </div>
           </div>
-          <Show when={rel().bend} fallback={<p class="muted small">In Edit mode, drag the round grip on this arrow to move it off other lines.</p>}>
+          <Show when={rel().route} fallback={<p class="muted small">In Edit mode, drag this arrow's line, corners or ends to draw it your own way.</p>}>
             <p class="muted small">
-              Bent by hand.{' '}
-              <button class="link" onClick={() => s.edit({ type: 'setBend', id: p.id, at: null })}>Straighten</button>
+              Drawn by hand.{' '}
+              <button class="link" onClick={() => s.edit({ type: 'setRoute', id: p.id, route: null })}>Reset route</button>
             </p>
           </Show>
           <label class="field"><span class="field-label">Consumer group</span>

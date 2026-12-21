@@ -1,7 +1,7 @@
 // Every change to a board is an EditOp applied by this pure reducer. The
 // store keeps a History of Boards, so undo and redo are moving between
 // values already computed, and the repo persists whichever is current.
-import type { Board, BoardElement, BoardLayout, BoardRelation, EdgeColors, EdgeStyle, NodeStyle, Transform, Workflow } from '../../types';
+import type { Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, BoxSide, EdgeColors, EdgeStyle, NodeStyle, Transform, Workflow } from '../../types';
 import { buildHierarchy, isUnder, levelIndex, subtreeIds } from './hierarchy';
 import type { Scope } from './scope';
 
@@ -18,8 +18,10 @@ export type EditOp =
   | { type: 'setBirdsEye'; id: string; at: { x: number; y: number } | null }
   /** Every box back to where the layout puts it. */
   | { type: 'resetBirdsEye' }
-  /** Pulls an arrow's middle to `at` (offset from the midpoint of its boxes); null straightens it. */
-  | { type: 'setBend'; id: string; at: { x: number; y: number } | null }
+  /** Routes an arrow by hand; null hands it back to the automatic route. */
+  | { type: 'setRoute'; id: string; route: BoardRoute | null }
+  /** Hands every hand-routed arrow back to the automatic route. */
+  | { type: 'resetRoutes' }
   | { type: 'addElement'; element: BoardElement }
   | { type: 'updateElement'; id: string; patch: ElementPatch }
   | { type: 'moveElement'; id: string; x: number; y: number }
@@ -33,6 +35,32 @@ export type EditOp =
   | { type: 'deleteWorkflow'; id: string };
 
 export class EditError extends Error {}
+
+export const BOX_SIDES: readonly BoxSide[] = ['left', 'right', 'top', 'bottom'];
+/** Matches board.MaxVia in Go. */
+export const MAX_VIA = 64;
+
+/**
+ * A route as the board keeps it: sides checked, positions along a side
+ * clamped to it, corners finite, rounded and bounded in number. A route
+ * with nothing left in it is no route at all (null).
+ */
+function cleanRoute(r: BoardRoute): BoardRoute | null {
+  const out: BoardRoute = {};
+  for (const end of ['from', 'to'] as const) {
+    const p = r[end];
+    if (!p) continue;
+    must(BOX_SIDES.includes(p.side), `unknown side ${p.side}`);
+    must(Number.isFinite(p.at), 'a port needs a finite position');
+    out[end] = { side: p.side, at: Math.round(Math.min(1, Math.max(0, p.at)) * 1000) / 1000 };
+  }
+  if (r.via?.length) {
+    must(r.via.length <= MAX_VIA, `an arrow can have at most ${MAX_VIA} corners`);
+    must(r.via.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)), 'corners need finite x and y');
+    out.via = r.via.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+  }
+  return out.from || out.to || out.via ? out : null;
+}
 
 /** Matches board.colorRe in Go. */
 export const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -126,18 +154,28 @@ export function applyEdit(b: Board, op: EditOp): Board {
       };
     }
 
-    case 'setBend': {
-      const at = op.at;
+    case 'setRoute': {
       must(b.relations.some((r) => r.id === op.id), `no ${op.id} on this board`);
-      must(!at || (Number.isFinite(at.x) && Number.isFinite(at.y)), 'a bend needs finite x and y');
+      const route = op.route && cleanRoute(op.route);
       return {
         ...b,
         relations: replaceWhere(b.relations, op.id, (r) => {
-          const { bend: _, ...rest } = r;
-          return at ? { ...rest, bend: { x: Math.round(at.x), y: Math.round(at.y) } } : rest;
+          const { route: _, ...rest } = r;
+          return route ? { ...rest, route } : rest;
         }),
       };
     }
+
+    case 'resetRoutes':
+      must(b.relations.some((r) => r.route), 'no arrow has been routed by hand');
+      return {
+        ...b,
+        relations: b.relations.map((r) => {
+          if (!r.route) return r;
+          const { route: _, ...rest } = r;
+          return rest;
+        }),
+      };
 
     case 'resetBirdsEye':
       must(b.elements.some((e) => e.birdsEye), 'nothing has been moved in the bird\'s-eye view');

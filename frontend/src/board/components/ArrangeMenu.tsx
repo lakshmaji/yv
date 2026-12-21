@@ -26,6 +26,7 @@ export default function ArrangeMenu() {
   const edgeStyle = () => s.board()?.edgeStyle ?? 'straight';
   const byProtocol = () => s.board()?.edgeColors !== 'plain';
   const moved = () => s.board()?.elements.some((e) => e.birdsEye) ?? false;
+  const drawn = () => s.board()?.relations.some((r) => r.route) ?? false;
 
   const outside = (e: PointerEvent) => {
     if (open() && !root.contains(e.target as Node)) setOpen(false);
@@ -88,6 +89,13 @@ export default function ArrangeMenu() {
               onChange={(e) => s.edit({ type: 'setLook', edgeColors: e.currentTarget.checked ? 'protocol' : 'plain' })} />
             Colour arrows by protocol
           </label>
+          <p class="muted small">
+            In Edit mode, select an arrow and drag its line, its corners or its ends to draw it yourself.
+          </p>
+          <div class="arrange-actions">
+            <button class="text-btn" disabled={!drawn()} onClick={() => s.edit({ type: 'resetRoutes' })}
+              title="Let every arrow drawn by hand find its own way again (undoable)">Reset drawn arrows</button>
+          </div>
           <p class="muted small">A connection's own colour, set in its inspector, always wins.</p>
         </div>
       </Show>

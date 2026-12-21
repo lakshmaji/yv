@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { EdgeStyle } from '../../types';
 import type { Point, Rect } from './geometry';
 import {
-  assignPorts, clearRouteCache, curved, facingSides, LANE, midpointOf, nudge, orthogonal, viaOf, pathLength, pointAlong, portOn,
+  assignPorts, clearRouteCache, curved, facingSides, LANE, midpointOf, nudge, orthogonal, viaOf, pathLength, pointAlong, portAt, portOn,
+  throughOrthogonal,
   routeAll, simplify, type Obstacle, type RouteEdge, type Side,
 } from './route';
 
@@ -251,16 +252,16 @@ describe('nudge', () => {
   });
 });
 
-describe('bent arrows', () => {
+describe('hand-drawn arrows', () => {
   const a = box(0, 0), b = box(400, 0);
-  const via = { x: 250, y: 160 };
-  // midpointOf(a, b) is 250,30, so this bend pulls the middle down by 130.
-  const edge: RouteEdge = { key: 'e', from: 'a', to: 'b', a, b, bend: { x: 0, y: 130 } };
+  // midpointOf(a, b) is 250,30, so these corners sit 130 below it.
+  const corners = [{ x: 200, y: 160 }, { x: 300, y: 160 }];
+  const edge: RouteEdge = { key: 'e', from: 'a', to: 'b', a, b, route: { via: [{ x: -50, y: 130 }, { x: 50, y: 130 }] } };
 
-  it('a bend is measured from halfway between the centres', () => {
+  it('corners are measured from halfway between the centres', () => {
     expect(midpointOf(a, b)).toEqual({ x: 250, y: 30 });
-    expect(viaOf(edge)).toEqual(via);
-    expect(viaOf({ a, b })).toBeNull();
+    expect(viaOf(edge)).toEqual(corners);
+    expect(viaOf({ a, b })).toEqual([]);
   });
 
   const onPath = (ps: Point[], p: Point) => ps.some((q, i) => {
@@ -273,37 +274,102 @@ describe('bent arrows', () => {
   });
 
   const cases: { style: EdgeStyle; check: (ps: Point[]) => void }[] = [
-    { style: 'straight', check: (ps) => { expect(ps).toHaveLength(3); expect(ps[1]).toEqual(via); } },
-    // Leaving a side: the middle run goes across at the bend's height, through the grip.
-    { style: 'orthogonal', check: (ps) => { expect(axisAligned(ps)).toBe(true); expect(onPath(ps, via)).toBe(true); expect(ps.some((p, i) => i > 0 && p.y === via.y && ps[i - 1].y === via.y)).toBe(true); } },
-    { style: 'curved', check: (ps) => expect(ps[10]).toEqual(via) },
+    { style: 'straight', check: (ps) => expect(ps.slice(1, -1)).toEqual(corners) },
+    { style: 'orthogonal', check: (ps) => expect(axisAligned(ps)).toBe(true) },
+    // The spline passes through every corner it was given.
+    { style: 'curved', check: (ps) => { for (const c of corners) expect(ps.some((p) => Math.hypot(p.x - c.x, p.y - c.y) < 1e-6)).toBe(true); } },
   ];
-  it.each(cases)('$style passes where it was pulled', ({ style, check }) => {
-    const ps = routeAll(style, [edge], [{ id: 'm', rect: box(200, -20, 100, 100) }]).get('e')!;
+  it.each(cases)('$style passes through every corner, over boxes in the way', ({ style, check }) => {
+    const ps = routeAll(style, [edge], [{ id: 'm', rect: box(200, 100, 100, 100) }]).get('e')!;
     check(ps);
-    expect(onPath(ps, via)).toBe(true);
+    for (const c of corners) expect(onPath(ps, c) || style === 'curved').toBe(true);
   });
 
-  it('orthogonal from the bottom moves the middle run sideways instead', () => {
-    const top = box(0, 0), below = box(0, 400);
-    const ps = routeAll('orthogonal', [{ key: 'e', from: 'a', to: 'b', a: top, b: below, bend: { x: 90, y: -40 } }], []).get('e')!;
-    const x = midpointOf(top, below).x + 90;
-    expect(ps.some((p, i) => i > 0 && p.x === x && ps[i - 1].x === x)).toBe(true);
-    expect(axisAligned(ps)).toBe(true);
+  const pinned: { name: string; style: EdgeStyle; route: RouteEdge['route']; want: { first?: Point; last?: Point } }[] = [
+    { name: 'straight, from pinned', style: 'straight', route: { from: { side: 'bottom', at: 0.25 } }, want: { first: { x: 25, y: 60 } } },
+    { name: 'straight, to pinned', style: 'straight', route: { to: { side: 'top', at: 1 } }, want: { last: { x: 500, y: 0 } } },
+    { name: 'orthogonal, both pinned', style: 'orthogonal', route: { from: { side: 'top', at: 0.5 }, to: { side: 'top', at: 0.5 } }, want: { first: { x: 50, y: 0 }, last: { x: 450, y: 0 } } },
+    { name: 'curved, to pinned', style: 'curved', route: { to: { side: 'bottom', at: 0 } }, want: { last: { x: 400, y: 60 } } },
+    { name: 'orthogonal, pinned with corners', style: 'orthogonal', route: { from: { side: 'bottom', at: 0.5 }, via: [{ x: -200, y: 100 }] }, want: { first: { x: 50, y: 60 } } },
+  ];
+  it.each(pinned)('$name: a pinned end is where it was put', ({ style, route, want }) => {
+    const ps = routeAll(style, [{ key: 'e', from: 'a', to: 'b', a, b, route }], []).get('e')!;
+    if (want.first) expect(ps[0]).toEqual(want.first);
+    if (want.last) expect(ps[ps.length - 1]).toEqual(want.last);
+    if (style === 'orthogonal') expect(axisAligned(ps)).toBe(true);
   });
 
-  it('a bent path is never nudged', () => {
+  it('a pinned end takes no room from the arrows spread along its side', () => {
+    const c = box(400, 200);
+    const free: RouteEdge = { key: 'f', from: 'a', to: 'c', a, b: c };
+    const alone = assignPorts([free]).get('f')!;
+    const ports = assignPorts([free, { ...edge, route: { from: { side: facingSides(a, c)[0], at: 0.1 } } }]).get('f')!;
+    expect(ports.pa).toEqual(alone.pa);
+  });
+
+  it('a drawn path is never nudged', () => {
     const twin: RouteEdge = { ...edge, key: 'f' };
     const routes = routeAll('orthogonal', [edge, twin], []);
-    // Same bend, so their middle runs share a line: unbent runs there would be
-    // spread apart; these stay exactly where they were pulled.
-    for (const k of ['e', 'f']) expect(onPath(routes.get(k)!, via), k).toBe(true);
+    // Same corners, so their middle runs share a line: free runs there would be
+    // spread apart; these stay exactly where they were drawn.
+    for (const k of ['e', 'f']) for (const c of corners) expect(onPath(routes.get(k)!, c), k).toBe(true);
   });
 
-  it('moving the bend routes again', () => {
+  it('changing the route routes again', () => {
     const first = routeAll('straight', [edge], []);
-    const moved = routeAll('straight', [{ ...edge, bend: { x: 0, y: 140 } }], []);
+    const moved = routeAll('straight', [{ ...edge, route: { via: [{ x: 0, y: 140 }] } }], []);
     expect(moved).not.toBe(first);
     expect(moved.get('e')![1]).toEqual({ x: 250, y: 170 });
+  });
+});
+
+describe('throughOrthogonal', () => {
+  const cases: { name: string; pa: Point; as: Side; via: Point[]; pb: Point; bs: Side; want: Point[] }[] = [
+    {
+      name: 'square corners are kept as they are',
+      pa: { x: 0, y: 0 }, as: 'right', via: [{ x: 50, y: 0 }, { x: 50, y: 100 }], pb: { x: 100, y: 100 }, bs: 'left',
+      want: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 100 }, { x: 100, y: 100 }],
+    },
+    {
+      name: 'a diagonal first step leaves along the side',
+      pa: { x: 0, y: 0 }, as: 'right', via: [{ x: 50, y: 40 }], pb: { x: 100, y: 40 }, bs: 'left',
+      want: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 40 }, { x: 100, y: 40 }],
+    },
+    {
+      name: 'from the bottom, the first run goes down',
+      pa: { x: 0, y: 0 }, as: 'bottom', via: [{ x: 60, y: 30 }], pb: { x: 60, y: 100 }, bs: 'top',
+      want: [{ x: 0, y: 0 }, { x: 0, y: 30 }, { x: 60, y: 30 }, { x: 60, y: 100 }],
+    },
+    {
+      name: 'the last run enters square to its side',
+      pa: { x: 0, y: 0 }, as: 'right', via: [{ x: 40, y: 0 }], pb: { x: 100, y: 80 }, bs: 'top',
+      want: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 80 }],
+    },
+    {
+      name: 'a corner within a pixel of square is square',
+      pa: { x: 0, y: 0.4 }, as: 'right', via: [{ x: 50, y: 0 }, { x: 50, y: 100 }], pb: { x: 100, y: 100 }, bs: 'left',
+      want: [{ x: 0, y: 0.4 }, { x: 50, y: 0.4 }, { x: 50, y: 100 }, { x: 100, y: 100 }],
+    },
+  ];
+  it.each(cases)('$name', ({ pa, as, via, pb, bs, want }) => {
+    const ps = throughOrthogonal(pa, as, via, pb, bs);
+    expect(ps).toEqual(want);
+    expect(axisAligned(ps)).toBe(true);
+  });
+});
+
+describe('portAt', () => {
+  const r = box(0, 0, 100, 50);
+  const cases: { name: string; p: Point; want: { side: Side; at: number } }[] = [
+    { name: 'on the left', p: { x: 0, y: 25 }, want: { side: 'left', at: 0.5 } },
+    { name: 'just outside the right', p: { x: 104, y: 10 }, want: { side: 'right', at: 0.2 } },
+    { name: 'inside, nearest the top', p: { x: 30, y: 5 }, want: { side: 'top', at: 0.3 } },
+    { name: 'below', p: { x: 90, y: 90 }, want: { side: 'bottom', at: 0.9 } },
+    { name: 'off to the right, nearer the top line', p: { x: 130, y: 20 }, want: { side: 'right', at: 0.4 } },
+    { name: 'well above', p: { x: 30, y: -40 }, want: { side: 'top', at: 0.3 } },
+  ];
+  it.each(cases)('$name', ({ p, want }) => expect(portAt(r, p)).toEqual(want));
+  it.each(['left', 'right', 'top', 'bottom'] as Side[])('%s round-trips through portOn', (side) => {
+    expect(portAt(r, portOn(r, side, 0.3))).toEqual({ side, at: 0.3 });
   });
 });

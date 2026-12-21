@@ -449,8 +449,8 @@ export interface BoardRelation {
    * one of them gets it, like a NATS queue group or a Kafka consumer group.
    */
   group?: string;
-  /** Where the arrow's middle was pulled to: an offset from the midpoint between its boxes. */
-  bend?: { x: number; y: number };
+  /** The arrow as the user drew it, instead of the automatic route. */
+  route?: BoardRoute;
   /** The arrow's colour, #rgb or #rrggbb; overrides the protocol colour. */
   color?: string;
   transforms?: Transform[];
@@ -476,6 +476,25 @@ export interface Workflow {
 /** A box with its icon in the corner, or the icon itself with the name underneath. */
 export type NodeStyle = 'card' | 'icon';
 /** How the bird's-eye view arranges each group's children. Absent means 'grid'. */
+export type BoxSide = 'left' | 'right' | 'top' | 'bottom';
+
+/** Where an arrow meets a box: a side and how far along it (0 top/left … 1). */
+export interface BoardPort {
+  side: BoxSide;
+  at: number;
+}
+
+/**
+ * An arrow routed by hand. `via` are its corners (bent) or waypoints
+ * (straight, curved), each an offset from halfway between the two boxes'
+ * centres, so the route moves with the boxes.
+ */
+export interface BoardRoute {
+  from?: BoardPort;
+  to?: BoardPort;
+  via?: { x: number; y: number }[];
+}
+
 export type BoardLayout = 'grid' | 'layered-lr' | 'layered-tb';
 /** How connections are drawn. Absent means 'straight'. */
 export type EdgeStyle = 'straight' | 'orthogonal' | 'curved';

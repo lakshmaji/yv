@@ -5,7 +5,7 @@
 // transaction. One implementation of every edit, not a reducer plus a SQL
 // twin that can disagree — and undo is just saving an earlier Board.
 import type { PGliteInterface, Transaction } from '@electric-sql/pglite';
-import type { Board, BoardElement, BoardLayout, BoardRelation, EdgeColors, EdgeStyle, NodeStyle, Packet, Transform, Workflow } from '../../types';
+import type { Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, EdgeColors, EdgeStyle, NodeStyle, Packet, Transform, Workflow } from '../../types';
 import type { Trace } from '../sim/trace';
 import { cleanName, sanitizeDoc, type Design } from '../design/doc';
 
@@ -141,10 +141,10 @@ async function writeContents(tx: Transaction, board: Board): Promise<void> {
   }
   for (const [i, r] of board.relations.entries()) {
     await tx.query(
-      `INSERT INTO relations (board_id, id, from_id, to_id, protocol, mode, label, grp, color, bend_x, bend_y, ord)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      `INSERT INTO relations (board_id, id, from_id, to_id, protocol, mode, label, grp, color, route, ord)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [board.id, r.id, r.from, r.to, r.protocol || null, r.mode || null, r.label || null, r.group || null, r.color || null,
-        r.bend?.x ?? null, r.bend?.y ?? null, i],
+        r.route ? JSON.stringify(r.route) : null, i],
     );
   }
   for (const [i, w] of (board.workflows ?? []).entries()) {
@@ -187,7 +187,7 @@ interface RelationRow {
   id: string; from_id: string; to_id: string; protocol: string | null; mode: '' | 'async' | null; label: string | null;
   grp: string | null;
   color: string | null;
-  bend_x: number | null; bend_y: number | null;
+  route: BoardRoute | null;
 }
 interface WorkflowRow { id: string; name: string; entry_id: string; request: Packet; seed: string | number | null }
 interface TransformRow {
@@ -272,7 +272,7 @@ export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
       label: r.label ?? undefined,
       group: r.grp ?? undefined,
       color: r.color ?? undefined,
-      bend: r.bend_x != null && r.bend_y != null ? { x: r.bend_x, y: r.bend_y } : undefined,
+      route: r.route ?? undefined,
       transforms: scoped(`relation:${r.id}`),
     })),
     transforms: scoped('board:'),
