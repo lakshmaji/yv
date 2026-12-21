@@ -29,8 +29,8 @@ describe('every catalog entry', () => {
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
   });
 
-  it('includes both providers', () => {
-    expect(providers.map((p) => p.id)).toEqual(['aws', 'generic']);
+  it('includes every provider, AWS first', () => {
+    expect(providers.map((p) => p.id)).toEqual(['aws', 'k8s', 'generic', 'tech']);
   });
 });
 

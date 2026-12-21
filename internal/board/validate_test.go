@@ -116,6 +116,36 @@ func TestValidateRejects(t *testing.T) {
 	}
 }
 
+// TestValidateCatalogIDs pins the providers the palette ships, so a tighter
+// catalogId rule cannot quietly reject boards that use them.
+func TestValidateCatalogIDs(t *testing.T) {
+	tests := []struct {
+		id string
+		ok bool
+	}{
+		{"aws.alb", true},
+		{"generic.payment-terminal", true},
+		{"k8s.secret", true},
+		{"k8s.api-server", true},
+		{"tech.go", true},
+		{"tech.cpp", true},
+		{"custom.ledger", true},
+		{"K8s.pod", false},
+		{"tech", false},
+		{"tech.c++", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.id, func(t *testing.T) {
+			b := validBoard()
+			b.Elements[1].CatalogID = tc.id
+			err := Validate(&b)
+			if (err == nil) != tc.ok {
+				t.Errorf("Validate with catalogId %q: err = %v, want ok = %v", tc.id, err, tc.ok)
+			}
+		})
+	}
+}
+
 func TestValidateNodeStyle(t *testing.T) {
 	tests := []struct {
 		style   string

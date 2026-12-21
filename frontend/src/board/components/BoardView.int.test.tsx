@@ -265,7 +265,7 @@ describe('icons and palette groups', () => {
 
   it('AWS components sit in their own group, which collapses and expands', async () => {
     await openSample();
-    expect(groupNames()).toEqual(['AWS', 'Generic']);
+    expect(groupNames()).toEqual(['AWS', 'Kubernetes', 'Generic', 'Tech stack']);
     const aws = screen.getByRole('button', { name: /AWS/, expanded: true });
     expect(itemNames()).toContain('S3');
     fireEvent.click(aws);
