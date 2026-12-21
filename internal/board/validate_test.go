@@ -19,7 +19,7 @@ func validBoard() models.Board {
 			{ID: "db", ParentID: "sys", Level: "container", Name: "DB",
 				Transforms: []models.Transform{{ID: "t-db", Ops: []models.TransformOp{op("log")}}}},
 		},
-		Relations:  []models.BoardRelation{{ID: "r1", From: "api", To: "db", Protocol: "sql"}},
+		Relations:  []models.BoardRelation{{ID: "r1", From: "api", To: "db", Protocol: "sql", Group: "db.writers-1"}},
 		Transforms: []models.Transform{{ID: "t-board", Ops: []models.TransformOp{op("setHeader")}}},
 		Workflows:  []models.Workflow{{ID: "w1", Name: "Checkout", Entry: "api"}},
 	}
@@ -58,6 +58,8 @@ func TestValidateRejects(t *testing.T) {
 		{"self relation", func(b *models.Board) { b.Relations[0].To = "api" }, "connects \"api\" to itself"},
 		{"duplicate relation", func(b *models.Board) { b.Relations = append(b.Relations, b.Relations[0]) }, `relation "r1": duplicate id`},
 		{"bad protocol", func(b *models.Board) { b.Relations[0].Protocol = "HTTP/2" }, `protocol "HTTP/2"`},
+		{"group with a space", func(b *models.Board) { b.Relations[0].Group = "order workers" }, `group "order workers"`},
+		{"group too long", func(b *models.Board) { b.Relations[0].Group = strings.Repeat("g", 65) }, `group "ggg`},
 		{"bad mode", func(b *models.Board) { b.Relations[0].Mode = "sometimes" }, `mode "sometimes"`},
 		{"workflow entry ghost", func(b *models.Board) { b.Workflows[0].Entry = "ghost" }, `entry "ghost"`},
 		{"workflow without name", func(b *models.Board) { b.Workflows[0].Name = "" }, `workflow "w1": name is required`},

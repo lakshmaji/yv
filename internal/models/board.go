@@ -48,12 +48,15 @@ type BoardElement struct {
 // BoardRelation connects the two elements that actually talk, however deep.
 // Shallower views roll it up to the visible ancestors.
 type BoardRelation struct {
-	ID         string      `json:"id"`
-	From       string      `json:"from"`
-	To         string      `json:"to"`
-	Protocol   string      `json:"protocol,omitempty"`
-	Mode       string      `json:"mode,omitempty"` // "" (sync) | async
-	Label      string      `json:"label,omitempty"`
+	ID       string `json:"id"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Protocol string `json:"protocol,omitempty"`
+	Mode     string `json:"mode,omitempty"` // "" (sync) | async
+	Label    string `json:"label,omitempty"`
+	// Group puts subscribers of a fan-out in a consumer group: members of
+	// one group compete for each message, like a NATS queue group.
+	Group      string      `json:"group,omitempty"`
 	Transforms []Transform `json:"transforms,omitempty"`
 }
 

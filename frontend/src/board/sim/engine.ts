@@ -12,7 +12,8 @@
 //      nearest ancestor's — running relation transforms first, starting a
 //      lane for async relations, and merging each response's meta back so
 //      later calls see e.g. meta.cacheHit. enqueue / fanOut answer 202 now
-//      and deliver to one consumer / every subscriber on async lanes
+//      and deliver to one consumer / every subscriber on async lanes; a
+//      relation's group makes the subscribers sharing it compete
 //
 // Async lanes run after the request lane, oldest first. Everything random is
 // drawn from one rng seeded by the workflow, so a run is reproducible.
@@ -200,8 +201,9 @@ class Sim {
     // Queues and topics answer now and deliver later.
     if ((enqueue || fanOut) && outgoing.length) {
       // A queue has competing consumers: one gets the message. A topic or
-      // stream delivers to every subscriber.
-      const targets = fanOut ? outgoing : [outgoing[Math.floor(this.rng() * outgoing.length)]];
+      // stream delivers to every subscriber — and subscribers sharing a
+      // group (a NATS queue group, a Kafka consumer group) compete within it.
+      const targets = fanOut ? this.subscribers(outgoing) : [this.pick(outgoing)];
       for (const rel of targets) this.startLane(lane, at, rel, packet, t);
       const res = this.response(packet, 202, { accepted: true });
       this.frame({ kind: 'respond', lane, t, at, packet: res, message: fanOut ? `published to ${targets.length}` : 'queued' });
@@ -248,6 +250,18 @@ class Sim {
     const res = this.response(packet, 200);
     this.frame({ kind: 'respond', lane, t, at, packet: res, message: 'answered 200' });
     return { res, t };
+  }
+
+  private pick<T>(xs: readonly T[]): T {
+    return xs[Math.floor(this.rng() * xs.length)];
+  }
+
+  /** Every ungrouped subscriber, plus one member of each group, in board order. */
+  private subscribers(rels: BoardRelation[]): BoardRelation[] {
+    const groups = new Map<string, BoardRelation[]>();
+    for (const r of rels) if (r.group) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
+    const chosen = new Set([...groups.values()].map((members) => this.pick(members)));
+    return rels.filter((r) => !r.group || chosen.has(r));
   }
 
   private name(id: string) {

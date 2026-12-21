@@ -435,6 +435,11 @@ export interface BoardRelation {
   /** Empty means synchronous. */
   mode?: '' | 'async';
   label?: string;
+  /**
+   * Subscribers of a fan-out that share a group compete for each message:
+   * one of them gets it, like a NATS queue group or a Kafka consumer group.
+   */
+  group?: string;
   transforms?: Transform[];
 }
 

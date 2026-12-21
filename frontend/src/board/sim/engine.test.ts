@@ -141,6 +141,45 @@ describe('async delivery', () => {
   });
 });
 
+describe('consumer groups on a fan-out', () => {
+  // The topic's subscribers: id → group ('' for none).
+  const topic = (subs: Record<string, string>) =>
+    board([el('api'), el('bus', { catalogId: 'aws.sns' }), ...Object.keys(subs).map((id) => el(id))],
+      [rel('api', 'bus'), ...Object.entries(subs).map(([id, group]) => rel('bus', id, group ? { group } : {}))]);
+  const delivered = (t: Trace) =>
+    t.frames.filter((f) => f.kind === 'enqueue' && f.at === 'bus').map((f) => f.to!).sort();
+
+  const cases: { name: string; subs: Record<string, string>; count: number; always: string[]; oneOf: string[][] }[] = [
+    { name: 'no groups: every subscriber', subs: { a: '', b: '', c: '' }, count: 3, always: ['a', 'b', 'c'], oneOf: [] },
+    { name: 'one group: one member', subs: { a: 'billing', b: 'billing' }, count: 1, always: [], oneOf: [['a', 'b']] },
+    { name: 'two groups: one member of each', subs: { a: 'billing', b: 'billing', c: 'email', d: 'email' }, count: 2, always: [], oneOf: [['a', 'b'], ['c', 'd']] },
+    { name: 'mixed: ungrouped plus one of the group', subs: { audit: '', a: 'billing', b: 'billing', c: 'billing' }, count: 2, always: ['audit'], oneOf: [['a', 'b', 'c']] },
+    { name: 'a group of one always gets it', subs: { a: 'solo', b: '' }, count: 2, always: ['a', 'b'], oneOf: [] },
+  ];
+  it.each(cases)('$name', ({ subs, count, always, oneOf }) => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const t = run(topic(subs), wf('api', { seed }));
+      const got = delivered(t);
+      expect(got).toHaveLength(count);
+      expect(t.lanes).toHaveLength(count + 1);
+      for (const id of always) expect(got).toContain(id);
+      for (const members of oneOf) expect(got.filter((id) => members.includes(id))).toHaveLength(1);
+    }
+  });
+
+  it('members of a group take turns across seeds', () => {
+    const subs = { a: 'billing', b: 'billing' };
+    const seen = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((seed) => delivered(run(topic(subs), wf('api', { seed })))));
+    expect([...seen].sort()).toEqual(['a', 'b']);
+  });
+
+  it('a queue ignores groups: still one consumer', () => {
+    const b = board([el('api'), el('q', { catalogId: 'aws.sqs' }), el('a'), el('b')],
+      [rel('api', 'q'), rel('q', 'a', { group: 'x' }), rel('q', 'b', { group: 'y' })]);
+    expect(run(b, wf('api')).lanes).toHaveLength(2);
+  });
+});
+
 describe('containers', () => {
   const b = board(
     [el('alb'), el('eks', { catalogId: 'aws.eks' }),

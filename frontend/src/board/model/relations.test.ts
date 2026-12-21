@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildHierarchy, type FocusId } from './hierarchy';
-import { edgeLabel, rollUp, type VisibleEdge } from './relations';
+import { edgeLabel, groupName, rollUp, type VisibleEdge } from './relations';
 import { fixtureBoard } from './fixtures';
 
 const b = fixtureBoard();
@@ -49,4 +49,19 @@ describe('edgeLabel', () => {
     { name: 'empty', e: edge({}), want: '' },
   ];
   it.each(cases)('$name', ({ e, want }) => expect(edgeLabel(e)).toBe(want));
+});
+
+describe('groupName', () => {
+  const cases: { raw: string; want: string | undefined }[] = [
+    { raw: 'billing', want: 'billing' },
+    { raw: 'order.workers_v2-a', want: 'order.workers_v2-a' },
+    { raw: 'order workers', want: 'order-workers' },
+    { raw: '  billing', want: 'billing' },
+    { raw: '-.billing', want: 'billing' },
+    { raw: 'a/b:c', want: 'a-b-c' },
+    { raw: '', want: undefined },
+    { raw: '   ', want: undefined },
+    { raw: 'g'.repeat(80), want: 'g'.repeat(64) },
+  ];
+  it.each(cases)('$raw → $want', ({ raw, want }) => expect(groupName(raw)).toBe(want));
 });

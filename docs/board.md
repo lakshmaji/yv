@@ -114,6 +114,7 @@ same. yv says this before it exports such a board.
   protocol: sql      # short lowercase token: https, grpc, tcp, ws, amqp, kafka, sql, redis…
   mode: async        # omit for a synchronous call
   label: INSERT order
+  group: billing     # optional consumer group; see below
   transforms: [...]  # run on the packet as it crosses
 ```
 
@@ -122,6 +123,13 @@ they are. When you look at a higher level, yv rolls it up to the nearest visible
 ancestors, merges duplicates and shows a count — the usual C4 behaviour. An
 element outside the one you have opened appears as a dashed "ghost" so a call
 leaving it is still visible.
+
+`group` matters only on a relation leaving something that **fans out** — NATS,
+Kafka, SNS, EventBridge, or any element with a `fanOut` op. Subscribers with no
+group each get every message. Subscribers sharing a group **compete**: one of
+them, chosen by the workflow's seed, gets each message — a NATS queue group, a
+Kafka consumer group. A group is letters, digits, `.`, `_` and `-`, at most 64,
+starting with a letter or digit.
 
 ## Transforms
 
@@ -160,7 +168,7 @@ anything inside it. A relation's transforms run when a packet crosses it.
 | `authCheck` | `header` (`authorization`), `status` (401) | Fails unless the header is present; sets `meta.authenticated`. |
 | `cacheLookup` | `hitRate` (0.5), `respondOnHit` | Sets `meta.cacheHit`, randomly at that rate. |
 | `route` | `to` (list of element ids) or `weights` (`{id: weight}`) | Restricts where the request goes next. |
-| `fanOut` | | Answers 202 and delivers to **every** subscriber on async lanes. |
+| `fanOut` | | Answers 202 and delivers to **every** subscriber on async lanes — one per consumer `group`. |
 | `enqueue` | | Answers 202 and delivers to **one** consumer on an async lane. |
 | `delay` | `ms`, `jitter` | Adds simulated time. |
 | `fail` | `status` (500), `probability` (1), `message` | Fails the request. |
@@ -235,7 +243,8 @@ A board file may have come from anyone, so import validates every axis and
 Also rejected: duplicate ids (elements, relations, workflows, and transforms
 across the whole board), a `parentId`, `from`, `to` or `entry` that names no
 element, a relation from an element to itself, an unknown op, a transform with
-neither ops nor a script, and a `version` this build does not read.
+neither ops nor a script, a malformed relation `group`, and a `version` this
+build does not read.
 
 ## Storage
 

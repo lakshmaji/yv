@@ -5,7 +5,7 @@ import type { C4Level, Workflow } from '../../types';
 import { getEntry } from '../catalog/registry';
 import { hasChildren, LEVELS, pathTo } from '../model/hierarchy';
 import { newId } from '../model/ids';
-import { rollUp } from '../model/relations';
+import { groupName, rollUp } from '../model/relations';
 import { elementTransforms } from '../transform/resolve';
 import { useBoard } from './context';
 import Glyph from './Glyph';
@@ -157,6 +157,13 @@ function RelationInspector(p: { id: string }) {
           <label class="field"><span class="field-label">Label</span>
             <input value={rel().label ?? ''} onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { label: e.currentTarget.value || undefined } }, key('label'))} />
           </label>
+          <label class="field"><span class="field-label">Consumer group</span>
+            <input value={rel().group ?? ''} placeholder="none: gets every message"
+              onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { group: groupName(e.currentTarget.value) } }, key('group'))} />
+          </label>
+          <p class="muted small">
+            When the source fans out (NATS, Kafka, SNS…), subscribers sharing a group compete: one of them gets each message.
+          </p>
           <Show when={siblings().length}>
             <p class="muted small">
               This line also stands for:{' '}

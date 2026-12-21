@@ -46,6 +46,7 @@ var (
 	idRe        = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
 	catalogIDRe = regexp.MustCompile(`^[a-z0-9]+\.[a-z0-9-]{1,48}$`)
 	protocolRe  = regexp.MustCompile(`^[a-z0-9+-]{1,16}$`)
+	groupRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 )
 
 func levelIndex(l string) int {
@@ -178,6 +179,9 @@ func (v *validator) board(b *models.Board) {
 			v.add("%s: mode %q must be empty (sync) or async", where, r.Mode)
 		}
 		v.text(where, "label", r.Label)
+		if r.Group != "" && !groupRe.MatchString(r.Group) {
+			v.add("%s: group %q must be letters, digits, '.', '_' or '-', at most 64", where, r.Group)
+		}
 		v.transforms(where, r.Transforms, transformIDs)
 	}
 

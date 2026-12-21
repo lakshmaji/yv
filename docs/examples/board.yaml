@@ -1,6 +1,7 @@
 # A small board: a person calls an API behind a gateway; the API checks a
 # token with an identity provider, reads through a cache to its database, and
-# publishes an event a worker picks up later. Parsed, validated and asserted
+# publishes an event on NATS: the mailer gets every event, and two billing
+# workers in one queue group share them. Parsed, validated and asserted
 # field by field by internal/board/spec_test.go on every test run.
 id: orders
 name: Orders
@@ -80,17 +81,27 @@ elements:
   - id: events
     parentId: orders-system
     level: container
-    catalogId: aws.sqs
+    catalogId: generic.nats
     name: Order events
     transforms:
-      - id: queue
+      - id: publish
         ops:
-          - op: enqueue
+          - op: fanOut
   - id: mailer
     parentId: orders-system
     level: container
     catalogId: generic.worker
     name: Mailer
+  - id: billing-1
+    parentId: orders-system
+    level: container
+    catalogId: generic.worker
+    name: Billing worker 1
+  - id: billing-2
+    parentId: orders-system
+    level: container
+    catalogId: generic.worker
+    name: Billing worker 2
 relations:
   - { id: r-customer-gateway, from: customer, to: gateway, protocol: https, label: POST /orders }
   - { id: r-gateway-api, from: gateway, to: api, protocol: http }
@@ -100,13 +111,15 @@ relations:
   - id: r-handler-events
     from: handler
     to: events
-    protocol: sqs
+    protocol: nats
     transforms:
       - id: event-shape
         ops:
           - op: setField
             args: { path: type, value: order.created }
-  - { id: r-events-mailer, from: events, to: mailer, protocol: sqs, mode: async }
+  - { id: r-events-mailer, from: events, to: mailer, protocol: nats, mode: async }
+  - { id: r-events-billing-1, from: events, to: billing-1, protocol: nats, mode: async, group: billing }
+  - { id: r-events-billing-2, from: events, to: billing-2, protocol: nats, mode: async, group: billing }
 transforms:
   - id: trace
     name: Trace every hop
