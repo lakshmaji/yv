@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorRect, buildScene, focusShowing, ICON_ANCHOR } from './scene';
+import { anchorRect, buildBirdsEyeScene, buildScene, focusShowing, ICON_ANCHOR } from './scene';
 import { buildHierarchy, type FocusId } from '../model/hierarchy';
 import { fixtureBoard } from '../model/fixtures';
 import type { Frame, FrameKind } from '../sim/trace';
@@ -129,4 +129,76 @@ describe('focusShowing', () => {
     { id: 'web', want: null },
   ];
   it.each(cases)('$id is shown inside $want', ({ id, want }) => expect(focusShowing(h, id)).toBe(want));
+});
+
+describe("bird's-eye", () => {
+  const s = buildBirdsEyeScene(b, h);
+  const node = (id: string) => s.nodes.find((n) => n.id === id)!;
+
+  it('shows every element, ghosts none', () => {
+    expect(s.nodes.map((n) => n.id).sort()).toEqual(b.elements.map((e) => e.id).sort());
+    expect(s.nodes.some((n) => n.ghost)).toBe(false);
+  });
+
+  const frames: { id: string; frame?: { depth: number } }[] = [
+    { id: 'shop', frame: { depth: 0 } },
+    { id: 'api', frame: { depth: 1 } },
+    { id: 'web' },
+    { id: 'db' },
+    { id: 'ctrl' },
+  ];
+  it.each(frames)('$id is drawn as $frame', ({ id, frame: f }) => expect(node(id).frame).toEqual(f));
+
+  it('draws every relation between its real endpoints, none rolled up', () => {
+    expect(s.edges.map((e) => [e.from, e.to]).sort()).toEqual(b.relations.map((r) => [r.from, r.to]).sort());
+    expect(s.edges.every((e) => e.relationIds.length === 1 && !e.external)).toBe(true);
+  });
+
+  const labels: { id: string; label: string; async: boolean }[] = [
+    { id: 'r-web-ctrl', label: 'calls', async: false },
+    { id: 'r-ctrl-repo', label: 'call', async: false },
+    { id: 'r-api-db', label: 'sql', async: true },
+  ];
+  it.each(labels)('edge $id reads $label', ({ id, label, async }) => {
+    expect(s.edges.find((e) => e.key === id)).toMatchObject({ label, async });
+  });
+
+  it('a self-relation draws nothing', () => {
+    const own = { ...b, relations: [{ id: 'loop', from: 'api', to: 'api' }] };
+    expect(buildBirdsEyeScene(own, h).edges).toEqual([]);
+  });
+
+  const packets: { name: string; f: Frame; progress?: number; here: string; at: string; active?: string }[] = [
+    { name: 'arriving deep inside sits on that box', f: frame('arrive', 'ctrl'), here: 'ctrl', at: 'ctrl' },
+    { name: 'half way along a send is between the two', f: frame('send', 'ctrl', { to: 'repo', relationId: 'r-ctrl-repo' }), progress: 0.5, here: 'repo', at: 'mid', active: 'r-ctrl-repo' },
+    { name: 'early in a send it is still the sender', f: frame('send', 'ctrl', { to: 'repo' }), progress: 0.2, here: 'ctrl', at: 'between' },
+  ];
+  it.each(packets)('packet: $name', ({ f, progress, here, at, active }) => {
+    const sc = buildBirdsEyeScene(b, h, f, progress);
+    expect(sc.offscreen).toBeNull();
+    expect(sc.nodes.filter((n) => n.packet === 'here').map((n) => n.id)).toEqual([here]);
+    const c = (id: string) => { const r = sc.nodes.find((n) => n.id === id)!.rect; return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; };
+    if (at === 'mid') {
+      const a = c('ctrl'), z = c('repo');
+      expect(sc.packet!.pos).toEqual({ x: (a.x + z.x) / 2, y: (a.y + z.y) / 2 });
+    } else if (at !== 'between') {
+      expect(sc.packet!.pos).toEqual(c(at));
+    }
+    if (active) expect(sc.edges.filter((e) => e.active).map((e) => e.key)).toEqual([active]);
+  });
+
+  it('icon style anchors leaves at their icon, never a frame', () => {
+    const sc = buildBirdsEyeScene({ ...b, nodeStyle: 'icon' }, h);
+    const e = sc.edges.find((x) => x.key === 'r-api-db')!;
+    const api = sc.nodes.find((n) => n.id === 'api')!.rect;
+    const onFrame = e.a.x === api.x || e.a.x === api.x + api.w || e.a.y === api.y || e.a.y === api.y + api.h;
+    expect(onFrame).toBe(true);
+  });
+
+  it('bounds hold every box', () => {
+    for (const n of s.nodes) {
+      expect(n.rect.x).toBeGreaterThanOrEqual(s.bounds.x);
+      expect(n.rect.x + n.rect.w).toBeLessThanOrEqual(s.bounds.x + s.bounds.w);
+    }
+  });
 });

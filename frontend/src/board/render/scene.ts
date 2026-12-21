@@ -11,6 +11,7 @@ import { edgeLabel, rollUp } from '../model/relations';
 import type { Frame } from '../sim/trace';
 import { center, exitPoint, lerpPoint, union, type Point, type Rect } from './geometry';
 import { layoutExternals, layoutLevel } from './layout';
+import { layoutNested } from './nested';
 
 export interface SceneNode {
   id: string;
@@ -23,6 +24,8 @@ export interface SceneNode {
   /** The packet is at this node itself, or somewhere inside it. */
   packet: 'here' | 'inside' | null;
   error: boolean;
+  /** Bird's-eye only: a group drawn as a frame round its children, at this depth. */
+  frame?: { depth: number };
 }
 
 export interface SceneEdge {
@@ -146,6 +149,63 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
     });
 
   return { focus, nodes, edges, packet, offscreen, bounds: union([...rects.values()]) };
+}
+
+/**
+ * Every element at once: groups as frames round their children, down to the
+ * leaves. Nothing is rolled up — every box is on screen — so each relation is
+ * drawn between its real endpoints, and the packet is always visible.
+ */
+export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, progress = 1): Scene {
+  const boxes = layoutNested(h);
+  const rects = new Map(boxes.map((b) => [b.id, b.rect] as const));
+  const groups = new Map(boxes.filter((b) => b.group).map((b) => [b.id, b.depth] as const));
+  // Icon style shrinks a leaf to its icon; a frame stays the frame.
+  const anchor = (id: string) => (groups.has(id) ? rects.get(id)! : anchorRect(rects.get(id)!, board.nodeStyle));
+
+  let packet: ScenePacket | null = null;
+  let here: string | null = null;
+  if (frame && rects.has(frame.at)) {
+    const moving = (frame.kind === 'send' || frame.kind === 'return' || frame.kind === 'descend' || frame.kind === 'enqueue') && frame.to && rects.has(frame.to);
+    const base = { lane: frame.lane, error: !!frame.error, response: frame.packet.kind === 'response' };
+    packet = moving
+      ? { ...base, pos: lerpPoint(center(anchor(frame.at)), center(anchor(frame.to!)), progress) }
+      : { ...base, pos: center(anchor(frame.at)) };
+    here = moving && progress >= 0.5 ? frame.to! : frame.at;
+  }
+
+  const nodes: SceneNode[] = boxes.map((b) => {
+    const el = h.byId.get(b.id)!;
+    const node: SceneNode = {
+      id: b.id, el, rect: b.rect,
+      entry: getEntry(el.catalogId),
+      ghost: false,
+      hasChildren: b.group,
+      packet: here === b.id ? 'here' : null,
+      error: !!frame?.error && here === b.id,
+    };
+    if (b.group) node.frame = { depth: b.depth };
+    return node;
+  });
+
+  const edges: SceneEdge[] = board.relations
+    .filter((r) => rects.has(r.from) && rects.has(r.to) && r.from !== r.to)
+    .map((r) => {
+      const ra = anchor(r.from);
+      const rb = anchor(r.to);
+      return {
+        key: r.id, from: r.from, to: r.to,
+        a: exitPoint(ra, center(rb)),
+        b: exitPoint(rb, center(ra)),
+        label: r.label || r.protocol || '',
+        async: r.mode === 'async',
+        external: false,
+        relationIds: [r.id],
+        active: !!frame?.relationId && frame.relationId === r.id,
+      };
+    });
+
+  return { focus: null, nodes, edges, packet, offscreen: null, bounds: union(boxes.map((b) => b.rect)) };
 }
 
 /** The focus that shows elementId as a box: its parent. */
