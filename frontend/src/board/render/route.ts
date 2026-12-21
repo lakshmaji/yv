@@ -333,6 +333,60 @@ function routeUncached(style: EdgeStyle, edges: readonly RouteEdge[], obstacles:
       .filter((r) => !overlaps(r, e.a) && !overlaps(r, e.b));
     out.set(e.key, orthogonal(e.a, p.as, p.pa, e.b, p.bs, p.pb, blocks));
   }
+  return style === 'orthogonal' ? nudge(out) : out;
+}
+
+/** Gap between neighbouring runs that would otherwise lie on one line. */
+export const LANE = 5;
+
+/**
+ * Orthogonal paths are found on a shared grid, so two arrows heading the
+ * same way often take the very same line for a stretch and read as one.
+ * This spreads such runs side by side. Only inner runs move — never the
+ * first or last, which meet a box at a port — and moving a run sideways
+ * just stretches the runs either side of it, which are square to it, so
+ * every path stays horizontal and vertical. The spread is capped below the
+ * margin, so a nudged run cannot reach into the box it was going round.
+ */
+export function nudge(routes: Map<string, Point[]>): Map<string, Point[]> {
+  type Run = { key: string; i: number; lo: number; hi: number };
+  const lines = new Map<string, Run[]>();
+  for (const [key, ps] of routes) {
+    for (let i = 1; i + 2 < ps.length; i++) {
+      const a = ps[i], b = ps[i + 1];
+      const horizontal = a.y === b.y;
+      if (!horizontal && a.x !== b.x) continue;
+      const line = horizontal ? `h${a.y}` : `v${a.x}`;
+      const lo = horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y);
+      const hi = horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y);
+      lines.set(line, [...(lines.get(line) ?? []), { key, i, lo, hi }]);
+    }
+  }
+  const out = new Map([...routes].map(([k, ps]) => [k, ps.map((p) => ({ ...p }))]));
+  for (const [line, runs] of lines) {
+    if (runs.length < 2) continue;
+    runs.sort((p, q) => p.lo - q.lo || (p.key < q.key ? -1 : p.key > q.key ? 1 : p.i - q.i));
+    // Clusters of runs that overlap, directly or through each other.
+    const clusters: Run[][] = [];
+    let end = -Infinity;
+    for (const r of runs) {
+      if (r.lo < end) clusters[clusters.length - 1].push(r);
+      else clusters.push([r]);
+      end = Math.max(end, r.hi);
+    }
+    for (const c of clusters) {
+      if (c.length < 2) continue;
+      c.sort((p, q) => (p.key < q.key ? -1 : p.key > q.key ? 1 : p.i - q.i));
+      const gap = Math.min(LANE, (1.5 * MARGIN) / (c.length - 1));
+      c.forEach((r, j) => {
+        const d = (j - (c.length - 1) / 2) * gap;
+        const ps = out.get(r.key)!;
+        const axis = line[0] === 'h' ? 'y' : 'x';
+        ps[r.i][axis] += d;
+        ps[r.i + 1][axis] += d;
+      });
+    }
+  }
   return out;
 }
 

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { EdgeStyle } from '../../types';
 import type { Point, Rect } from './geometry';
 import {
-  assignPorts, clearRouteCache, curved, facingSides, orthogonal, pathLength, pointAlong, portOn,
+  assignPorts, clearRouteCache, curved, facingSides, LANE, nudge, orthogonal, pathLength, pointAlong, portOn,
   routeAll, simplify, type Obstacle, type RouteEdge, type Side,
 } from './route';
 
@@ -195,5 +195,58 @@ describe('routeAll', () => {
       const ps = routes.get(e.key)!;
       expect(axisAligned(ps)).toBe(true);
     }
+  });
+});
+
+describe('nudge', () => {
+  const P = (...xy: number[]) => {
+    const out: Point[] = [];
+    for (let i = 0; i < xy.length; i += 2) out.push({ x: xy[i], y: xy[i + 1] });
+    return out;
+  };
+  // Both run along y=50 between x=100 and x=300 before dropping to their ports.
+  const a = P(0, 0, 100, 0, 100, 50, 300, 50, 300, 100, 400, 100);
+  const b = P(0, 200, 120, 200, 120, 50, 280, 50, 280, 150, 400, 150);
+
+  const cases: { name: string; routes: Record<string, Point[]>; moved: Record<string, boolean> }[] = [
+    { name: 'a lone path is untouched', routes: { a }, moved: { a: false } },
+    { name: 'two paths sharing a run are pulled apart', routes: { a, b }, moved: { a: true, b: true } },
+    {
+      name: 'runs on one line that do not overlap stay put',
+      routes: { a, c: P(0, 300, 500, 300, 500, 50, 700, 50, 700, 120, 800, 120) },
+      moved: { a: false, c: false },
+    },
+  ];
+  it.each(cases)('$name', ({ routes, moved }) => {
+    const out = nudge(new Map(Object.entries(routes)));
+    for (const [k, ps] of out) {
+      expect(axisAligned(ps), k).toBe(true);
+      // Ends never move: they sit on a port.
+      expect(ps[0]).toEqual(routes[k][0]);
+      expect(ps[ps.length - 1]).toEqual(routes[k][routes[k].length - 1]);
+      expect(JSON.stringify(ps) !== JSON.stringify(routes[k]), k).toBe(moved[k]);
+    }
+  });
+
+  it('shared runs end up LANE apart, either side of the line', () => {
+    const out = nudge(new Map(Object.entries({ a, b })));
+    const ya = out.get('a')![2].y, yb = out.get('b')![2].y;
+    expect(Math.abs(ya - yb)).toBe(LANE);
+    expect((ya + yb) / 2).toBe(50);
+  });
+
+  it('many shared runs stay within the margin', () => {
+    const many: Record<string, Point[]> = {};
+    for (let i = 0; i < 12; i++) many[`e${i}`] = P(0, i * 10, 100, i * 10, 100, 500, 300, 500, 300, 600 + i, 400, 600 + i);
+    const ys = [...nudge(new Map(Object.entries(many))).values()].map((ps) => ps[2].y);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(1.5 * 16 + 1e-9);
+    expect(new Set(ys).size).toBe(12);
+  });
+
+  it('does not change what it was given', () => {
+    const routes = new Map(Object.entries({ a, b }));
+    const before = JSON.stringify([...routes]);
+    nudge(routes);
+    expect(JSON.stringify([...routes])).toBe(before);
   });
 });
