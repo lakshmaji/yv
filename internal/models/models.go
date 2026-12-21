@@ -179,6 +179,11 @@ type Settings struct {
 	RetentionDays  int      `json:"retentionDays"`
 	Panels         []string `json:"panels"`
 
+	// BoardCollapsed lists the Board tab's panels the user has folded away:
+	// "left" (boards and components), "right" (inspector), "bottom" (replay
+	// dock). Empty — the zero value — shows them all, which is the default.
+	BoardCollapsed []string `json:"boardCollapsed,omitempty"`
+
 	// Username is what this device calls itself to nearby peers. Optional: the
 	// zero value means the machine's hostname, which is what shipped before this
 	// existed, so an older settings file needs no migration.
