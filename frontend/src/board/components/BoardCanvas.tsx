@@ -101,8 +101,11 @@ export default function BoardCanvas() {
   let lastFocus: FocusId | undefined;
   let lastBoard: string | undefined;
   let lastView = untrack(s.view);
+  // A memo, so an edit (a new board object, same id) is not a new board:
+  // read through s.board() directly, every drag would refit the camera.
+  const boardId = createMemo(() => s.board()?.id);
   createEffect(
-    on([() => s.focus(), () => s.board()?.id, () => s.view()], ([focus, boardId, view]) => {
+    on([() => s.focus(), boardId, () => s.view()], ([focus, boardId, view]) => {
       const sc = untrack(scene);
       const v = untrack(size);
       if (!sc || !v.w) return;

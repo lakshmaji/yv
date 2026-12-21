@@ -17,6 +17,11 @@ let store: BoardStore;
 
 beforeEach(async () => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  // jsdom lays nothing out; give the canvas a size so the camera fits as it does in the app.
+  const sized = (dim: 'clientWidth' | 'clientHeight', px: number) => vi.spyOn(HTMLElement.prototype, dim, 'get')
+    .mockImplementation(function (this: HTMLElement) { return this.classList.contains('board-canvas') ? px : 0; });
+  sized('clientWidth', 1000);
+  sized('clientHeight', 600);
   db = await openBoardDb();
   store = createBoardStore({
     db,
@@ -230,6 +235,24 @@ describe('drawing an arrow by hand', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Arrange ▾' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reset drawn arrows' }));
     expect(store.board()!.relations.some((r) => r.route)).toBe(false);
+  });
+
+  const edits: { name: string; view: 'levels' | 'birdseye'; run: () => void }[] = (['levels', 'birdseye'] as const).flatMap((view) => [
+    { name: 'a route set', view, run: () => { store.edit({ type: 'setRoute', id: 'r-customer-dns', route: { via: [{ x: 0, y: 90 }] } }); } },
+    { name: 'a line dragged', view, run: () => {
+      const e = drawn(), c = camera(), mid = pointAlong(e.points, 0.5);
+      drag(document.querySelector('.board-surface')!, { clientX: mid.x * c.k + c.tx, clientY: mid.y * c.k + c.ty }, { x: 20, y: 40 });
+    } },
+    { name: 'a relation relabelled', view, run: () => { store.edit({ type: 'updateRelation', id: 'r-customer-dns', patch: { label: 'x' } }); } },
+  ]);
+  it.each(edits)('in $view, $name leaves a zoomed view where it was', ({ view, run }) => {
+    store.setMode('edit');
+    store.setView(view);
+    fireEvent.wheel(document.querySelector('.board-canvas')!, { deltaY: -400, clientX: 200, clientY: 150 });
+    const before = camera();
+    run();
+    expect(routeOf('r-customer-dns') !== undefined || store.board()!.relations.some((r) => r.label === 'x')).toBe(true);
+    expect(camera()).toEqual(before);
   });
 
   it('a drawn arrow is still clicked where it is drawn', () => {
