@@ -120,6 +120,7 @@ same. yv says this before it exports such a board.
   label: INSERT order
   group: billing     # optional consumer group; see below
   color: "#d29922"   # optional arrow colour, #rgb or #rrggbb (quote it: # starts a YAML comment)
+  bend: { x: 0, y: -60 }   # optional: where the arrow's middle was pulled to
   transforms: [...]  # run on the packet as it crosses
 ```
 
@@ -157,6 +158,17 @@ as a frame round its children, and arranges them itself:
 - Arrows take their protocol's colour (http blue, grpc teal, nats green, queues
   and topics orange, databases and caches pink, …), listed in a legend. A
   relation's `color` overrides it; `edgeColors: plain` keeps only those.
+- **Bend an arrow by hand**: select it in Edit mode and drag the round grip.
+  The relation keeps `bend`, an offset from the point halfway between its two
+  boxes' centres, so the bend follows the boxes when they move. A straight
+  arrow passes through that point, a curved one curves through it, and a
+  bent (orthogonal) one moves its middle run there: up or down for an arrow
+  leaving a box's side, sideways for one leaving its top or bottom. A hand
+  bend ignores the boxes in its way and is never spread apart from its
+  neighbours. It applies wherever the arrow stands for that relation alone —
+  in the bird's-eye view, and at a level where it is not rolled up with
+  others. Double-click the grip, or **Straighten** in the inspector, to
+  remove it.
 
 Bird's-eye positions are separate from `x`/`y`: arranging the bird's-eye view
 never moves anything in the Levels view. (The Arrange menu's **Arrange this
@@ -279,7 +291,7 @@ across the whole board), a `parentId`, `from`, `to` or `entry` that names no
 element, a relation from an element to itself, an unknown op, a transform with
 neither ops nor a script, a malformed relation `group` or `color`, an unknown
 `layout`, `edgeStyle` or `edgeColors`, a `birdsEye` position below 0 or above
-1,000,000, and a `version` this build does not read.
+1,000,000, a `bend` more than 1,000,000 from the middle, and a `version` this build does not read.
 
 ## Storage
 

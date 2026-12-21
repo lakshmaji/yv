@@ -44,6 +44,12 @@ export default function BoardCanvas() {
       : buildScene(b, s.hierarchy(), s.focus(), f, progress(), s.lanesInFlight());
     return applyHighlight(sc, highlightFor(sc, s.hierarchy(), s.selection()));
   });
+  // The selected arrow's grip, in Edit mode, when it stands for one relation.
+  const grip = createMemo(() => {
+    const sel = s.selection();
+    if (s.mode() !== 'edit' || sel?.kind !== 'relation') return null;
+    return scene()?.edges.find((e) => e.bend?.relationId === sel.id)?.bend ?? null;
+  });
   const nodeIds = createMemo(() => scene()?.nodes.map((n) => n.id) ?? [], [], { equals: sameIds });
   const nodeById = createMemo(() => new Map(scene()?.nodes.map((n) => [n.id, n]) ?? []));
 
@@ -233,6 +239,29 @@ export default function BoardCanvas() {
     window.addEventListener('pointerup', up);
   };
 
+  /** Drags the selected arrow's grip: the bend is where it is let go, from the arrow's origin. */
+  const onGripDown = (e: PointerEvent) => {
+    const g = grip();
+    if (!g || e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const start = { x: e.clientX, y: e.clientY };
+    const from = g.handle;
+    const { relationId, origin } = g;
+    const key = `bend:${relationId}:${performance.now()}`;
+    const move = (ev: PointerEvent) => {
+      const k = camera().k;
+      const at = { x: from.x + (ev.clientX - start.x) / k - origin.x, y: from.y + (ev.clientY - start.y) / k - origin.y };
+      s.edit({ type: 'setBend', id: relationId, at }, key);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
   const onConnectStart = (from: string, e: PointerEvent) => {
     setConnect({ from, to: toWorld(e) });
     const move = (ev: PointerEvent) => setConnect({ from, to: toWorld(ev) });
@@ -342,6 +371,20 @@ export default function BoardCanvas() {
               )}
             </Show>
           </>
+        )}
+      </Show>
+      <Show when={grip()}>
+        {(g) => (
+          <div
+            class="bend-handle"
+            classList={{ bent: g().bent }}
+            role="button"
+            aria-label="Drag to bend this arrow; double-click to straighten it"
+            title="Drag to bend this arrow; double-click to straighten it"
+            style={{ left: `${g().handle.x * camera().k + camera().tx}px`, top: `${g().handle.y * camera().k + camera().ty}px` }}
+            onPointerDown={onGripDown}
+            onDblClick={() => g().bent && s.edit({ type: 'setBend', id: g().relationId, at: null })}
+          />
         )}
       </Show>
       <Legend />

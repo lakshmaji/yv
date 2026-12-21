@@ -40,7 +40,9 @@ breadcrumbs and `Esc` go back up.
   lay the open level out that way, and resets dragged boxes. Arrows can be
   straight, bent (right angles round the boxes, parallel runs spread apart)
   or curved, coloured by protocol family with a key in the corner; any
-  connection can take its own colour in the inspector. All of it is saved
+  connection can take its own colour in the inspector. In Edit mode a
+  selected arrow has a round grip: drag it to pull the line off its
+  neighbours (saved; double-click to straighten). All of it is saved
   with the board and exported in its YAML.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
   the rest; select a box to light every arrow in and out of it. `Esc` or a

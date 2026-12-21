@@ -312,3 +312,29 @@ describe("bird's-eye", () => {
     }
   });
 });
+
+describe('bend grips', () => {
+  const withBend = (bend?: { x: number; y: number }): Board =>
+    ({ ...b, edgeStyle: 'straight', relations: b.relations.map((r) => (r.id === 'r-ctrl-repo' ? { ...r, bend } : r)) });
+  const cases: { name: string; build: (bd: Board) => ReturnType<typeof buildScene>; key: string }[] = [
+    { name: 'at a level', build: (bd) => buildScene(bd, h, 'api'), key: 'ctrl->repo' },
+    { name: "in bird's-eye", build: (bd) => buildBirdsEyeScene(bd, h), key: 'r-ctrl-repo' },
+  ];
+  it.each(cases)('$name: unbent, the grip sits half way along', ({ build, key }) => {
+    const e = build(withBend()).edges.find((x) => x.key === key)!;
+    expect(e.bend).toMatchObject({ relationId: 'r-ctrl-repo', bent: false });
+    expect(e.bend!.handle).toEqual(pointAlong(e.points, 0.5));
+  });
+  it.each(cases)('$name: bent, the grip and the path are at the bend', ({ build, key }) => {
+    const e = build(withBend({ x: 30, y: -50 })).edges.find((x) => x.key === key)!;
+    const via = { x: e.bend!.origin.x + 30, y: e.bend!.origin.y - 50 };
+    expect(e.bend).toMatchObject({ bent: true, handle: via });
+    expect(e.points[1]).toEqual(via);
+  });
+  it('a rolled-up arrow standing for several relations has no grip', () => {
+    const s = buildScene(b, h, 'shop');
+    const many = s.edges.filter((e) => e.relationIds.length > 1);
+    expect(many.length).toBeGreaterThan(0);
+    for (const e of many) expect(e.bend).toBeUndefined();
+  });
+});

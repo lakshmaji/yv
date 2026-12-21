@@ -115,3 +115,56 @@ describe('selecting a box', () => {
     expect(dimmed().length).toBeGreaterThan(0);
   });
 });
+
+describe('bending an arrow', () => {
+  const grip = () => document.querySelector<HTMLElement>('.bend-handle');
+  const bendOf = (id: string) => store.board()!.relations.find((r) => r.id === id)!.bend;
+
+  it('the grip shows only for a selected arrow, in Edit mode', () => {
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    expect(grip()).toBeNull();
+    store.setMode('edit');
+    expect(grip()).not.toBeNull();
+    store.setSelection(null);
+    expect(grip()).toBeNull();
+  });
+
+  const views: ('levels' | 'birdseye')[] = ['levels', 'birdseye'];
+  it.each(views)('in %s, dragging the grip bends it by the distance dragged, as one undo', (view) => {
+    store.setMode('edit');
+    store.setView(view);
+    clickArrow('r-customer-dns');
+    const at = { left: parseFloat(grip()!.style.left), top: parseFloat(grip()!.style.top) };
+    fireEvent.pointerDown(grip()!, { button: 0, clientX: 300, clientY: 300 });
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 340 });
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 380 });
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 380 });
+    const bend = bendOf('r-customer-dns')!;
+    expect(bend).toBeDefined();
+    // The grip moved with the pointer, and is now drawn as bent.
+    expect(parseFloat(grip()!.style.top) - at.top).toBeCloseTo(80, 0);
+    expect(parseFloat(grip()!.style.left)).toBeCloseTo(at.left, 0);
+    expect(grip()!.classList.contains('bent')).toBe(true);
+    expect(Math.abs(bend.y)).toBeGreaterThan(0);
+    store.undo();
+    expect(bendOf('r-customer-dns')).toBeUndefined();
+  });
+
+  it('double-clicking the grip, or Straighten in the inspector, takes the bend away', () => {
+    store.setMode('edit');
+    store.edit({ type: 'setBend', id: 'r-customer-dns', at: { x: 0, y: 90 } });
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    fireEvent.dblClick(grip()!);
+    expect(bendOf('r-customer-dns')).toBeUndefined();
+    store.edit({ type: 'setBend', id: 'r-customer-dns', at: { x: 0, y: 90 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Straighten' }));
+    expect(bendOf('r-customer-dns')).toBeUndefined();
+  });
+
+  it('a bent arrow is still clicked where it is drawn', () => {
+    store.edit({ type: 'setBend', id: 'r-customer-dns', at: { x: 0, y: 200 } });
+    store.setSelection(null);
+    clickArrow('r-customer-dns');
+    expect(store.selection()).toEqual({ kind: 'relation', id: 'r-customer-dns' });
+  });
+});

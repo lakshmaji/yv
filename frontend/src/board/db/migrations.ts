@@ -160,6 +160,15 @@ export const migrations: Migration[] = [
       ALTER TABLE relations ADD COLUMN color text;
     `,
   },
+  {
+    version: 6,
+    name: 'arrow bends',
+    sql: `
+      -- Where the user pulled the middle of an arrow, from the midpoint of its boxes.
+      ALTER TABLE relations ADD COLUMN bend_x real;
+      ALTER TABLE relations ADD COLUMN bend_y real;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

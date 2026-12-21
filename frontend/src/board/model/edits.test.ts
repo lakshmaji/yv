@@ -40,6 +40,16 @@ describe('applyEdit succeeds', () => {
       check: (b) => expect('birdsEye' in b.elements.find((e) => e.id === 'api')!).toBe(false),
     },
     {
+      name: 'setBend rounds and stores, negatives allowed',
+      op: { type: 'setBend', id: 'r-repo-db', at: { x: -40.4, y: 12.6 } },
+      check: (b) => expect(b.relations.find((r) => r.id === 'r-repo-db')!.bend).toEqual({ x: -40, y: 13 }),
+    },
+    {
+      name: 'setBend null straightens it',
+      op: { type: 'setBend', id: 'r-repo-db', at: null },
+      check: (b) => expect('bend' in b.relations.find((r) => r.id === 'r-repo-db')!).toBe(false),
+    },
+    {
       name: 'updateRelation sets a colour',
       op: { type: 'updateRelation', id: 'r-repo-db', patch: { color: '#ff8800' } },
       check: (b) => expect(b.relations.find((r) => r.id === 'r-repo-db')!.color).toBe('#ff8800'),
@@ -157,6 +167,8 @@ describe('applyEdit rejects', () => {
     { name: 'birds-eye on a ghost', op: { type: 'setBirdsEye', id: 'ghost', at: { x: 1, y: 1 } }, want: /no ghost/ },
     { name: 'birds-eye not finite', op: { type: 'setBirdsEye', id: 'api', at: { x: NaN, y: 1 } }, want: /finite/ },
     { name: 'reset with nothing moved', op: { type: 'resetBirdsEye' }, want: /nothing has been moved/ },
+    { name: 'bend on a ghost', op: { type: 'setBend', id: 'ghost', at: { x: 1, y: 1 } }, want: /no ghost/ },
+    { name: 'bend not finite', op: { type: 'setBend', id: 'r-repo-db', at: { x: 1, y: Infinity } }, want: /finite/ },
     { name: 'a colour that is a word', op: { type: 'updateRelation', id: 'r-repo-db', patch: { color: 'red' } }, want: /#rgb or #rrggbb/ },
     { name: 'a colour smuggling CSS', op: { type: 'updateRelation', id: 'r-repo-db', patch: { color: '#fff;background:url(x)' } }, want: /#rgb or #rrggbb/ },
     { name: 'a colour of the wrong length', op: { type: 'updateRelation', id: 'r-repo-db', patch: { color: '#abcd' } }, want: /#rgb or #rrggbb/ },

@@ -32,6 +32,51 @@ export interface RouteEdge {
   to: string;
   a: Rect;
   b: Rect;
+  /** Where the user pulled the middle: an offset from midpointOf(a, b). */
+  bend?: Point;
+}
+
+/** What a bend is measured from: halfway between the two boxes' centres. */
+export function midpointOf(a: Rect, b: Rect): Point {
+  const p = center(a), q = center(b);
+  return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+}
+
+/** The point a bent arrow passes through. */
+export function viaOf(e: Pick<RouteEdge, 'a' | 'b' | 'bend'>): Point | null {
+  if (!e.bend) return null;
+  const m = midpointOf(e.a, e.b);
+  return { x: m.x + e.bend.x, y: m.y + e.bend.y };
+}
+
+/**
+ * An arrow the user bent, in each style. It ignores boxes in its way: the
+ * user put it there. Orthogonal moves the middle run — up or down for
+ * arrows leaving a side, across for arrows leaving the top or bottom — the
+ * way diagram editors drag a connector's segment.
+ */
+export function bent(style: EdgeStyle, e: RouteEdge, via: Point, p: { as: Side; pa: Point; bs: Side; pb: Point }): Point[] {
+  if (style === 'straight') return [exitPoint(e.a, via), via, exitPoint(e.b, via)];
+  if (style === 'curved') {
+    // A quadratic Bézier passes through its control's midpoint pull at t=½:
+    // pick the control so that point is `via`.
+    const c = { x: 2 * via.x - (p.pa.x + p.pb.x) / 2, y: 2 * via.y - (p.pa.y + p.pb.y) / 2 };
+    const out: Point[] = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20, u = 1 - t;
+      out.push({ x: u * u * p.pa.x + 2 * u * t * c.x + t * t * p.pb.x, y: u * u * p.pa.y + 2 * u * t * c.y + t * t * p.pb.y });
+    }
+    return out;
+  }
+  const s = step(p.pa, p.as, MARGIN);
+  const t = step(p.pb, p.bs, MARGIN);
+  // Leaving a side, the arrow is pulled up or down: its middle run goes
+  // across at the bend's height. Leaving the top or bottom, it is pulled
+  // sideways: its middle run goes down at the bend's x. Either way the grip
+  // stays on the line while it is dragged between the two boxes.
+  const across = p.as === 'left' || p.as === 'right';
+  const mid = across ? [{ x: s.x, y: via.y }, { x: t.x, y: via.y }] : [{ x: via.x, y: s.y }, { x: via.x, y: t.y }];
+  return simplify([p.pa, s, ...mid, t, p.pb]);
 }
 
 export interface Obstacle {
@@ -314,13 +359,20 @@ export function assignPorts(edges: readonly RouteEdge[]): Map<string, { as: Side
 
 function routeUncached(style: EdgeStyle, edges: readonly RouteEdge[], obstacles: readonly Obstacle[]): Map<string, Point[]> {
   const out = new Map<string, Point[]>();
-  if (style === 'straight') {
-    for (const e of edges) out.set(e.key, [exitPoint(e.a, center(e.b)), exitPoint(e.b, center(e.a))]);
-    return out;
-  }
   const ports = assignPorts(edges);
+  const fixed = new Set<string>();
   for (const e of edges) {
     const p = ports.get(e.key)!;
+    const via = viaOf(e);
+    if (via) {
+      out.set(e.key, bent(style, e, via, p));
+      fixed.add(e.key);
+      continue;
+    }
+    if (style === 'straight') {
+      out.set(e.key, [exitPoint(e.a, center(e.b)), exitPoint(e.b, center(e.a))]);
+      continue;
+    }
     if (style === 'curved') {
       out.set(e.key, curved(p.pa, p.as, p.pb, p.bs));
       continue;
@@ -333,7 +385,7 @@ function routeUncached(style: EdgeStyle, edges: readonly RouteEdge[], obstacles:
       .filter((r) => !overlaps(r, e.a) && !overlaps(r, e.b));
     out.set(e.key, orthogonal(e.a, p.as, p.pa, e.b, p.bs, p.pb, blocks));
   }
-  return style === 'orthogonal' ? nudge(out) : out;
+  return style === 'orthogonal' ? nudge(out, fixed) : out;
 }
 
 /** Gap between neighbouring runs that would otherwise lie on one line. */
@@ -348,10 +400,12 @@ export const LANE = 5;
  * every path stays horizontal and vertical. The spread is capped below the
  * margin, so a nudged run cannot reach into the box it was going round.
  */
-export function nudge(routes: Map<string, Point[]>): Map<string, Point[]> {
+export function nudge(routes: Map<string, Point[]>, fixed: ReadonlySet<string> = new Set()): Map<string, Point[]> {
   type Run = { key: string; i: number; lo: number; hi: number };
   const lines = new Map<string, Run[]>();
   for (const [key, ps] of routes) {
+    // A path the user bent stays exactly where they put it.
+    if (fixed.has(key)) continue;
     for (let i = 1; i + 2 < ps.length; i++) {
       const a = ps[i], b = ps[i + 1];
       const horizontal = a.y === b.y;
@@ -403,7 +457,7 @@ const rectKey = (r: Rect) => `${r.x},${r.y},${r.w},${r.h}`;
 export function routeAll(style: EdgeStyle, edges: readonly RouteEdge[], obstacles: readonly Obstacle[]): Map<string, Point[]> {
   const key = [
     style,
-    edges.map((e) => `${e.key}|${e.from}|${e.to}|${rectKey(e.a)}|${rectKey(e.b)}`).join(';'),
+    edges.map((e) => `${e.key}|${e.from}|${e.to}|${rectKey(e.a)}|${rectKey(e.b)}|${e.bend ? `${e.bend.x},${e.bend.y}` : ''}`).join(';'),
     style === 'orthogonal' ? obstacles.map((o) => `${o.id}|${rectKey(o.rect)}`).join(';') : '',
   ].join('#');
   const hit = cache.get(key);

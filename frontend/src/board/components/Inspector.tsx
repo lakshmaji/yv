@@ -171,6 +171,12 @@ function RelationInspector(p: { id: string }) {
               </Show>
             </div>
           </div>
+          <Show when={rel().bend} fallback={<p class="muted small">In Edit mode, drag the round grip on this arrow to move it off other lines.</p>}>
+            <p class="muted small">
+              Bent by hand.{' '}
+              <button class="link" onClick={() => s.edit({ type: 'setBend', id: p.id, at: null })}>Straighten</button>
+            </p>
+          </Show>
           <label class="field"><span class="field-label">Consumer group</span>
             <input value={rel().group ?? ''} placeholder="none: gets every message"
               onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { group: groupName(e.currentTarget.value) } }, key('group'))} />

@@ -13,7 +13,7 @@ import { edgeColor } from './colors';
 import { center, lerpPoint, union, type Point, type Rect } from './geometry';
 import { layoutExternals, layoutLevel } from './layout';
 import { layoutNested } from './nested';
-import { pointAlong, routeAll, type Obstacle, type RouteEdge } from './route';
+import { midpointOf, pointAlong, routeAll, viaOf, type Obstacle, type RouteEdge } from './route';
 
 export interface SceneNode {
   id: string;
@@ -48,6 +48,12 @@ export interface SceneEdge {
   color?: string;
   /** Set while something is selected: brought forward, or faded back. */
   emphasis?: 'focus' | 'dim';
+  /**
+   * An arrow standing for exactly one relation can be bent: `handle` is
+   * where its grip is drawn, `origin` what the relation's `bend` is measured
+   * from. A rolled-up arrow (several relations) has neither.
+   */
+  bend?: { relationId: string; handle: Point; origin: Point; bent: boolean };
   label: string;
   async: boolean;
   external: boolean;
@@ -111,6 +117,12 @@ function travel(edges: readonly SceneEdge[], from: string, to: string, relationI
   return pointAlong([a, ...(e.from === from ? e.points : [...e.points].reverse()), b], t);
 }
 
+/** Where a bendable arrow's grip sits: at its bend, or half way along it. */
+function grip(r: RouteEdge, relationId: string, points: Point[]) {
+  const via = viaOf(r);
+  return { relationId, handle: via ?? pointAlong(points, 0.5), origin: midpointOf(r.a, r.b), bent: !!via };
+}
+
 /** Every drawn arrow's path, in the style the board chose. */
 function routed(board: Board, list: readonly RouteEdge[], obstacles: readonly Obstacle[]) {
   return routeAll(board.edgeStyle ?? 'straight', list, obstacles);
@@ -143,11 +155,14 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
 
   const relById = new Map(board.relations.map((r) => [r.id, r] as const));
   const drawn = rolled.edges.filter((e) => rects.has(e.from) && rects.has(e.to));
-  const paths = routed(
-    board,
-    drawn.map((e) => ({ key: e.key, from: e.from, to: e.to, a: anchor(rects.get(e.from)!), b: anchor(rects.get(e.to)!) })),
-    [...rects].map(([id, rect]) => ({ id, rect })),
-  );
+  const toRoute: RouteEdge[] = drawn.map((e) => {
+    const r: RouteEdge = { key: e.key, from: e.from, to: e.to, a: anchor(rects.get(e.from)!), b: anchor(rects.get(e.to)!) };
+    const bend = e.relationIds.length === 1 ? relById.get(e.relationIds[0])?.bend : undefined;
+    if (bend) r.bend = bend;
+    return r;
+  });
+  const paths = routed(board, toRoute, [...rects].map(([id, rect]) => ({ id, rect })));
+  const routeByKey = new Map(toRoute.map((r) => [r.key, r] as const));
   const lit = new Set([frame?.relationId, ...running.filter(isMoving).map((f) => f.relationId)].filter(Boolean));
   const edges: SceneEdge[] = drawn.map((e) => {
     const points = paths.get(e.key)!;
@@ -164,6 +179,7 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
     };
     const color = edgeColor(e.relationIds.flatMap((id) => relById.get(id) ?? []), board.edgeColors);
     if (color) edge.color = color;
+    if (e.relationIds.length === 1) edge.bend = grip(routeByKey.get(e.key)!, e.relationIds[0], points);
     return edge;
   });
 
@@ -229,11 +245,12 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
 
   const drawn = board.relations.filter((r) => rects.has(r.from) && rects.has(r.to) && r.from !== r.to);
   // Arrows go round the leaves; a frame is a place, not an obstacle.
-  const paths = routed(
-    board,
-    drawn.map((r) => ({ key: r.id, from: r.from, to: r.to, a: anchor(r.from), b: anchor(r.to) })),
-    boxes.filter((b) => !b.group).map((b) => ({ id: b.id, rect: b.rect })),
-  );
+  const toRoute: RouteEdge[] = drawn.map((r) => {
+    const x: RouteEdge = { key: r.id, from: r.from, to: r.to, a: anchor(r.from), b: anchor(r.to) };
+    if (r.bend) x.bend = r.bend;
+    return x;
+  });
+  const paths = routed(board, toRoute, boxes.filter((b) => !b.group).map((b) => ({ id: b.id, rect: b.rect })));
   const lit = new Set([frame?.relationId, ...running.filter(isMoving).map((f) => f.relationId)].filter(Boolean));
   const edges: SceneEdge[] = drawn.map((r) => {
     const points = paths.get(r.id)!;
@@ -250,6 +267,7 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
     };
     const color = edgeColor([r], board.edgeColors);
     if (color) edge.color = color;
+    edge.bend = grip(toRoute.find((x) => x.key === r.id)!, r.id, points);
     return edge;
   });
 

@@ -18,6 +18,8 @@ export type EditOp =
   | { type: 'setBirdsEye'; id: string; at: { x: number; y: number } | null }
   /** Every box back to where the layout puts it. */
   | { type: 'resetBirdsEye' }
+  /** Pulls an arrow's middle to `at` (offset from the midpoint of its boxes); null straightens it. */
+  | { type: 'setBend'; id: string; at: { x: number; y: number } | null }
   | { type: 'addElement'; element: BoardElement }
   | { type: 'updateElement'; id: string; patch: ElementPatch }
   | { type: 'moveElement'; id: string; x: number; y: number }
@@ -120,6 +122,19 @@ export function applyEdit(b: Board, op: EditOp): Board {
           // Never above or left of the frame's contents: the frame grows
           // right and down to hold its children, not up and left.
           return at ? { ...rest, birdsEye: { x: Math.max(0, Math.round(at.x)), y: Math.max(0, Math.round(at.y)) } } : rest;
+        }),
+      };
+    }
+
+    case 'setBend': {
+      const at = op.at;
+      must(b.relations.some((r) => r.id === op.id), `no ${op.id} on this board`);
+      must(!at || (Number.isFinite(at.x) && Number.isFinite(at.y)), 'a bend needs finite x and y');
+      return {
+        ...b,
+        relations: replaceWhere(b.relations, op.id, (r) => {
+          const { bend: _, ...rest } = r;
+          return at ? { ...rest, bend: { x: Math.round(at.x), y: Math.round(at.y) } } : rest;
         }),
       };
     }

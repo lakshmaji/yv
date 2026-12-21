@@ -78,7 +78,11 @@ type BoardRelation struct {
 	// one group compete for each message, like a NATS queue group.
 	Group string `json:"group,omitempty"`
 	// Color overrides the arrow's colour: #rgb or #rrggbb.
-	Color      string      `json:"color,omitempty"`
+	Color string `json:"color,omitempty"`
+	// Bend moves the middle of the arrow off its automatic route: an offset
+	// from the midpoint between the two boxes' centres, so it follows the
+	// boxes when they move.
+	Bend       *BoardPoint `json:"bend,omitempty"`
 	Transforms []Transform `json:"transforms,omitempty"`
 }
 

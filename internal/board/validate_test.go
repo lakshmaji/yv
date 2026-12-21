@@ -1,6 +1,7 @@
 package board
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -20,7 +21,7 @@ func validBoard() models.Board {
 			{ID: "db", ParentID: "sys", Level: "container", Name: "DB",
 				Transforms: []models.Transform{{ID: "t-db", Ops: []models.TransformOp{op("log")}}}},
 		},
-		Relations:  []models.BoardRelation{{ID: "r1", From: "api", To: "db", Protocol: "sql", Group: "db.writers-1", Color: "#3fb950"}},
+		Relations:  []models.BoardRelation{{ID: "r1", From: "api", To: "db", Protocol: "sql", Group: "db.writers-1", Color: "#3fb950", Bend: &models.BoardPoint{X: -40, Y: 25}}},
 		Transforms: []models.Transform{{ID: "t-board", Ops: []models.TransformOp{op("setHeader")}}},
 		Workflows:  []models.Workflow{{ID: "w1", Name: "Checkout", Entry: "api"}},
 	}
@@ -67,6 +68,8 @@ func TestValidateRejects(t *testing.T) {
 		{"colour too short", func(b *models.Board) { b.Relations[0].Color = "#ff" }, `color "#ff"`},
 		{"negative birds-eye", func(b *models.Board) { b.Elements[1].BirdsEye = &models.BoardPoint{X: -1, Y: 0} }, "birdsEye must be"},
 		{"huge birds-eye", func(b *models.Board) { b.Elements[1].BirdsEye = &models.BoardPoint{X: 0, Y: 2e6} }, "birdsEye must be"},
+		{"huge bend", func(b *models.Board) { b.Relations[0].Bend = &models.BoardPoint{X: -2e6, Y: 0} }, "bend must be"},
+		{"NaN bend", func(b *models.Board) { b.Relations[0].Bend = &models.BoardPoint{X: math.NaN(), Y: 0} }, "bend must be"},
 		{"group with a space", func(b *models.Board) { b.Relations[0].Group = "order workers" }, `group "order workers"`},
 		{"group too long", func(b *models.Board) { b.Relations[0].Group = strings.Repeat("g", 65) }, `group "ggg`},
 		{"bad mode", func(b *models.Board) { b.Relations[0].Mode = "sometimes" }, `mode "sometimes"`},

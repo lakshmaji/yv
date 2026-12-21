@@ -4,6 +4,8 @@ import (
 	"os"
 	"reflect"
 	"testing"
+
+	"yv/internal/models"
 )
 
 // specExample is the complete example in docs/board.md. It is read from the
@@ -76,7 +78,8 @@ func TestDocumentedExample(t *testing.T) {
 	for i, r := range b.Relations {
 		rels[r.ID] = i
 	}
-	if r := b.Relations[rels["r-customer-gateway"]]; r.Protocol != "https" || r.Label != "POST /orders" || r.Color != "#bc8cff" {
+	if r := b.Relations[rels["r-customer-gateway"]]; r.Protocol != "https" || r.Label != "POST /orders" || r.Color != "#bc8cff" ||
+		r.Bend == nil || *r.Bend != (models.BoardPoint{X: 0, Y: -60}) {
 		t.Errorf("r-customer-gateway: %+v", r)
 	}
 	groupCases := []struct{ id, mode, group string }{

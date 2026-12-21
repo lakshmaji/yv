@@ -449,6 +449,8 @@ export interface BoardRelation {
    * one of them gets it, like a NATS queue group or a Kafka consumer group.
    */
   group?: string;
+  /** Where the arrow's middle was pulled to: an offset from the midpoint between its boxes. */
+  bend?: { x: number; y: number };
   /** The arrow's colour, #rgb or #rrggbb; overrides the protocol colour. */
   color?: string;
   transforms?: Transform[];

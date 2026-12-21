@@ -10,6 +10,7 @@ package board
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 
 	"yv/internal/models"
@@ -205,6 +206,9 @@ func (v *validator) board(b *models.Board) {
 		v.text(where, "label", r.Label)
 		if r.Color != "" && !colorRe.MatchString(r.Color) {
 			v.add("%s: color %q must be #rgb or #rrggbb", where, r.Color)
+		}
+		if p := r.Bend; p != nil && (math.Abs(p.X) > MaxCoord || math.Abs(p.Y) > MaxCoord || math.IsNaN(p.X) || math.IsNaN(p.Y)) {
+			v.add("%s: bend must be within %d of the middle", where, MaxCoord)
 		}
 		if r.Group != "" && !groupRe.MatchString(r.Group) {
 			v.add("%s: group %q must be letters, digits, '.', '_' or '-', at most 64", where, r.Group)

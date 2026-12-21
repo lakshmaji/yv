@@ -26,7 +26,7 @@ function board(): Board {
       { id: 'db', level: 'context', name: 'DB', catalogId: 'aws.rds' },
     ],
     relations: [
-      { id: 'r1', from: 'pod', to: 'db', protocol: 'sql', label: 'reads', group: 'db.readers', color: '#d29922',
+      { id: 'r1', from: 'pod', to: 'db', protocol: 'sql', label: 'reads', group: 'db.readers', color: '#d29922', bend: { x: -35, y: 20 },
         transforms: [{ id: 'r1t', when: 'meta.cacheHit', ops: [{ op: 'skip' }] }] },
       { id: 'r2', from: 'sys', to: 'db', mode: 'async' },
     ],

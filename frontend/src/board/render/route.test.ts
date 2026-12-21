@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { EdgeStyle } from '../../types';
 import type { Point, Rect } from './geometry';
 import {
-  assignPorts, clearRouteCache, curved, facingSides, LANE, nudge, orthogonal, pathLength, pointAlong, portOn,
+  assignPorts, clearRouteCache, curved, facingSides, LANE, midpointOf, nudge, orthogonal, viaOf, pathLength, pointAlong, portOn,
   routeAll, simplify, type Obstacle, type RouteEdge, type Side,
 } from './route';
 
@@ -248,5 +248,62 @@ describe('nudge', () => {
     const before = JSON.stringify([...routes]);
     nudge(routes);
     expect(JSON.stringify([...routes])).toBe(before);
+  });
+});
+
+describe('bent arrows', () => {
+  const a = box(0, 0), b = box(400, 0);
+  const via = { x: 250, y: 160 };
+  // midpointOf(a, b) is 250,30, so this bend pulls the middle down by 130.
+  const edge: RouteEdge = { key: 'e', from: 'a', to: 'b', a, b, bend: { x: 0, y: 130 } };
+
+  it('a bend is measured from halfway between the centres', () => {
+    expect(midpointOf(a, b)).toEqual({ x: 250, y: 30 });
+    expect(viaOf(edge)).toEqual(via);
+    expect(viaOf({ a, b })).toBeNull();
+  });
+
+  const onPath = (ps: Point[], p: Point) => ps.some((q, i) => {
+    if (i === 0) return false;
+    const r = ps[i - 1];
+    const lo = (u: number, v: number) => Math.min(u, v) - 1e-6, hi = (u: number, v: number) => Math.max(u, v) + 1e-6;
+    const within = p.x >= lo(r.x, q.x) && p.x <= hi(r.x, q.x) && p.y >= lo(r.y, q.y) && p.y <= hi(r.y, q.y);
+    const cross = (q.x - r.x) * (p.y - r.y) - (q.y - r.y) * (p.x - r.x);
+    return within && Math.abs(cross) < 1e-6 * Math.max(1, Math.hypot(q.x - r.x, q.y - r.y));
+  });
+
+  const cases: { style: EdgeStyle; check: (ps: Point[]) => void }[] = [
+    { style: 'straight', check: (ps) => { expect(ps).toHaveLength(3); expect(ps[1]).toEqual(via); } },
+    // Leaving a side: the middle run goes across at the bend's height, through the grip.
+    { style: 'orthogonal', check: (ps) => { expect(axisAligned(ps)).toBe(true); expect(onPath(ps, via)).toBe(true); expect(ps.some((p, i) => i > 0 && p.y === via.y && ps[i - 1].y === via.y)).toBe(true); } },
+    { style: 'curved', check: (ps) => expect(ps[10]).toEqual(via) },
+  ];
+  it.each(cases)('$style passes where it was pulled', ({ style, check }) => {
+    const ps = routeAll(style, [edge], [{ id: 'm', rect: box(200, -20, 100, 100) }]).get('e')!;
+    check(ps);
+    expect(onPath(ps, via)).toBe(true);
+  });
+
+  it('orthogonal from the bottom moves the middle run sideways instead', () => {
+    const top = box(0, 0), below = box(0, 400);
+    const ps = routeAll('orthogonal', [{ key: 'e', from: 'a', to: 'b', a: top, b: below, bend: { x: 90, y: -40 } }], []).get('e')!;
+    const x = midpointOf(top, below).x + 90;
+    expect(ps.some((p, i) => i > 0 && p.x === x && ps[i - 1].x === x)).toBe(true);
+    expect(axisAligned(ps)).toBe(true);
+  });
+
+  it('a bent path is never nudged', () => {
+    const twin: RouteEdge = { ...edge, key: 'f' };
+    const routes = routeAll('orthogonal', [edge, twin], []);
+    // Same bend, so their middle runs share a line: unbent runs there would be
+    // spread apart; these stay exactly where they were pulled.
+    for (const k of ['e', 'f']) expect(onPath(routes.get(k)!, via), k).toBe(true);
+  });
+
+  it('moving the bend routes again', () => {
+    const first = routeAll('straight', [edge], []);
+    const moved = routeAll('straight', [{ ...edge, bend: { x: 0, y: 140 } }], []);
+    expect(moved).not.toBe(first);
+    expect(moved.get('e')![1]).toEqual({ x: 250, y: 170 });
   });
 });
