@@ -15,8 +15,11 @@
 //      and deliver to one consumer / every subscriber on async lanes; a
 //      relation's group makes the subscribers sharing it compete
 //
-// Async lanes run after the request lane, oldest first. Everything random is
-// drawn from one rng seeded by the workflow, so a run is reproducible.
+// Each lane is simulated whole, async lanes after the request lane, but the
+// trace is then ordered by simulated time: lanes running at the same moment
+// interleave, so a fan-out replays as consumers working in parallel rather
+// than one after another. Everything random is drawn from one rng seeded by
+// the workflow, so a run is reproducible.
 import type { Board, BoardRelation, Workflow } from '../../types';
 import { getEntry } from '../catalog/registry';
 import { ancestorsOf, buildHierarchy, childrenOf, isUnder, type Hierarchy } from '../model/hierarchy';
@@ -105,7 +108,7 @@ class Sim {
       if (!(e instanceof Truncated)) throw e;
       truncated = e.message;
     }
-    return { workflowId: this.wf.id, seed: this.seed, frames: this.frames, lanes: this.lanes, truncated, outcome };
+    return { workflowId: this.wf.id, seed: this.seed, frames: byTime(this.frames), lanes: this.lanes, truncated, outcome };
   }
 
   // ── frames ────────────────────────────────────────────────────────────
@@ -373,4 +376,17 @@ class Sim {
       this.frame({ kind: 'end', lane, t, at: job.rel.to, packet: v.res, message: `lane ${lane} done (${v.res.status})`, error: (v.res.status ?? 200) >= 400 });
     }
   }
+}
+
+/**
+ * Frames in simulated-time order, renumbered. The sort is stable, so frames
+ * at the same moment keep the order they were made in: a lane's own frames
+ * never reorder (time within a lane only moves forward), and the frame that
+ * starts a lane always comes before the lane's first step, which is later.
+ */
+export function byTime(frames: Frame[]): Frame[] {
+  return frames
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => a.f.t - b.f.t || a.i - b.i)
+    .map(({ f }, index) => ({ ...f, index }));
 }

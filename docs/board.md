@@ -220,9 +220,11 @@ How a request moves:
 4. Otherwise it **calls** each outgoing relation in order — its own, or, for a
    child with none, its nearest ancestor's — and the response's meta merges
    back, so a later call can see, say, `meta.cacheHit`.
-5. `mode: async` relations, `enqueue` and `fanOut` start **async lanes**, which
-   run after the request lane finishes, the way a queue consumer runs after the
-   producer has answered.
+5. `mode: async` relations, `enqueue` and `fanOut` start **async lanes**. Each
+   lane begins when it was started and runs on its own clock, so lanes overlap
+   in time: the replay orders every frame by simulated time, and consumers of
+   one fan-out are seen working **in parallel**, alongside a request that is
+   still running.
 
 A loop, or nesting deeper than 32 calls, ends the request with 508.
 
