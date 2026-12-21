@@ -94,6 +94,8 @@ export interface ProcessStats {
 
 /** Dashboard sections the user can show or hide. */
 export type PanelId = 'stats' | 'memory' | 'frequency' | 'activity';
+/** The Board tab's collapsible panels; Go's settings.BoardSides, same order. */
+export type BoardSide = 'left' | 'right' | 'bottom';
 
 // --- folder scanning ---
 
@@ -138,6 +140,8 @@ export interface AppSettings {
   metricsEnabled: boolean;
   retentionDays: number;
   panels: PanelId[];
+  /** Board tab panels folded away. Empty or missing shows them all. */
+  boardCollapsed?: BoardSide[];
   /**
    * What this device calls itself to nearby peers. Optional — empty means the
    * machine's hostname. It seeds the peer's dinosaur and its roar on the other

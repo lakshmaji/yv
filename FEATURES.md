@@ -51,6 +51,10 @@ breadcrumbs and `Esc` go back up.
   consumer group and they compete for it instead, like a NATS queue group.
   The replay runs in simulated time, so consumers working at once are drawn at
   once — the stepped packet with a halo, every other running lane as a dot.
+- **Fold the panels away.** The buttons at the ends of the board's toolbar
+  hide the boards and components list, the inspector and the replay panel
+  (its play controls stay), giving the canvas the room. yv remembers which
+  are folded.
 - **Export and import** boards as YAML — see the [board format](./docs/board.md).
 
 On webviews that support Chrome's HTML-in-Canvas API the boxes are drawn into

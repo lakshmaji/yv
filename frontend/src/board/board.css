@@ -5,12 +5,26 @@
 .board-view {
   grid-area: main;
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr) 320px;
+  --board-left: 236px;
+  --board-right: 320px;
+  grid-template-columns: var(--board-left) minmax(0, 1fr) var(--board-right);
   min-height: 0;
   overflow: hidden;
   background: var(--bg);
 }
-.board-view.no-board { grid-template-columns: 236px minmax(0, 1fr); }
+.board-view.no-board { grid-template-columns: var(--board-left) minmax(0, 1fr); }
+/* A folded panel gives its whole column back to the canvas. */
+.board-view.collapse-left { --board-left: 0px; }
+.board-view.collapse-right { --board-right: 0px; }
+.board-side[hidden] { display: none; }
+/* Pinned to their columns, so a folded neighbour cannot shift them. */
+.board-view > .board-center { grid-column: 2; }
+.board-view > .inspector { grid-column: 3; }
+.panel-toggle { color: var(--text); display: inline-flex; align-items: center; padding: 3px; }
+.panel-toggle svg { display: block; }
+.panel-toggle.off { color: var(--muted); }
+.panel-toggle.off .side-fill { opacity: .25; }
+.panel-toggles { display: inline-flex; gap: 2px; margin-left: 4px; }
 .board-loading, .board-boot-error { display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .board-boot-error { color: var(--red); }
 
@@ -243,6 +257,8 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 
 /* Replay dock */
 .replay-dock { border-top: 1px solid var(--border); background: var(--surface); display: grid; grid-template-rows: auto auto 200px; min-height: 0; }
+.replay-dock.collapsed { grid-template-rows: auto; }
+.replay-dock [hidden] { display: none; }
 .dock-bar { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px 4px; flex-wrap: wrap; }
 .dock-workflow, .dock-runs { display: flex; flex-direction: column; gap: 2px; min-width: 180px; }
 .dock-spacer { flex: 1; }
