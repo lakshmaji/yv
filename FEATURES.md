@@ -29,6 +29,11 @@ breadcrumbs and `Esc` go back up.
   with a pen, text, select and eraser, colours, a background and undo. Designs
   are kept as strokes and text, so you can come back and change them; use one
   as a component's picture and every box drawn from it updates when you do.
+- **Bird's-eye view.** ⊞ Bird's-eye in the toolbar shows every level at
+  once: each group is a frame round what is inside it, down to the leaves,
+  with a different dashed or dotted border at each depth. Click to select,
+  double-click to open that spot in the level view, `Esc` to go back. It is
+  read-only, and replays play in it too.
 - **Connections** between the two things that actually talk, however deep; at
   higher levels they roll up to the boxes you can see.
 - **Transforms anywhere** — on the board, any box at any level, any connection

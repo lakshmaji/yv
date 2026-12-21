@@ -277,6 +277,10 @@ namespace. A new bound type needs an alias there and a mirror in
   shape. A design doc is sanitised on save *and* on load (`sanitizeDoc`) — the
   snapshot is a file. The editor is plain SVG + pointer events on purpose: no
   HTML-in-Canvas and no clipboard, so it is identical on WebKitGTK.
+- **Bird's-eye positions are computed, never stored** (`render/nested.ts`):
+  stored x/y are per level and frames grow to hold children, so each level is
+  re-packed in reading order. That is why the view is read-only — a drag
+  there would have no stored position to change.
 - The simulation worker has its own copy of the registry and no list of the
   user's components; their latencies travel with each run
   (`SimOptions.latencies`).
