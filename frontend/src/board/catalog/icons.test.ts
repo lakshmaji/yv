@@ -23,6 +23,7 @@ describe('bundled icons', () => {
     { id: 'generic.kafka', plate: true },
     { id: 'generic.traefik', plate: true },
     { id: 'aws.s3', plate: false },
+    { id: 'generic.nats', plate: false },
   ];
   it.each(plates)('$id plate=$plate', ({ id, plate }) => {
     expect(bundledIcon(id)?.plate).toBe(plate);

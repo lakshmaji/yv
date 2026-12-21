@@ -49,6 +49,7 @@ export const ICONS = {
   'generic.cron-job': { slug: 'k8s-cronjob', variant: 'default' },
   'generic.kafka': { slug: 'apache-kafka', variant: 'default' },
   'generic.rabbitmq': { slug: 'rabbitmq', variant: 'default' },
+  'generic.nats': { slug: 'natsdotio', variant: 'default' },
   'generic.redis': { slug: 'redis', variant: 'default' },
   'generic.postgres': { slug: 'postgresql', variant: 'default' },
   'generic.oidc': { slug: 'openid', variant: 'default' },
