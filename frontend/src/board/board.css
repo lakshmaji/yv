@@ -227,7 +227,7 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .node-port { position: absolute; right: -1px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); cursor: crosshair; }
 
 /* Kind colours: one hue per family, shared by palette badges and node tops. */
-[data-kind='person'], [data-kind='external'] { --kind: #8b949e; }
+[data-kind='person'], [data-kind='external'], [data-kind='device'] { --kind: #8b949e; }
 [data-kind='dns'], [data-kind='cdn'], [data-kind='waf'] { --kind: #a371f7; }
 [data-kind='gateway'], [data-kind='lb'], [data-kind='ingress'] { --kind: #58a6ff; }
 [data-kind='network'], [data-kind='cluster'] { --kind: #39c5cf; }
