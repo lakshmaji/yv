@@ -37,6 +37,9 @@ relations: []
 | `description` | | Free text. |
 | `version` | yes | The format version. This build reads `1`. |
 | `nodeStyle` | | How boxes are drawn: `card` (the default — a box with the component's icon in its corner) or `icon` (the icon itself, with the name underneath, like an AWS architecture diagram). Toggled from the board's toolbar. |
+| `layout` | | How the bird's-eye view arranges each group's children: `grid` (the default — reading order, packed into rows), `layered-lr` (columns that follow the connections, left to right) or `layered-tb` (rows, top to bottom). See [Arrangement](#arrangement-and-arrows). |
+| `edgeStyle` | | How connections are drawn: `straight` (the default), `orthogonal` (right-angle bends routed around boxes) or `curved`. |
+| `edgeColors` | | `protocol` (the default — each protocol its own colour, with a legend) or `plain` (grey, except relations that set a `color`). |
 | `elements` | yes | The boxes, at every level. |
 | `relations` | yes | Who calls whom. |
 | `transforms` | | Board-wide transforms: they run at every element, first. |
@@ -59,6 +62,7 @@ Keys are the JSON field names, matched case-insensitively.
   y: 120                       # laid out automatically when absent
   w: 200
   h: 96
+  birdsEye: { x: 260, y: 0 }   # where you moved it in the bird's-eye view; optional
   transforms: [...]
 ```
 
@@ -85,7 +89,7 @@ AWS: `aws.route53` `aws.cloudfront` `aws.waf` `aws.api-gateway` `aws.alb`
 Generic: `generic.person` `generic.external-system` `generic.system`
 `generic.traefik` `generic.nginx` `generic.http-service` `generic.grpc-service`
 `generic.ws-gateway` `generic.component` `generic.worker` `generic.cron-job`
-`generic.kafka` `generic.rabbitmq` `generic.redis` `generic.postgres`
+`generic.kafka` `generic.rabbitmq` `generic.nats` `generic.redis` `generic.postgres`
 `generic.oidc`.
 
 An unknown `catalogId` of the right shape (`provider.name`) is accepted and
@@ -115,6 +119,7 @@ same. yv says this before it exports such a board.
   mode: async        # omit for a synchronous call
   label: INSERT order
   group: billing     # optional consumer group; see below
+  color: "#d29922"   # optional arrow colour, #rgb or #rrggbb (quote it: # starts a YAML comment)
   transforms: [...]  # run on the packet as it crosses
 ```
 
@@ -130,6 +135,31 @@ group each get every message. Subscribers sharing a group **compete**: one of
 them, chosen by the workflow's seed, gets each message — a NATS queue group, a
 Kafka consumer group. A group is letters, digits, `.`, `_` and `-`, at most 64,
 starting with a letter or digit.
+
+## Arrangement and arrows
+
+Two views draw a board. **Levels** shows one level at a time, at the `x`/`y`
+you dragged each box to. **Bird's-eye** shows every level at once, each group
+as a frame round its children, and arranges them itself:
+
+- `layout` picks how each group's children are placed. `grid` keeps the order
+  they read in on their level. The `layered` layouts put a box after the boxes
+  that call it — in columns (`layered-lr`) or rows (`layered-tb`) — ordered to
+  cross as few connections as they can, so a request reads in one direction.
+- **Drag a box in the bird's-eye view** (Edit mode) and its position is kept as
+  `birdsEye`: `x`/`y` from the top-left of its parent frame's contents, or of
+  the board at the top level, never negative. Its frame grows to hold it.
+  Boxes you have not moved stay where the layout puts them; **Reset
+  arrangement** hands them all back to it.
+- `edgeStyle: orthogonal` routes each connection with right-angle bends around
+  the boxes in its way; `curved` draws a smooth curve leaving and entering each
+  box square on. Packets in a replay follow the drawn path.
+- Arrows take their protocol's colour (http blue, grpc teal, nats green, queues
+  and topics orange, databases and caches red, …), listed in a legend. A
+  relation's `color` overrides it; `edgeColors: plain` keeps only those.
+
+Bird's-eye positions are separate from `x`/`y`: arranging the bird's-eye view
+never moves anything in the Levels view.
 
 ## Transforms
 
@@ -245,8 +275,9 @@ A board file may have come from anyone, so import validates every axis and
 Also rejected: duplicate ids (elements, relations, workflows, and transforms
 across the whole board), a `parentId`, `from`, `to` or `entry` that names no
 element, a relation from an element to itself, an unknown op, a transform with
-neither ops nor a script, a malformed relation `group`, and a `version` this
-build does not read.
+neither ops nor a script, a malformed relation `group` or `color`, an unknown
+`layout`, `edgeStyle` or `edgeColors`, a `birdsEye` position below 0 or above
+1,000,000, and a `version` this build does not read.
 
 ## Storage
 

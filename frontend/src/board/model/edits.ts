@@ -1,7 +1,7 @@
 // Every change to a board is an EditOp applied by this pure reducer. The
 // store keeps a History of Boards, so undo and redo are moving between
 // values already computed, and the repo persists whichever is current.
-import type { Board, BoardElement, BoardRelation, NodeStyle, Transform, Workflow } from '../../types';
+import type { Board, BoardElement, BoardLayout, BoardRelation, EdgeColors, EdgeStyle, NodeStyle, Transform, Workflow } from '../../types';
 import { buildHierarchy, isUnder, levelIndex, subtreeIds } from './hierarchy';
 import type { Scope } from './scope';
 
@@ -12,6 +12,12 @@ export type WorkflowPatch = Partial<Omit<Workflow, 'id' | 'transforms'>>;
 export type EditOp =
   | { type: 'renameBoard'; name: string; description?: string }
   | { type: 'setNodeStyle'; style: NodeStyle }
+  /** Board-wide drawing choices; each one given replaces the current. */
+  | { type: 'setLook'; layout?: BoardLayout; edgeStyle?: EdgeStyle; edgeColors?: EdgeColors }
+  /** A box moved in the bird's-eye view, inside its parent; null hands it back to the layout. */
+  | { type: 'setBirdsEye'; id: string; at: { x: number; y: number } | null }
+  /** Every box back to where the layout puts it. */
+  | { type: 'resetBirdsEye' }
   | { type: 'addElement'; element: BoardElement }
   | { type: 'updateElement'; id: string; patch: ElementPatch }
   | { type: 'moveElement'; id: string; x: number; y: number }
@@ -25,6 +31,9 @@ export type EditOp =
   | { type: 'deleteWorkflow'; id: string };
 
 export class EditError extends Error {}
+
+export const LAYOUTS: readonly BoardLayout[] = ['grid', 'layered-lr', 'layered-tb'];
+export const EDGE_STYLES: readonly EdgeStyle[] = ['straight', 'orthogonal', 'curved'];
 
 function must(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new EditError(msg);
@@ -76,6 +85,52 @@ export function applyEdit(b: Board, op: EditOp): Board {
       // 'card' is the default, so it is stored as the field's absence.
       return op.style === 'card' ? rest : { ...rest, nodeStyle: op.style };
     }
+
+    case 'setLook': {
+      // Defaults are stored as the field's absence, like nodeStyle.
+      const next: Board = { ...b };
+      if (op.layout !== undefined) {
+        must(LAYOUTS.includes(op.layout), `unknown layout ${op.layout}`);
+        if (op.layout === 'grid') delete next.layout;
+        else next.layout = op.layout;
+      }
+      if (op.edgeStyle !== undefined) {
+        must(EDGE_STYLES.includes(op.edgeStyle), `unknown edge style ${op.edgeStyle}`);
+        if (op.edgeStyle === 'straight') delete next.edgeStyle;
+        else next.edgeStyle = op.edgeStyle;
+      }
+      if (op.edgeColors !== undefined) {
+        must(op.edgeColors === 'protocol' || op.edgeColors === 'plain', `unknown edge colours ${op.edgeColors}`);
+        if (op.edgeColors === 'protocol') delete next.edgeColors;
+        else next.edgeColors = op.edgeColors;
+      }
+      return next;
+    }
+
+    case 'setBirdsEye': {
+      const at = op.at;
+      must(!at || (Number.isFinite(at.x) && Number.isFinite(at.y)), 'a position needs finite x and y');
+      return {
+        ...b,
+        elements: replaceWhere(b.elements, op.id, (e) => {
+          const { birdsEye: _, ...rest } = e;
+          // Never above or left of the frame's contents: the frame grows
+          // right and down to hold its children, not up and left.
+          return at ? { ...rest, birdsEye: { x: Math.max(0, Math.round(at.x)), y: Math.max(0, Math.round(at.y)) } } : rest;
+        }),
+      };
+    }
+
+    case 'resetBirdsEye':
+      must(b.elements.some((e) => e.birdsEye), 'nothing has been moved in the bird\'s-eye view');
+      return {
+        ...b,
+        elements: b.elements.map((e) => {
+          if (!e.birdsEye) return e;
+          const { birdsEye: _, ...rest } = e;
+          return rest;
+        }),
+      };
 
     case 'addElement': {
       const el = op.element;

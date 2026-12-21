@@ -144,6 +144,22 @@ export const migrations: Migration[] = [
       ALTER TABLE relations ADD COLUMN grp text;
     `,
   },
+  {
+    version: 5,
+    name: 'arrangement and arrows',
+    sql: `
+      ALTER TABLE boards ADD COLUMN layout text NOT NULL DEFAULT 'grid'
+        CHECK (layout IN ('grid', 'layered-lr', 'layered-tb'));
+      ALTER TABLE boards ADD COLUMN edge_style text NOT NULL DEFAULT 'straight'
+        CHECK (edge_style IN ('straight', 'orthogonal', 'curved'));
+      ALTER TABLE boards ADD COLUMN edge_colors text NOT NULL DEFAULT 'protocol'
+        CHECK (edge_colors IN ('protocol', 'plain'));
+      -- Where the user moved a box in the bird's-eye view, inside its parent.
+      ALTER TABLE elements ADD COLUMN be_x real;
+      ALTER TABLE elements ADD COLUMN be_y real;
+      ALTER TABLE relations ADD COLUMN color text;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

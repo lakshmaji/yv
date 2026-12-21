@@ -19,9 +19,19 @@ type Board struct {
 	Version     int    `json:"version"`
 	// NodeStyle is how boxes are drawn: "" or "card" (a box with the icon in
 	// its corner) or "icon" (the icon itself, named underneath).
-	NodeStyle string          `json:"nodeStyle,omitempty"`
-	Elements  []BoardElement  `json:"elements"`
-	Relations []BoardRelation `json:"relations"`
+	NodeStyle string `json:"nodeStyle,omitempty"`
+	// Layout arranges each group's children in the bird's-eye view: "" or
+	// "grid" (reading order, packed into rows), "layered-lr" or "layered-tb"
+	// (columns or rows that follow the connections).
+	Layout string `json:"layout,omitempty"`
+	// EdgeStyle is how connections are drawn: "" or "straight", "orthogonal"
+	// (right-angle bends around boxes) or "curved".
+	EdgeStyle string `json:"edgeStyle,omitempty"`
+	// EdgeColors is "" or "protocol" (each protocol its own colour, unless a
+	// relation sets one) or "plain" (only relations that set a colour).
+	EdgeColors string          `json:"edgeColors,omitempty"`
+	Elements   []BoardElement  `json:"elements"`
+	Relations  []BoardRelation `json:"relations"`
 	// Transforms here apply to every hop of every workflow on the board.
 	Transforms []Transform `json:"transforms,omitempty"`
 	Workflows  []Workflow  `json:"workflows,omitempty"`
@@ -42,7 +52,17 @@ type BoardElement struct {
 	Y           float64        `json:"y,omitempty"`
 	W           float64        `json:"w,omitempty"`
 	H           float64        `json:"h,omitempty"`
-	Transforms  []Transform    `json:"transforms,omitempty"`
+	// BirdsEye is where the user moved this box in the bird's-eye view,
+	// relative to the top-left of its parent frame's contents (or of the
+	// board, at the top level). Nil means the layout places it.
+	BirdsEye   *BoardPoint `json:"birdsEye,omitempty"`
+	Transforms []Transform `json:"transforms,omitempty"`
+}
+
+// BoardPoint is a position on a board.
+type BoardPoint struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
 }
 
 // BoardRelation connects the two elements that actually talk, however deep.
@@ -56,7 +76,9 @@ type BoardRelation struct {
 	Label    string `json:"label,omitempty"`
 	// Group puts subscribers of a fan-out in a consumer group: members of
 	// one group compete for each message, like a NATS queue group.
-	Group      string      `json:"group,omitempty"`
+	Group string `json:"group,omitempty"`
+	// Color overrides the arrow's colour: #rgb or #rrggbb.
+	Color      string      `json:"color,omitempty"`
 	Transforms []Transform `json:"transforms,omitempty"`
 }
 

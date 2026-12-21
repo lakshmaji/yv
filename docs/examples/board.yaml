@@ -8,6 +8,8 @@ name: Orders
 description: The orders API, top to bottom.
 version: 1
 nodeStyle: icon
+layout: layered-lr
+edgeStyle: orthogonal
 elements:
   - id: customer
     level: context
@@ -92,6 +94,7 @@ elements:
     level: container
     catalogId: generic.worker
     name: Mailer
+    birdsEye: { x: 600, y: 0 }
   - id: billing-1
     parentId: orders-system
     level: container
@@ -103,7 +106,7 @@ elements:
     catalogId: generic.worker
     name: Billing worker 2
 relations:
-  - { id: r-customer-gateway, from: customer, to: gateway, protocol: https, label: POST /orders }
+  - { id: r-customer-gateway, from: customer, to: gateway, protocol: https, label: POST /orders, color: "#bc8cff" }
   - { id: r-gateway-api, from: gateway, to: api, protocol: http }
   - { id: r-handler-sso, from: handler, to: sso, protocol: https, label: introspect }
   - { id: r-handler-cache, from: handler, to: cache, protocol: redis }
