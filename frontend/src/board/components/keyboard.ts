@@ -47,11 +47,15 @@ export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
       s.replay({ type: 'last' });
       return true;
     case 'Escape':
+      if (s.view() === 'birdseye') {
+        s.setView('levels');
+        return true;
+      }
       return s.up();
     case 'Delete':
     case 'Backspace': {
       const sel = s.selection();
-      if (s.mode() !== 'edit' || !sel) return false;
+      if (s.mode() !== 'edit' || s.view() === 'birdseye' || !sel) return false;
       if (sel.kind === 'element') return s.edit({ type: 'deleteElement', id: sel.id });
       if (sel.kind === 'relation') return s.edit({ type: 'deleteRelation', id: sel.id });
       return false;

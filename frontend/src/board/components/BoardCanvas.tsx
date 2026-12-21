@@ -10,7 +10,7 @@ import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera 
 import { chooseRenderMode } from '../render/detect';
 import { center, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
-import { buildScene, focusShowing } from '../render/scene';
+import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
 import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
 import { createReducedMotion } from './motion';
@@ -35,7 +35,11 @@ export default function BoardCanvas() {
 
   const scene = createMemo(() => {
     const b = s.board();
-    return b ? buildScene(b, s.hierarchy(), s.focus(), s.frame() ?? undefined, progress()) : null;
+    if (!b) return null;
+    const f = s.frame() ?? undefined;
+    return s.view() === 'birdseye'
+      ? buildBirdsEyeScene(b, s.hierarchy(), f, progress())
+      : buildScene(b, s.hierarchy(), s.focus(), f, progress());
   });
   const nodeIds = createMemo(() => scene()?.nodes.map((n) => n.id) ?? [], [], { equals: sameIds });
   const nodeById = createMemo(() => new Map(scene()?.nodes.map((n) => [n.id, n]) ?? []));
@@ -83,18 +87,22 @@ export default function BoardCanvas() {
 
   let lastFocus: FocusId | undefined;
   let lastBoard: string | undefined;
+  let lastView = untrack(s.view);
   createEffect(
-    on([() => s.focus(), () => s.board()?.id], ([focus, boardId]) => {
+    on([() => s.focus(), () => s.board()?.id, () => s.view()], ([focus, boardId, view]) => {
       const sc = untrack(scene);
       const v = untrack(size);
       if (!sc || !v.w) return;
       const target = fitRect(sc.bounds, v);
       const prev = lastFocus;
       const sameBoard = lastBoard === boardId;
+      const viewChanged = lastView !== view;
       lastFocus = focus;
       lastBoard = boardId;
+      lastView = view;
       userMoved = false;
-      if (!sameBoard || prev === undefined || prev === focus) return setCamera(target);
+      // Switching views, or anything in bird's-eye, fits without the drill tween.
+      if (!sameBoard || prev === undefined || viewChanged || view === 'birdseye' || prev === focus) return setCamera(target);
       // Going down zooms in from further out; going up zooms out from closer.
       const h = untrack(s.hierarchy);
       const deeper = focus !== null && (prev === null || isUnder(h, focus, prev));
@@ -179,6 +187,8 @@ export default function BoardCanvas() {
     }
     const n = nodeById().get(id);
     if (!n) return;
+    // Bird's-eye shows every level already: a click only selects.
+    if (s.view() === 'birdseye') return s.setSelection({ kind: 'element', id });
     if (n.ghost) {
       // A neighbour from outside: go to where it lives.
       s.focusTo(focusShowing(s.hierarchy(), id));
@@ -189,6 +199,7 @@ export default function BoardCanvas() {
   };
 
   const onOpen = (id: string) => {
+    if (s.view() === 'birdseye') return s.openFromBirdseye(id);
     if (!s.drill(id)) s.setSelection({ kind: 'element', id });
   };
 
@@ -254,6 +265,8 @@ export default function BoardCanvas() {
 
   // ── palette drop ──────────────────────────────────────────────────────
   const onDragOver = (e: DragEvent) => {
+    // Not accepted in bird's-eye: its positions are computed, not stored.
+    if (s.view() === 'birdseye') return;
     if (e.dataTransfer?.types.includes(CATALOG_MIME)) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
@@ -295,7 +308,7 @@ export default function BoardCanvas() {
                     <NodeCard
                       node={n()}
                       selected={s.selection()?.kind === 'element' && (s.selection() as { id: string }).id === id}
-                      editing={s.mode() === 'edit'}
+                      editing={s.mode() === 'edit' && s.view() === 'levels'}
                       style={s.board()?.nodeStyle ?? 'card'}
                       onActivate={onActivate}
                       onOpen={onOpen}

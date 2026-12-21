@@ -462,3 +462,49 @@ describe('designs', () => {
     expect(await store.renameDesign('ghost', 'x')).toBe(false);
   });
 });
+
+describe("bird's-eye view", () => {
+  it('starts in levels, and switching keeps the board and its level', async () => {
+    await store.createSample();
+    expect(store.view()).toBe('levels');
+    store.drill('shop');
+    store.setView('birdseye');
+    expect(store.view()).toBe('birdseye');
+    expect(store.focus()).toBe('shop');
+    store.setView('levels');
+    expect(store.focus()).toBe('shop');
+  });
+
+  it('places nothing: its positions are computed, not stored', async () => {
+    await store.createSample();
+    store.setView('birdseye');
+    const n = store.board()!.elements.length;
+    expect(store.place('aws.s3')).toBeNull();
+    expect(store.board()!.elements.length).toBe(n);
+    expect(store.canUndo()).toBe(false);
+  });
+
+  const opens: { name: string; id: string; focus: string | null; selection: unknown; view: string }[] = [
+    { name: 'a group opens inside it', id: 'eks', focus: 'eks', selection: null, view: 'levels' },
+    { name: 'a top-level leaf opens the top with it selected', id: 'customer', focus: null, selection: { kind: 'element', id: 'customer' }, view: 'levels' },
+    { name: 'a deep leaf opens its parent', id: 'checkout-handler', focus: 'orders', selection: { kind: 'element', id: 'checkout-handler' }, view: 'levels' },
+    { name: 'an unknown id changes nothing', id: 'ghost', focus: null, selection: null, view: 'birdseye' },
+  ];
+  it.each(opens)('openFromBirdseye: $name', async ({ id, focus, selection, view }) => {
+    await store.createSample();
+    store.setView('birdseye');
+    store.openFromBirdseye(id);
+    expect(store.view()).toBe(view);
+    expect(store.focus()).toBe(focus);
+    expect(store.selection()).toEqual(selection);
+  });
+
+  it('follow mode does not change the level behind it', async () => {
+    await store.createSample();
+    store.setFollow(true);
+    store.setView('birdseye');
+    await store.runWorkflow(store.board()!.workflows![0].id);
+    for (let i = 0; i < store.trace()!.frames.length; i++) store.replay({ type: 'jumpTo', index: i });
+    expect(store.focus()).toBeNull();
+  });
+});

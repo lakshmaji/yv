@@ -18,6 +18,51 @@ export interface NodeCardProps {
 }
 
 export default function NodeCard(p: NodeCardProps) {
+  return (
+    <Show when={p.node.frame} fallback={<Card {...p} />}>
+      {(f) => <GroupFrame {...p} depth={f().depth} />}
+    </Show>
+  );
+}
+
+/**
+ * Bird's-eye: a group as a dashed frame round its children, with its name in
+ * a strip at the top. The border's style and colour change with depth, so it
+ * is clear which frame a box sits in. Only the strip takes the pointer: the
+ * frame's inside lets clicks through to its children and to the background,
+ * so dragging inside a frame still pans.
+ */
+function GroupFrame(p: NodeCardProps & { depth: number }) {
+  const n = () => p.node;
+  return (
+    <div
+      class="node-card node-group"
+      data-node-id={n().id}
+      data-kind={n().entry?.kind ?? 'service'}
+      data-level={n().el.level}
+      data-depth={Math.min(p.depth, 5)}
+      classList={{ selected: p.selected, 'packet-here': n().packet === 'here', error: n().error }}
+    >
+      <div
+        class="group-head"
+        role="button"
+        tabindex={0}
+        aria-label={`${n().el.name}, group — double-click to open`}
+        onClick={(e) => p.onActivate(n().id, e)}
+        onDblClick={() => p.onOpen(n().id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') p.onOpen(n().id);
+        }}
+      >
+        <Glyph entry={n().entry} fallback={n().el.level.slice(0, 3).toUpperCase()} size="sm" />
+        <span class="node-name">{n().el.name}</span>
+        <span class="node-level">{n().el.level}</span>
+      </div>
+    </div>
+  );
+}
+
+function Card(p: NodeCardProps) {
   const n = () => p.node;
   const transforms = () => n().el.transforms?.filter((t) => !t.disabled).length ?? 0;
   const level = () => n().el.level.slice(0, 3).toUpperCase();
