@@ -213,7 +213,7 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
  * drawn between its real endpoints, and the packet is always visible.
  */
 export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, progress = 1, running: readonly Frame[] = []): Scene {
-  const boxes = layoutNested(h);
+  const boxes = layoutNested(h, board);
   const rects = new Map(boxes.map((b) => [b.id, b.rect] as const));
   const groups = new Map(boxes.filter((b) => b.group).map((b) => [b.id, b.depth] as const));
   // Icon style shrinks a leaf to its icon; a frame stays the frame.
