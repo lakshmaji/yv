@@ -10,6 +10,8 @@ export interface PaintTheme {
   edgeActive: string;
   edgeExternal: string;
   label: string;
+  labelFocus: string;
+  labelPlate: string;
   packet: string;
   packetResponse: string;
   packetError: string;
@@ -21,6 +23,8 @@ export const defaultTheme: PaintTheme = {
   edgeActive: '#58a6ff',
   edgeExternal: '#30363d',
   label: '#8b949e',
+  labelFocus: '#e6edf3',
+  labelPlate: 'rgba(13, 17, 23, 0.9)',
   packet: '#58a6ff',
   packetResponse: '#3fb950',
   packetError: '#f85149',
@@ -31,7 +35,7 @@ export const defaultTheme: PaintTheme = {
 export type Paintable = Pick<
   CanvasRenderingContext2D,
   'save' | 'restore' | 'setTransform' | 'beginPath' | 'moveTo' | 'lineTo' | 'stroke' | 'fill' | 'arc' |
-  'setLineDash' | 'fillText' | 'closePath' | 'measureText'
+  'setLineDash' | 'fillText' | 'fillRect' | 'closePath' | 'measureText'
 > & {
   strokeStyle: CanvasRenderingContext2D['strokeStyle'];
   fillStyle: CanvasRenderingContext2D['fillStyle'];
@@ -51,9 +55,12 @@ function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
   ctx.save();
   ctx.strokeStyle = e.color ?? (e.active ? theme.edgeActive : e.external ? theme.edgeExternal : theme.edge);
   ctx.fillStyle = ctx.strokeStyle;
-  // A coloured arrow is quieter until a packet uses it, so the lit one stands out.
-  ctx.globalAlpha = e.color && !e.active ? (e.external ? 0.45 : 0.75) : 1;
-  ctx.lineWidth = e.active ? (e.color ? 3 : 2.5) : 1.5;
+  // A coloured arrow is quieter until a packet uses it, so the lit one stands
+  // out; with a selection, everything off it fades right back.
+  const focus = e.emphasis === 'focus';
+  ctx.globalAlpha = e.emphasis === 'dim' ? 0.1 : focus ? 1 : e.color && !e.active ? (e.external ? 0.45 : 0.75) : 1;
+  if (focus && !e.color) ctx.strokeStyle = ctx.fillStyle = theme.edgeActive;
+  ctx.lineWidth = focus ? 3.5 : e.active ? (e.color ? 3 : 2.5) : 1.5;
   ctx.setLineDash(e.async ? [6, 5] : []);
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
@@ -73,13 +80,20 @@ function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
   ctx.closePath();
   ctx.fill();
 
-  if (e.label) {
+  // A faded arrow's label would only add to the clutter the fading removes.
+  if (e.label && e.emphasis !== 'dim') {
     const mid = pointAlong(pts, 0.5);
     ctx.globalAlpha = 1;
     ctx.font = theme.font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    ctx.fillStyle = theme.label;
+    if (focus) {
+      // On a plate, so it reads over whatever it crosses.
+      const w = ctx.measureText(e.label).width + 8;
+      ctx.fillStyle = theme.labelPlate;
+      ctx.fillRect(mid.x - w / 2, mid.y - 19, w, 16);
+    }
+    ctx.fillStyle = focus ? theme.labelFocus : theme.label;
     ctx.fillText(e.label, mid.x, mid.y - 4);
   }
   ctx.restore();

@@ -30,6 +30,10 @@ export interface SceneNode {
   frame?: { depth: number };
   /** Bird's-eye only: top-left inside the parent frame, what dragging changes. */
   offset?: { x: number; y: number };
+  /** Off the selection's highlight: drawn faded. */
+  dim?: boolean;
+  /** At an end of a highlighted arrow. */
+  linked?: boolean;
 }
 
 export interface SceneEdge {
@@ -42,6 +46,8 @@ export interface SceneEdge {
   points: Point[];
   /** The arrow's colour; undefined draws the theme's neutral line. */
   color?: string;
+  /** Set while something is selected: brought forward, or faded back. */
+  emphasis?: 'focus' | 'dim';
   label: string;
   async: boolean;
   external: boolean;

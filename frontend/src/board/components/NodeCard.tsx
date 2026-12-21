@@ -93,6 +93,8 @@ function Card(p: NodeCardProps) {
         'packet-inside': n().packet === 'inside',
         error: n().error,
         editing: p.editing && !n().ghost,
+        dim: !!n().dim,
+        linked: !!n().linked,
       }}
       onClick={(e) => p.onActivate(n().id, e)}
       onDblClick={() => p.onOpen(n().id)}

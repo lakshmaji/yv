@@ -46,12 +46,19 @@ export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
       if (!hasTrace) return false;
       s.replay({ type: 'last' });
       return true;
-    case 'Escape':
+    case 'Escape': {
+      // First let go of a highlighted arrow; only then leave. (A selected box
+      // does not stop Escape: going up selects the box you came out of.)
+      if (s.selection()?.kind === 'relation') {
+        s.setSelection(null);
+        return true;
+      }
       if (s.view() === 'birdseye') {
         s.setView('levels');
         return true;
       }
       return s.up();
+    }
     case 'Delete':
     case 'Backspace': {
       const sel = s.selection();

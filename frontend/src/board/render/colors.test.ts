@@ -74,6 +74,9 @@ describe('legend', () => {
       ['zeta', ['zeta']],
     ]);
   });
+  it('only unknown protocols are marked other', () => {
+    expect(legend(rs, undefined).map((e) => !!e.other)).toEqual([false, false, true, true]);
+  });
   it('an unknown row has the colour its arrows are drawn in', () => {
     expect(legend(rs, 'protocol').find((e) => e.label === 'zeta')!.color).toBe(protocolColor('zeta'));
   });

@@ -36,6 +36,8 @@ describe('paintEdges', () => {
     { name: 'labelled edge writes text', e: edge({ label: 'sql' }), dashed: false, stroke: defaultTheme.edge, label: true },
     { name: 'coloured edge uses its colour', e: edge({ color: '#d29922' }), dashed: false, stroke: '#d29922', label: false },
     { name: 'coloured edge keeps its colour when lit', e: edge({ color: '#d29922', active: true }), dashed: false, stroke: '#d29922', label: false },
+    { name: 'a selected plain edge is highlighted', e: edge({ emphasis: 'focus', label: 'x' }), dashed: false, stroke: defaultTheme.edgeActive, label: true },
+    { name: 'a dimmed edge loses its label', e: edge({ emphasis: 'dim', label: 'x' }), dashed: false, stroke: defaultTheme.edge, label: false },
   ];
   it.each(cases)('$name', ({ e, dashed, stroke, label }) => {
     const { ctx, calls } = recorder();
@@ -45,6 +47,30 @@ describe('paintEdges', () => {
     expect(line.stroke).toBe(stroke);
     expect(calls.some((c) => c.fn === 'fillText')).toBe(label);
     expect(calls.filter((c) => c.fn === 'save').length).toBe(calls.filter((c) => c.fn === 'restore').length);
+  });
+});
+
+describe('emphasis', () => {
+  const cases: { name: string; e: SceneEdge; alpha: number; width: number; plate: boolean }[] = [
+    { name: 'none', e: edge({ label: 'x' }), alpha: 1, width: 1.5, plate: false },
+    { name: 'focus: opaque, wide, label on a plate', e: edge({ label: 'x', emphasis: 'focus' }), alpha: 1, width: 3.5, plate: true },
+    { name: 'dim: faint', e: edge({ label: 'x', emphasis: 'dim' }), alpha: 0.1, width: 1.5, plate: false },
+    { name: 'dim beats a colour', e: edge({ color: '#abc', emphasis: 'dim' }), alpha: 0.1, width: 1.5, plate: false },
+  ];
+  it.each(cases)('$name', ({ e, alpha, width, plate }) => {
+    const { ctx, calls } = recorder();
+    let seen: { alpha: number; width: number } | null = null;
+    const spy = new Proxy(ctx, {
+      get(t, k: string) {
+        const v = (t as unknown as Record<string, unknown>)[k];
+        if (k === 'stroke' && !seen) seen = { alpha: (t as unknown as { globalAlpha: number }).globalAlpha, width: (t as unknown as { lineWidth: number }).lineWidth };
+        return v;
+      },
+      set(t, k: string, v) { (t as unknown as Record<string, unknown>)[k] = v; return true; },
+    });
+    paintEdges(spy, scene([e]));
+    expect(seen).toEqual({ alpha, width });
+    expect(calls.some((c) => c.fn === 'fillRect')).toBe(plate);
   });
 });
 

@@ -10,6 +10,7 @@ import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera 
 import { chooseRenderMode } from '../render/detect';
 import { center, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
+import { applyHighlight, highlightFor } from '../render/highlight';
 import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
 import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
@@ -38,9 +39,10 @@ export default function BoardCanvas() {
     const b = s.board();
     if (!b) return null;
     const f = s.frame() ?? undefined;
-    return s.view() === 'birdseye'
+    const sc = s.view() === 'birdseye'
       ? buildBirdsEyeScene(b, s.hierarchy(), f, progress(), s.lanesInFlight())
       : buildScene(b, s.hierarchy(), s.focus(), f, progress(), s.lanesInFlight());
+    return applyHighlight(sc, highlightFor(sc, s.hierarchy(), s.selection()));
   });
   const nodeIds = createMemo(() => scene()?.nodes.map((n) => n.id) ?? [], [], { equals: sameIds });
   const nodeById = createMemo(() => new Map(scene()?.nodes.map((n) => [n.id, n]) ?? []));

@@ -66,6 +66,8 @@ export interface LegendEntry {
   label: string;
   color: string;
   protocols: string[];
+  /** A protocol no family knows; the key folds these into one row. */
+  other?: true;
 }
 
 /**
@@ -81,7 +83,7 @@ export function legend(rs: readonly Pick<BoardRelation, 'protocol' | 'color'>[],
     const ps = f.protocols.filter((p) => used.has(p));
     if (ps.length) out.push({ label: f.name, color: f.color, protocols: ps });
   }
-  for (const p of [...used].filter((p) => !familyOf(p)).sort()) out.push({ label: p, color: hashed(p), protocols: [p] });
+  for (const p of [...used].filter((p) => !familyOf(p)).sort()) out.push({ label: p, color: hashed(p), protocols: [p], other: true });
   return out;
 }
 

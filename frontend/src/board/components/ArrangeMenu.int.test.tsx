@@ -141,6 +141,22 @@ describe('colours and the legend', () => {
     expect(web.style.background).not.toBe('');
   });
 
+  it('protocols no family knows share one Other row', () => {
+    store.edit({ type: 'updateRelation', id: 'r-repo-rds', patch: { protocol: 'carrier-pigeon' } });
+    store.edit({ type: 'updateRelation', id: 'r-repo-redis', patch: { protocol: 'smoke-signal' } });
+    expect(legendLabels().filter((l) => l === 'Other')).toHaveLength(1);
+    expect(document.querySelectorAll('.board-legend .legend-dot')).toHaveLength(2);
+  });
+
+  it('folds away and back', () => {
+    const toggle = screen.getByRole('button', { name: /Arrow colours/ });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(legendLabels()).toEqual([]);
+    fireEvent.click(toggle);
+    expect(legendLabels().length).toBeGreaterThan(0);
+  });
+
   it('turning colours off hides the legend; on brings it back; both saved', async () => {
     const box = () => within(openMenu()).getByRole('checkbox', { name: 'Colour arrows by protocol' }) as HTMLInputElement;
     expect(box().checked).toBe(true);

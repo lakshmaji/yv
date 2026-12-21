@@ -129,16 +129,17 @@ describe("in bird's-eye", () => {
     expect(store.focus()).toBe('shop');
   });
 
-  const keys: { name: string; key: KeyboardEventInit; edit?: boolean; handled: boolean; view: string }[] = [
+  const keys: { name: string; key: KeyboardEventInit; edit?: boolean; handled: boolean; view: string; unselected?: boolean }[] = [
     { name: 'Escape returns to levels', key: { key: 'Escape' }, handled: true, view: 'levels' },
+    { name: 'Escape with nothing selected returns to levels', key: { key: 'Escape' }, unselected: true, handled: true, view: 'levels' },
     { name: 'Delete in edit mode is refused', key: { key: 'Delete' }, edit: true, handled: false, view: 'birdseye' },
     { name: 'Backspace in edit mode is refused', key: { key: 'Backspace' }, edit: true, handled: false, view: 'birdseye' },
     { name: 'undo still works', key: { key: 'z', metaKey: true }, handled: true, view: 'birdseye' },
   ];
-  it.each(keys)('key: $name', ({ key, edit, handled, view }) => {
+  it.each(keys)('key: $name', ({ key, edit, handled, view, unselected }) => {
     if (edit) store.setMode('edit');
     birdseye();
-    fireEvent.click(leaf('checkout-handler')!);
+    if (!unselected) fireEvent.click(leaf('checkout-handler')!);
     expect(boardKeydown(store, new KeyboardEvent('keydown', key))).toBe(handled);
     expect(store.view()).toBe(view);
   });
