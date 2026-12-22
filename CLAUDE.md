@@ -248,6 +248,12 @@ namespace. A new bound type needs an alias there and a mirror in
   so macOS and Linux users get `DomOverlaySurface`. Both render the same
   `NodeCard` from the same `Scene` — a change made in only one surface is a bug
   on the platform you didn't test.
+- **Every board drag is pointer events, never HTML5 drag-and-drop**, and
+  every pointerdown that starts one calls `preventDefault`. WebKit never starts
+  a native drag from a `<button draggable>` (the palette did nothing in the
+  macOS/Linux app while working in Chrome), and an unprevented press on text
+  starts a selection that cancels the pointer. Chrome hides both bugs, so the
+  `.int.test` files assert the press is prevented.
 - **PGlite runs in memory; durability is the Go snapshot**, not IndexedDB.
   IndexedDB is tied to the page origin, which differs between `wails dev` and the
   packaged app, and WebKit may evict it. Every change schedules a debounced

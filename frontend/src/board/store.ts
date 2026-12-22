@@ -314,6 +314,17 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const setPlacementHint = (f: () => Point) => {
       placementHint = f;
     };
+    // Where a component dragged from the palette lands: the canvas turns a
+    // screen point into a world point, or null when the point is not over it.
+    let dropPoint: (client: { clientX: number; clientY: number }) => Point | null = () => null;
+    const setDropPoint = (f: typeof dropPoint) => {
+      dropPoint = f;
+    };
+    /** Places a catalog component where it was dropped; null if not over the canvas. */
+    const placeAt = (entryId: string, client: { clientX: number; clientY: number }): string | null => {
+      const p = dropPoint(client);
+      return p ? place(entryId, { x: p.x - 100, y: p.y - 48 }) : null;
+    };
 
     /** Adds a catalog component inside the current focus. Returns its id. */
     const place = (entryId: string, at?: Point): string | null => {
@@ -605,7 +616,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       setMode, setView: (v: View) => setView(v), openFromBirdseye, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
       // actions
       refresh, open, close, create, createSample, rename, remove, importFile, exportCurrent,
-      edit, undo: doUndo, redo: doRedo, flush, place, setPlacementHint, transformIds,
+      edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, transformIds,
       drill, up, focusTo, arrangeOpenLevel,
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
       canEditComponents: !!components,

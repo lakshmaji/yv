@@ -25,7 +25,6 @@ import StylePanel from './StylePanel';
 import NodeCard from './NodeCard';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
-export const CATALOG_MIME = 'application/x-yv-catalog';
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -376,21 +375,18 @@ export default function BoardCanvas() {
   };
 
   // ── palette drop ──────────────────────────────────────────────────────
-  const onDragOver = (e: DragEvent) => {
+  // The palette drags with pointer events, not HTML5 drag-and-drop: WebKit
+  // (the macOS and Linux app) never starts a native drag from a button.
+  s.setDropPoint((c) => {
     // Not accepted in bird's-eye: a new box belongs to a level, which this view does not show.
-    if (s.view() === 'birdseye') return;
-    if (e.dataTransfer?.types.includes(CATALOG_MIME)) {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'copy';
-    }
-  };
-  const onDrop = (e: DragEvent) => {
-    const id = e.dataTransfer?.getData(CATALOG_MIME);
-    if (!id) return;
-    e.preventDefault();
-    const p = toWorld(e);
-    s.place(id, { x: p.x - 100, y: p.y - 48 });
-  };
+    if (s.view() === 'birdseye') return null;
+    const r = host.getBoundingClientRect();
+    if (c.clientX < r.left || c.clientX > r.right || c.clientY < r.top || c.clientY > r.bottom) return null;
+    // Inside the rectangle but under something else (a dialog, a panel): not a drop.
+    const hit = document.elementFromPoint?.(c.clientX, c.clientY);
+    if (hit && !host.contains(hit)) return null;
+    return toWorld(c);
+  });
 
   // Where the palette's click-to-add puts things: the middle of the view.
   s.setPlacementHint(() => {
@@ -402,7 +398,7 @@ export default function BoardCanvas() {
   const surface = renderMode === 'html-in-canvas' ? HtmlInCanvasSurface : DomOverlaySurface;
 
   return (
-    <div class="board-canvas" ref={host} onWheel={onWheel} onDragOver={onDragOver} onDrop={onDrop}>
+    <div class="board-canvas" ref={host} onWheel={onWheel}>
       <Show when={scene()}>
         {(sc) => (
           <>

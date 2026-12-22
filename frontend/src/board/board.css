@@ -114,6 +114,10 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .inspector-glyph { display: inline-flex; }
 .palette ul { list-style: none; }
 .palette-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 4px; font: inherit; color: var(--text); background: none; border: 1px solid transparent; border-radius: 4px; cursor: grab; text-align: left; }
+.palette-item { -webkit-user-select: none; user-select: none; touch-action: none; }
+/* Follows the pointer while a component is dragged from the palette; it must not be what the drop lands on. */
+.palette-ghost { position: fixed; z-index: 1000; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px; transform: translate(-50%, -50%); font-size: 12px; color: var(--text); background: var(--card); border: 1px solid var(--kind, var(--border)); border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); opacity: 0.9; -webkit-user-select: none; user-select: none; }
+.palette-ghost .node-badge { background: var(--kind); }
 .palette-item:hover:not(:disabled) { border-color: var(--border); background: var(--card); }
 
 /* Centre column */

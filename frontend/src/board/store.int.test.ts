@@ -178,6 +178,27 @@ describe('placing catalog components', () => {
     expect(store.board()!.elements.find((e) => e.id === id)).toMatchObject({ x: 300, y: 400 });
   });
 
+  const drops: { name: string; at: { x: number; y: number } | null; want: { x: number; y: number } | null }[] = [
+    { name: 'a drop the canvas accepts lands centred on the point', at: { x: 500, y: 300 }, want: { x: 400, y: 252 } },
+    { name: 'a drop the canvas refuses adds nothing', at: null, want: null },
+  ];
+  it.each(drops)('placeAt: $name', async ({ at, want }) => {
+    await store.create('Empty');
+    const seen: { clientX: number; clientY: number }[] = [];
+    store.setDropPoint((c) => {
+      seen.push(c);
+      return at;
+    });
+    const id = store.placeAt('generic.redis', { clientX: 7, clientY: 9 });
+    expect(seen).toEqual([{ clientX: 7, clientY: 9 }]);
+    if (!want) {
+      expect(id).toBeNull();
+      expect(store.board()!.elements).toEqual([]);
+    } else {
+      expect(store.board()!.elements.find((e) => e.id === id)).toMatchObject(want);
+    }
+  });
+
   it('an unknown entry adds nothing', async () => {
     await store.create('Empty');
     expect(store.place('aws.nope')).toBeNull();
