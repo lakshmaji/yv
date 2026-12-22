@@ -520,7 +520,7 @@ export interface BoardRoute {
 
 export type BoardLayout = 'grid' | 'layered-lr' | 'layered-tb';
 /** How connections are drawn. Absent means 'straight'. */
-export type EdgeStyle = 'straight' | 'orthogonal' | 'curved';
+export type EdgeStyle = 'straight' | 'orthogonal' | 'curved' | 'bus';
 /** 'protocol' (absent): each protocol its colour; 'plain': only relations that set one. */
 export type EdgeColors = 'protocol' | 'plain';
 

@@ -103,7 +103,7 @@ func (v *validator) text(where, field, s string) {
 var (
 	strokeWidths = []string{"bold", "extra"}
 	strokeStyles = []string{"solid", "dashed", "dotted"}
-	edgeStyles   = []string{"straight", "orthogonal", "curved"}
+	edgeStyles   = []string{"straight", "orthogonal", "curved", "bus"}
 	arrowHeads   = []string{"none", "arrow", "triangle", "dot", "bar"}
 )
 
@@ -138,9 +138,9 @@ func (v *validator) board(b *models.Board) {
 		v.add("board: layout %q must be grid, layered-lr or layered-tb", b.Layout)
 	}
 	switch b.EdgeStyle {
-	case "", "straight", "orthogonal", "curved":
+	case "", "straight", "orthogonal", "curved", "bus":
 	default:
-		v.add("board: edgeStyle %q must be straight, orthogonal or curved", b.EdgeStyle)
+		v.add("board: edgeStyle %q must be straight, orthogonal, curved or bus", b.EdgeStyle)
 	}
 	switch b.EdgeColors {
 	case "", "protocol", "plain":

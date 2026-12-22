@@ -38,7 +38,7 @@ relations: []
 | `version` | yes | The format version. This build reads `1`. |
 | `nodeStyle` | | How boxes are drawn: `card` (the default — a box with the component's icon in its corner) or `icon` (the icon itself, with the name underneath, like an AWS architecture diagram). Toggled from the board's toolbar. |
 | `layout` | | How the bird's-eye view arranges each group's children: `grid` (the default — reading order, packed into rows), `layered-lr` (columns that follow the connections, left to right) or `layered-tb` (rows, top to bottom). See [Arrangement](#arrangement-and-arrows). |
-| `edgeStyle` | | How connections are drawn: `straight` (the default), `orthogonal` (right-angle bends routed around boxes) or `curved`. |
+| `edgeStyle` | | How connections are drawn: `straight` (the default), `orthogonal` (right-angle bends routed around boxes), `curved` or `bus` (right-angle bends, with the arrows into one box sharing a trunk). |
 | `edgeColors` | | `protocol` (the default — each protocol its own colour, with a legend) or `plain` (grey, except relations that set a `color`). |
 | `fillComponents` | | `true` fills every box that holds no other boxes with its component's own colour (its badge's). Containers are never filled; a box's own `fill` wins. |
 | `elements` | yes | The boxes, at every level. |
@@ -144,7 +144,7 @@ same. yv says this before it exports such a board.
   color: "#d29922"   # optional arrow colour, #rgb or #rrggbb (quote it: # starts a YAML comment)
   strokeWidth: bold  # optional: bold or extra; omit for thin
   strokeStyle: dotted  # optional: solid, dashed or dotted; omit for dashed when async, else solid
-  edgeStyle: curved  # optional: this arrow's shape (straight, orthogonal, curved); omit for the board's
+  edgeStyle: curved  # optional: this arrow's shape (straight, orthogonal, curved, bus); omit for the board's
   startHead: dot     # optional: none, arrow, triangle, dot or bar; omit for none
   endHead: arrow     # optional: the same; omit for a triangle
   route:             # optional: the arrow drawn by hand; see below
@@ -191,7 +191,13 @@ children, and arranges them itself:
   dragged boxes** hands them all back to it.
 - `edgeStyle: orthogonal` routes each connection with right-angle bends around
   the boxes in its way; `curved` draws a smooth curve leaving and entering each
-  box square on. Packets in a replay follow the drawn path.
+  box square on. `bus` is orthogonal routing with edge bundling: the arrows
+  coming into one box from the same side share one trunk, half way across
+  the gap in front of it, then fan out to their own ports along its side in
+  the order they come from, so they never cross on the way in. An arrow
+  whose source is on another side, or whose bus would cross a box, is
+  routed as a bent one, and an arrow drawn by hand keeps its own path.
+  Packets in a replay follow the drawn path.
 - Arrows take their protocol's colour (http blue, grpc teal, nats green, queues
   and topics orange, databases and caches pink, …), listed in a legend. A
   relation's `color` overrides it; `edgeColors: plain` keeps only those.

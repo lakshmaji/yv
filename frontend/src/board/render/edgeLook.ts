@@ -31,7 +31,7 @@ export function edgeLook(rels: readonly BoardRelation[], async: boolean, shape?:
     dash: common(rels, 'strokeStyle') ?? (async ? 'dashed' : 'solid'),
     start: common(rels, 'startHead') ?? 'none',
     end: common(rels, 'endHead') ?? 'triangle',
-    round: shape === 'orthogonal',
+    round: shape === 'orthogonal' || shape === 'bus',
   };
 }
 
@@ -41,7 +41,10 @@ export function edgeLook(rels: readonly BoardRelation[], async: boolean, shape?:
  * ones through their ends and the user's corners.
  */
 export function editOf(board: Board, r: RouteEdge, relationId: string, points: Point[]): EdgeEdit {
-  const style = r.style ?? board.edgeStyle ?? 'straight';
+  const own = r.style ?? board.edgeStyle ?? 'straight';
+  // A bus arrow is edited as the bent arrow it is: run by run. Reshaped by
+  // hand, it leaves its bus and keeps the user's path.
+  const style = own === 'bus' ? 'orthogonal' : own;
   const ends = [points[0], points[points.length - 1]];
   return {
     relationId, style, a: r.a, b: r.b,

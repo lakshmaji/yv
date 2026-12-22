@@ -58,7 +58,7 @@ describe('the arrow panel', () => {
   it('starts on the defaults: thin, solid, the board shape, no start head, a triangle', () => {
     select(first().id);
     for (const n of ['Stroke: default', 'Stroke width: Thin', 'Stroke style: Solid', 'Start: None', 'End: Triangle']) expect(checked(n), n).toBe(true);
-    const shape = { straight: 'Straight', curved: 'Curved', orthogonal: 'Elbow' }[store.board()!.edgeStyle ?? 'straight'];
+    const shape = { straight: 'Straight', curved: 'Curved', orthogonal: 'Elbow', bus: 'Bus' }[store.board()!.edgeStyle ?? 'straight'];
     expect(checked(`Arrow type: ${shape}`)).toBe(true);
   });
 
@@ -69,6 +69,7 @@ describe('the arrow panel', () => {
     { name: 'dashes', click: 'Stroke style: Dashed', want: { strokeStyle: 'dashed' } },
     { name: 'dots', click: 'Stroke style: Dotted', want: { strokeStyle: 'dotted' } },
     { name: 'a curve', click: 'Arrow type: Curved', want: { edgeStyle: 'curved' } },
+    { name: 'a bus', click: 'Arrow type: Bus', want: { edgeStyle: 'bus' } },
     { name: 'a dot at the start', click: 'Start: Dot', want: { startHead: 'dot' } },
     { name: 'an open arrow at the end', click: 'End: Arrow', want: { endHead: 'arrow' } },
     { name: 'a bar at the end', click: 'End: Bar', want: { endHead: 'bar' } },

@@ -34,6 +34,7 @@ const SHAPES: { value: EdgeStyle; label: string; path: string }[] = [
   { value: 'straight', label: 'Straight', path: 'M5 19 L19 5 M12 5 H19 V12' },
   { value: 'curved', label: 'Curved', path: 'M5 19 C5 9 10 6 18 6 M14 2 L18 6 L14 10' },
   { value: 'orthogonal', label: 'Elbow', path: 'M4 19 H11 V6 H19 M15 2 L19 6 L15 10' },
+  { value: 'bus', label: 'Bus', path: 'M3 5 H10 V19 H3 M3 12 H19 M15 8 L19 12 L15 16' },
 ];
 /**
  * Each head drawn at the right end of a short line. Functions, not elements:

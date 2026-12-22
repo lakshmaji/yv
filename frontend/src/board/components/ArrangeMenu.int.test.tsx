@@ -99,6 +99,7 @@ describe('Arrange menu', () => {
   const arrows: { label: string; want: EdgeStyle | undefined }[] = [
     { label: 'Bent', want: 'orthogonal' },
     { label: 'Curved', want: 'curved' },
+    { label: 'Bus', want: 'bus' },
     { label: 'Straight', want: undefined },
   ];
   it.each(arrows)('arrows $label are saved with the board', async ({ label, want }) => {

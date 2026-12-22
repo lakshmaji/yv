@@ -15,6 +15,7 @@ const ARROW_CHOICES: { value: EdgeStyle; label: string; title: string }[] = [
   { value: 'straight', label: 'Straight', title: 'Border to border' },
   { value: 'orthogonal', label: 'Bent', title: 'Horizontal and vertical runs that go round boxes' },
   { value: 'curved', label: 'Curved', title: 'Smooth curves leaving each box square' },
+  { value: 'bus', label: 'Bus', title: 'Bent, with the arrows into one box sharing a trunk, then fanning out to their own ports' },
 ];
 
 /** Whether `el` is rendered: neither it nor an ancestor is display: none. */

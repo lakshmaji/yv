@@ -224,6 +224,17 @@ export const migrations: Migration[] = [
       ALTER TABLE relations ADD COLUMN end_head text;
     `,
   },
+  {
+    version: 12,
+    name: 'bus arrows',
+    sql: `
+      -- A board may draw its arrows as buses. Postgres named the check v5
+      -- added after its table and column.
+      ALTER TABLE boards DROP CONSTRAINT boards_edge_style_check;
+      ALTER TABLE boards ADD CONSTRAINT boards_edge_style_check
+        CHECK (edge_style IN ('straight', 'orthogonal', 'curved', 'bus'));
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

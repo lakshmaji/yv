@@ -9,6 +9,9 @@
 //               (render/gridSearch.ts).
 //   curved      a cubic Bézier leaving and entering square to the box sides,
 //               sampled into points.
+//   bus         bent, with every arrow into one box sharing a trunk in front
+//               of it and fanning out to its own port (render/bus.ts); an
+//               arrow that cannot join a bus is routed as a bent one.
 //
 // An arrow may take its own shape (a relation's `edgeStyle`) instead of the
 // board's; routeAll's style is the default for the rest.
@@ -27,6 +30,7 @@
 // geometry it was given: same boxes, same arrows, same answer.
 import type { BoardPort, BoardRoute, EdgeStyle } from '../../types';
 import { center, exitPoint, inflate, overlaps, type Point, type Rect } from './geometry';
+import { busRoutes } from './bus';
 import { DIRS, MARGIN, search } from './gridSearch';
 
 export type Side = 'left' | 'right' | 'top' | 'bottom';
@@ -299,7 +303,7 @@ function routeUncached(board: EdgeStyle, edges: readonly RouteEdge[], obstacles:
   const fixed = new Set<string>();
   for (const e of edges) {
     const style = e.style ?? board;
-    if (style !== 'orthogonal' || e.route?.from || e.route?.to) fixed.add(e.key);
+    if ((style !== 'orthogonal' && style !== 'bus') || e.route?.from || e.route?.to) fixed.add(e.key);
     const p = ports.get(e.key)!;
     const via = viaOf(e);
     if (via.length) {
@@ -336,6 +340,11 @@ function routeUncached(board: EdgeStyle, edges: readonly RouteEdge[], obstacles:
       e.a, e.b,
     ];
     out.set(e.key, orthogonal(e.a, p.as, p.pa, e.b, p.bs, p.pb, blocks));
+  }
+  // Bundled arrows share their trunk on purpose: never spread apart.
+  for (const [key, ps] of busRoutes(edges.filter((e) => (e.style ?? board) === 'bus' && !e.route), obstacles)) {
+    out.set(key, ps);
+    fixed.add(key);
   }
   return fixed.size < edges.length ? nudge(out, fixed) : out;
 }
@@ -412,7 +421,7 @@ export function routeAll(style: EdgeStyle, edges: readonly RouteEdge[], obstacle
   const key = [
     style,
     edges.map((e) => `${e.key}|${e.from}|${e.to}|${rectKey(e.a)}|${rectKey(e.b)}|${e.style ?? ''}|${e.route ? JSON.stringify(e.route) : ''}`).join(';'),
-    edges.some((e) => (e.style ?? style) === 'orthogonal') ? obstacles.map((o) => `${o.id}|${rectKey(o.rect)}`).join(';') : '',
+    edges.some((e) => (e.style ?? style) === 'orthogonal' || (e.style ?? style) === 'bus') ? obstacles.map((o) => `${o.id}|${rectKey(o.rect)}`).join(';') : '',
   ].join('#');
   const hit = cache.get(key);
   if (hit) {

@@ -142,7 +142,7 @@ function recolor<T extends BoxColors>(c: T, op: { fill?: string | null; stroke?:
 }
 
 export const LAYOUTS: readonly BoardLayout[] = ['grid', 'layered-lr', 'layered-tb'];
-export const EDGE_STYLES: readonly EdgeStyle[] = ['straight', 'orthogonal', 'curved'];
+export const EDGE_STYLES: readonly EdgeStyle[] = ['straight', 'orthogonal', 'curved', 'bus'];
 
 function must(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new EditError(msg);
