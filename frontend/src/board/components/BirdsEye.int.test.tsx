@@ -205,7 +205,11 @@ describe("rearranging in bird's-eye", () => {
     expect(store.selection()).toBeNull();
   });
 
-  it('the dragged box is drawn where it was dropped, by the distance dragged', () => {
+  // Layered levels re-centre a frame as it grows round the dragged box; the
+  // box must still follow the pointer, and the whole drag is one undo.
+  const layouts: { layout: 'grid' | 'layered-lr' | 'layered-tb' }[] = [{ layout: 'grid' }, { layout: 'layered-lr' }, { layout: 'layered-tb' }];
+  it.each(layouts)('the dragged box is drawn where it was dropped, by the distance dragged ($layout)', ({ layout }) => {
+    store.edit({ type: 'setLook', layout });
     store.setMode('edit');
     birdseye();
     const before = slot('checkout-handler');
@@ -215,6 +219,8 @@ describe("rearranging in bird's-eye", () => {
     const after = slot('checkout-handler');
     expect(after.x - before.x).toBeCloseTo(120 / k, -1);
     expect(after.y - before.y).toBeCloseTo(40 / k, -1);
+    store.undo();
+    expect(store.board()!.elements.find((e) => e.id === 'checkout-handler')!.birdsEye).toBeUndefined();
   });
 
   // WebKit turns an unprevented press on a box's text into a text selection

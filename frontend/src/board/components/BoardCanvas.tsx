@@ -15,6 +15,7 @@ import {
 import { center, contains, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
 import { applyHighlight, highlightFor } from '../render/highlight';
+import { anchorBirdsEye } from '../render/anchor';
 import { FRAME } from '../render/nested';
 import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
 import { frameInterval } from '../replay/timeline';
@@ -287,7 +288,13 @@ export default function BoardCanvas() {
       if (!moved && Math.hypot(dx, dy) < 3) return;
       moved = true;
       const x = Math.round(origin.x + dx), y = Math.round(origin.y + dy);
-      s.edit(birdseye ? { type: 'setBirdsEye', id, at: { x, y } } : { type: 'moveElement', id, x, y }, key);
+      if (!birdseye) return s.edit({ type: 'moveElement', id, x, y }, key);
+      const b = s.board();
+      if (!b) return;
+      // The parent frame grows round the box and may re-centre as it does:
+      // store whatever offset keeps the box under the pointer.
+      const at = anchorBirdsEye(b, b.elements, id, { x: n.rect.x + dx, y: n.rect.y + dy }, { x, y });
+      s.edit({ type: 'setBirdsEye', id, at }, key);
     };
     // Only a release is followed by a click to swallow; a cancelled pointer
     // sends none, and a flag left set would eat the next real click.
