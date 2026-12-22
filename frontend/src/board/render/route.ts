@@ -164,7 +164,7 @@ export function portOn(r: Rect, side: Side, t = 0.5): Point {
 
 const step = (p: Point, side: Side, d: number): Point => ({ x: p.x + OUT[side].x * d, y: p.y + OUT[side].y * d });
 
-/** Drops points that sit on a straight run between their neighbours, and repeats. */
+/** Drops repeated points and points that sit on a straight run between their neighbours. */
 export function simplify(points: readonly Point[]): Point[] {
   const out: Point[] = [];
   for (const p of points) {
@@ -173,7 +173,10 @@ export function simplify(points: readonly Point[]): Point[] {
     if (out.length >= 2) {
       const q = out[out.length - 2];
       const cross = (last.x - q.x) * (p.y - q.y) - (last.y - q.y) * (p.x - q.x);
-      if (Math.abs(cross) < 1e-9) out.pop();
+      // In line is not enough: where a run doubles back, the turning point
+      // is a corner of the drawn path and has to stay.
+      const onward = (last.x - q.x) * (p.x - last.x) + (last.y - q.y) * (p.y - last.y);
+      if (Math.abs(cross) < 1e-9 && onward >= 0) out.pop();
     }
     out.push(p);
   }
@@ -440,12 +443,17 @@ function routeUncached(style: EdgeStyle, edges: readonly RouteEdge[], obstacles:
       out.set(e.key, curved(p.pa, p.as, p.pb, p.bs));
       continue;
     }
-    // An arrow's own ends are not in its way, nor is anything that holds one
-    // of them (an icon-style box is bigger than the icon the arrow meets).
-    const blocks = obstacles
-      .filter((o) => o.id !== e.from && o.id !== e.to)
-      .map((o) => o.rect)
-      .filter((r) => !overlaps(r, e.a) && !overlaps(r, e.b));
+    // Nothing that holds one of the arrow's ends is in its way (an icon-style
+    // box is bigger than the icon the arrow meets), but the ends themselves
+    // are: an arrow pinned to the far side of its target goes round it, not
+    // through it.
+    const blocks = [
+      ...obstacles
+        .filter((o) => o.id !== e.from && o.id !== e.to)
+        .map((o) => o.rect)
+        .filter((r) => !overlaps(r, e.a) && !overlaps(r, e.b)),
+      e.a, e.b,
+    ];
     out.set(e.key, orthogonal(e.a, p.as, p.pa, e.b, p.bs, p.pb, blocks));
   }
   return style === 'orthogonal' ? nudge(out, fixed) : out;
