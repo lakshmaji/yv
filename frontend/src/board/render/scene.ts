@@ -1,7 +1,7 @@
 // Everything one zoom level draws, as plain data: boxes, edges and where the
 // packet is. Both renderers consume this, so what is on screen is decided
 // once and tested without a DOM.
-import type { ArrowHead, Board, BoardElement, BoardRelation, BoxColors, EdgeStyle, NodeStyle, StrokeStyle, StrokeWidth } from '../../types';
+import type { Board, BoardElement, BoxColors, NodeStyle } from '../../types';
 import { boxColors } from './boxColors';
 import { getEntry } from '../catalog/registry';
 import type { CatalogEntry } from '../catalog/types';
@@ -15,7 +15,8 @@ import { center, lerpPoint, union, type Point, type Rect } from './geometry';
 import { layoutExternals, layoutLevel } from './layout';
 import { layoutNested } from './nested';
 import type { EdgeEdit } from './connector';
-import { pointAlong, routeAll, viaOf, type Obstacle, type RouteEdge } from './route';
+import { common, editOf, edgeLook, type EdgeLook } from './edgeLook';
+import { pointAlong, routeAll, type Obstacle, type RouteEdge } from './route';
 
 export interface SceneNode {
   id: string;
@@ -65,36 +66,6 @@ export interface SceneEdge {
   external: boolean;
   relationIds: string[];
   active: boolean;
-}
-
-export interface EdgeLook {
-  width: 'thin' | StrokeWidth;
-  dash: StrokeStyle;
-  start: ArrowHead;
-  end: ArrowHead;
-  /** An elbow's corners are drawn round; a straight arrow's stay sharp. */
-  round: boolean;
-}
-
-/** The one value every relation agrees on, else undefined. */
-function common<K extends keyof BoardRelation>(rels: readonly BoardRelation[], k: K): BoardRelation[K] | undefined {
-  const v = rels[0]?.[k];
-  return rels.every((r) => r[k] === v) ? v : undefined;
-}
-
-/**
- * How an arrow is drawn: its relations' choices, where they agree (a
- * rolled-up arrow stands for several), else the defaults — thin, dashed
- * when async, no start head and a triangle at the end.
- */
-export function edgeLook(rels: readonly BoardRelation[], async: boolean, shape?: EdgeStyle): EdgeLook {
-  return {
-    width: common(rels, 'strokeWidth') ?? 'thin',
-    dash: common(rels, 'strokeStyle') ?? (async ? 'dashed' : 'solid'),
-    start: common(rels, 'startHead') ?? 'none',
-    end: common(rels, 'endHead') ?? 'triangle',
-    round: shape === 'orthogonal',
-  };
 }
 
 export interface ScenePacket {
@@ -151,24 +122,6 @@ function travel(edges: readonly SceneEdge[], from: string, to: string, relationI
   if (!e) return lerpPoint(a, b, t);
   // From centre to centre, so a packet at rest and one setting off are in one place.
   return pointAlong([a, ...(e.from === from ? e.points : [...e.points].reverse()), b], t);
-}
-
-/**
- * The handles of an arrow drawn for one relation. Orthogonal arrows are
- * edited run by run, so their controls are the path; straight and curved
- * ones through their ends and the user's corners.
- */
-function editOf(board: Board, r: RouteEdge, relationId: string, points: Point[]): EdgeEdit {
-  const style = r.style ?? board.edgeStyle ?? 'straight';
-  const ends = [points[0], points[points.length - 1]];
-  return {
-    relationId, style, a: r.a, b: r.b,
-    controls: style === 'orthogonal' ? points.map((p) => ({ ...p })) : [ends[0], ...viaOf(r), ends[1]],
-    pins: { from: !!r.route?.from, to: !!r.route?.to },
-    ports: { from: r.route?.from, to: r.route?.to },
-    manual: !!r.route,
-    path: points,
-  };
 }
 
 /**

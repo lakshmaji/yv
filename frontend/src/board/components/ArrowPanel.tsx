@@ -8,7 +8,7 @@ import type { ArrowHead, BoardRelation, EdgeStyle, StrokeStyle } from '../../typ
 import type { ArrowLook } from '../model/edits';
 import { edgeColor } from '../render/colors';
 import { longHex } from '../render/boxColors';
-import { edgeLook, type EdgeLook } from '../render/scene';
+import { edgeLook, type EdgeLook } from '../render/edgeLook';
 import { pickerSession } from './pickerSession';
 import { STROKES } from './StylePanel';
 import { useBoard } from './context';
