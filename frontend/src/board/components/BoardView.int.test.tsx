@@ -133,6 +133,25 @@ describe('replay controls', () => {
     expect(store.timeline().playing).toBe(false);
   });
 
+  // Space on a focused control is that control's own activation; anywhere
+  // else on the board it plays and pauses.
+  const spaces: { name: string; target: () => Element; toggles: boolean }[] = [
+    { name: 'a panel toggle', target: () => screen.getByRole('button', { name: /^Hide the inspector/ }), toggles: false },
+    { name: 'the legend toggle', target: () => document.querySelector('.legend-toggle')!, toggles: false },
+    { name: 'a role=button control', target: () => document.querySelector('.board-canvas')!.appendChild(Object.assign(document.createElement('div'), { role: 'button' })), toggles: false },
+    { name: 'the canvas', target: () => document.querySelector('.board-canvas')!, toggles: true },
+    { name: 'the page', target: () => document.body, toggles: true },
+  ];
+  it.each(spaces)('Space on $name toggles playback=$toggles', async ({ target, toggles }) => {
+    await runCheckout();
+    const el = target();
+    expect(el).toBeTruthy();
+    const playing = store.timeline().playing;
+    // fireEvent returns false when the default (a button's activation) was prevented.
+    expect(fireEvent.keyDown(el, { key: ' ' })).toBe(!toggles);
+    expect(store.timeline().playing).toBe(toggles ? !playing : playing);
+  });
+
   it('clicking a frame in the log jumps to it and shows its packet', async () => {
     await runCheckout();
     const rows = document.querySelectorAll('.frame-log li');
