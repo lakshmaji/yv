@@ -61,6 +61,7 @@ describe('bundled icons', () => {
     { id: 'generic.nats', plate: false },
     { id: 'tech.rust', plate: true },
     { id: 'tech.express', plate: true },
+    { id: 'tech.solid', plate: true },
     { id: 'tech.go', plate: false },
     { id: 'k8s.secret', plate: false },
   ];
