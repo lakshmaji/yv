@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCamera, CORNER, dashFor, defaultTheme, paintEdges, paintPacket, tracePath, type Paintable } from './paint';
+import { applyCamera, CORNER, dashFor, defaultTheme, paintEdges, paintPacket, runInto, tracePath, type Paintable } from './paint';
 import type { Scene, ScenePacket, SceneEdge } from './scene';
 
 function recorder() {
@@ -204,4 +204,13 @@ describe('rounded corners', () => {
       expect(calls.some((c) => c.fn === 'arcTo')).toBe(round);
     }
   });
+});
+
+describe('runInto', () => {
+  const cases: { name: string; pts: { x: number; y: number }[]; want: { x: number; y: number } }[] = [
+    { name: 'a bent path: the corner before the tip', pts: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 60 }], want: { x: 50, y: 0 } },
+    { name: 'a corner on the pinned end: the run before it', pts: [{ x: 50, y: 300 }, { x: 50, y: 60 }, { x: 50, y: 60 }], want: { x: 50, y: 300 } },
+    { name: 'every point the same: the first', pts: [{ x: 5, y: 5 }, { x: 5, y: 5 }], want: { x: 5, y: 5 } },
+  ];
+  it.each(cases)('$name', ({ pts, want }) => expect(runInto(pts)).toEqual(want));
 });

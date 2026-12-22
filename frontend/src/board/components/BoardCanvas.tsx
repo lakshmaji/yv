@@ -165,6 +165,31 @@ export default function BoardCanvas() {
   });
 
   // ── pointer: pan, select edges ────────────────────────────────────────
+  /**
+   * Follows one pointer from a press until it lifts or the browser cancels
+   * it. Moves from any other pointer are ignored, and a canvas unmounted
+   * mid-drag drops its listeners rather than editing a board it no longer
+   * shows. `end` gets null when the pointer was cancelled.
+   */
+  const stops = new Set<() => void>();
+  onCleanup(() => [...stops].forEach((stop) => stop()));
+  const follow = (e: PointerEvent, move: (ev: PointerEvent) => void, end?: (ev: PointerEvent | null) => void) => {
+    const id = e.pointerId;
+    const onMove = (ev: PointerEvent) => { if (ev.pointerId === id) move(ev); };
+    const onUp = (ev: PointerEvent) => { if (ev.pointerId === id) { stop(); end?.(ev); } };
+    const onCancel = (ev: PointerEvent) => { if (ev.pointerId === id) { stop(); end?.(null); } };
+    const stop = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      stops.delete(stop);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    stops.add(stop);
+  };
+
   const onBackgroundPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
     if (s.mode() === 'edit') {
@@ -197,16 +222,12 @@ export default function BoardCanvas() {
       last = { x: ev.clientX, y: ev.clientY };
       userMoved = true;
     };
-    const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      if (moved) return;
+    follow(e, move, (ev) => {
+      if (moved || !ev) return;
       const sc = scene();
       const hit = sc && edgeAt(sc, toWorld(ev), 8 / camera().k);
       s.setSelection(hit ? { kind: 'relation', id: hit.relationIds[0] } : null);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+    });
   };
 
   const onWheel = (e: WheelEvent) => {
@@ -266,15 +287,9 @@ export default function BoardCanvas() {
       const x = Math.round(origin.x + dx), y = Math.round(origin.y + dy);
       s.edit(birdseye ? { type: 'setBirdsEye', id, at: { x, y } } : { type: 'moveElement', id, x, y }, key);
     };
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
+    follow(e, move, () => {
       if (moved) suppressClick = true;
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+    });
   };
 
   /**
@@ -294,14 +309,9 @@ export default function BoardCanvas() {
       moved = true;
       const k = camera().k;
       const d = { x: (ev.clientX - start.x) / k, y: (ev.clientY - start.y) / k };
-      s.edit({ type: 'setRoute', id: ed.relationId, route: routeOf(shape(d, toWorld(ev)), ed.a, ed.b, pins) }, key);
+      s.edit({ type: 'setRoute', id: ed.relationId, route: routeOf(shape(d, toWorld(ev)), ed.a, ed.b, pins, ed.ports) }, key);
     };
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+    follow(e, move);
   };
 
   const onSegmentDown = (i: number, e: PointerEvent) => {
@@ -320,7 +330,7 @@ export default function BoardCanvas() {
   };
   const onCornerRemove = (i: number) => {
     const ed = editing();
-    if (ed) s.edit({ type: 'setRoute', id: ed.relationId, route: routeOf(removeCorner(ed.controls, i), ed.a, ed.b, ed.pins) });
+    if (ed) s.edit({ type: 'setRoute', id: ed.relationId, route: routeOf(removeCorner(ed.controls, i), ed.a, ed.b, ed.pins, ed.ports) });
   };
   const onEndDown = (end: 'from' | 'to', e: PointerEvent) => {
     const ed = editing();
@@ -344,13 +354,12 @@ export default function BoardCanvas() {
     e.preventDefault();
     setConnect({ from, to: toWorld(e) });
     const move = (ev: PointerEvent) => setConnect({ from, to: toWorld(ev) });
-    const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
+    follow(e, move, (ev) => {
       setConnect(null);
       // One arrow per pick of the tool, as in Excalidraw: then back to Select,
       // with the new arrow selected so its style panel is right there.
       s.setTool('select');
+      if (!ev) return;
       const target = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)
         ?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
       const b = s.board();
@@ -360,9 +369,7 @@ export default function BoardCanvas() {
       if (s.edit({ type: 'addRelation', relation: { id, from, to: target, protocol } })) {
         s.setSelection({ kind: 'relation', id });
       }
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+    });
   };
 
   const drawConnect = (ctx: CanvasRenderingContext2D) => {

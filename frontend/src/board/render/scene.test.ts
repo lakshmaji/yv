@@ -347,6 +347,12 @@ describe('arrow handles', () => {
     expect(e.edit).toMatchObject({ relationId: 'r-ctrl-repo', style });
     check(e);
   });
+  it.each(builds)('$name: bounds take in a corner far outside the boxes, so Fit shows it', ({ build, key }) => {
+    const sc = build(withRoute('straight', { via: [{ x: 0, y: 5000 }] }));
+    const corner = sc.edges.find((x) => x.key === key)!.points[1];
+    expect(corner.y).toBeGreaterThan(Math.max(...sc.nodes.map((n) => n.rect.y + n.rect.h)));
+    expect(sc.bounds.y + sc.bounds.h).toBeGreaterThanOrEqual(corner.y);
+  });
   it('a rolled-up arrow standing for several relations has no handles', () => {
     const s = buildScene(b, h, 'shop');
     const many = s.edges.filter((e) => e.relationIds.length > 1);

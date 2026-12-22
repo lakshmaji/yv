@@ -2,9 +2,9 @@
 // HTML-in-Canvas renderer calls it before drawing node elements into the same
 // canvas; the overlay renderer calls it on the canvas under the node layer.
 import type { Camera } from './camera';
+import type { Point } from './geometry';
 import { pointAlong } from './route';
 import type { ArrowHead } from '../../types';
-import type { Point } from './geometry';
 import type { EdgeLook, Scene, SceneEdge, ScenePacket } from './scene';
 
 export interface PaintTheme {
@@ -118,6 +118,19 @@ export function tracePath(ctx: Pick<Paintable, 'moveTo' | 'lineTo' | 'arcTo'>, p
   ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
 }
 
+/**
+ * Where the last run of a path starts: the latest point before the tip that
+ * is not the tip itself. A hand-drawn corner on a pinned end repeats the
+ * tip, and a zero-length run has no direction to point the head along.
+ */
+export function runInto(pts: readonly Point[]): Point {
+  const tip = pts[pts.length - 1];
+  for (let i = pts.length - 2; i >= 0; i--) {
+    if (pts[i].x !== tip.x || pts[i].y !== tip.y) return pts[i];
+  }
+  return pts[0];
+}
+
 function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
   const pts = e.points.length >= 2 ? e.points : [e.a, e.b];
   ctx.save();
@@ -139,8 +152,8 @@ function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
   // The heads, along the first and the last run; they grow with the line.
   ctx.lineCap = 'round';
   const size = 6 + 2 * base;
-  drawHead(ctx, e.look.end, pts[pts.length - 1], pts[pts.length - 2], size);
-  drawHead(ctx, e.look.start, pts[0], pts[1], size);
+  drawHead(ctx, e.look.end, pts[pts.length - 1], runInto(pts), size);
+  drawHead(ctx, e.look.start, pts[0], runInto([...pts].reverse()), size);
 
   // A faded arrow's label would only add to the clutter the fading removes.
   if (e.label && e.emphasis !== 'dim') {

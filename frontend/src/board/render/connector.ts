@@ -18,10 +18,10 @@
 // relative: ends as a side and a fraction along it, corners as offsets from
 // halfway between the two boxes' centres, so moving both boxes carries the
 // arrow along and moving one keeps it attached.
-import type { BoardRoute, EdgeStyle } from '../../types';
+import type { BoardPort, BoardRoute, EdgeStyle } from '../../types';
 import { lerpPoint, type Point, type Rect } from './geometry';
 import { distanceToSegment } from './hit';
-import { midpointOf, pointAlong, portAt } from './route';
+import { midpointOf, pointAlong, portAt, portOn } from './route';
 
 export interface Pins {
   from: boolean;
@@ -37,6 +37,8 @@ export interface EdgeEdit {
   a: Rect;
   b: Rect;
   pins: Pins;
+  /** The ends the relation's route pins now, kept while those ends stay put. */
+  ports?: { from?: BoardPort; to?: BoardPort };
   /** The relation has a route: there is something to reset. */
   manual: boolean;
   /** The line as drawn: for a curve, the samples the controls lie on. */
@@ -201,15 +203,30 @@ function controlIndices(controls: readonly Point[], path: readonly Point[]): num
 }
 
 /**
+ * The port an end at p pins. An end the user did not move keeps the port it
+ * had: at a box's corner two sides share the point, and re-deriving it would
+ * quietly turn a pin on the top into one on the left.
+ */
+function portFor(r: Rect, p: Point, kept?: BoardPort): BoardPort {
+  if (kept) {
+    const q = portOn(r, kept.side, kept.at);
+    if (Math.hypot(q.x - p.x, q.y - p.y) < 0.5) return kept;
+  }
+  return portAt(r, p);
+}
+
+/**
  * The route that draws `controls` between a and b: pinned ends as a side and
  * a fraction along it, the corners between as offsets from the midpoint.
  * Rounding is left to the edit, which is what the board stores.
  */
-export function routeOf(controls: readonly Point[], a: Rect, b: Rect, pins: Pins): BoardRoute {
+export function routeOf(
+  controls: readonly Point[], a: Rect, b: Rect, pins: Pins, kept?: { from?: BoardPort; to?: BoardPort },
+): BoardRoute {
   const m = midpointOf(a, b);
   const out: BoardRoute = {};
-  if (pins.from) out.from = portAt(a, controls[0]);
-  if (pins.to) out.to = portAt(b, controls[controls.length - 1]);
+  if (pins.from) out.from = portFor(a, controls[0], kept?.from);
+  if (pins.to) out.to = portFor(b, controls[controls.length - 1], kept?.to);
   const via = controls.slice(1, -1).map((p) => ({ x: p.x - m.x, y: p.y - m.y }));
   if (via.length) out.via = via;
   return out;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   dragSegment, insertCorner, isHorizontal, midpoints, spanAt, spanMidpoints, moveCorner, moveEnd, nearestSpan, removeCorner, routeOf, snapToBox,
 } from './connector';
+import type { BoardPort } from '../../types';
 import type { Point, Rect } from './geometry';
 import { midpointOf, throughOrthogonal } from './route';
 
@@ -50,12 +51,13 @@ describe('dragSegment', () => {
     expect(axisAligned(dragSegment(controls, i, d, a, b))).toBe(true);
   });
   it.each(cases)('$name', ({ controls, i, d, want }) => {
+    const before = structuredClone(controls);
     const out = dragSegment(controls, i, d, a, b);
     expect(out).toEqual(want);
-    // The ends never move.
-    expect(out[0]).toEqual(controls[0]);
-    expect(out[out.length - 1]).toEqual(controls[controls.length - 1]);
-    expect(controls).toEqual(cases.find((c) => c.controls === controls)!.controls);
+    // The ends never move, and the path handed in is left as it was.
+    expect(out[0]).toEqual(before[0]);
+    expect(out[out.length - 1]).toEqual(before[before.length - 1]);
+    expect(controls).toEqual(before);
   });
 });
 
@@ -149,6 +151,25 @@ describe('routeOf', () => {
     { name: 'both pinned', pins: { from: true, to: true }, want: { from: { side: 'right', at: 0.5 }, to: { side: 'left', at: 0.5 } } },
   ];
   it.each(cases)('$name', ({ pins, want }) => expect(routeOf(path, a, b, pins)).toMatchObject(want));
+
+  // A box's corner lies on two sides; an end the user did not move keeps the one it was pinned to.
+  const kept: { name: string; controls: Point[]; ports: { from?: BoardPort; to?: BoardPort }; want: object }[] = [
+    {
+      name: 'an untouched pin on the top at a corner stays on the top',
+      controls: [{ x: 0, y: 0 }, { x: 250, y: 130 }, { x: 400, y: 200 }],
+      ports: { from: { side: 'top', at: 0 }, to: { side: 'top', at: 0 } },
+      want: { from: { side: 'top', at: 0 }, to: { side: 'top', at: 0 } },
+    },
+    {
+      name: 'an end that moved takes the side it was moved to',
+      controls: [{ x: 0, y: 30 }, { x: 250, y: 130 }, { x: 400, y: 200 }],
+      ports: { from: { side: 'top', at: 0 }, to: { side: 'top', at: 0 } },
+      want: { from: { side: 'left', at: 0.5 }, to: { side: 'top', at: 0 } },
+    },
+  ];
+  it.each(kept)('$name', ({ controls, ports, want }) => {
+    expect(routeOf(controls, a, b, { from: true, to: true }, ports)).toMatchObject(want);
+  });
 
   it('two ends and nothing between keep no corners', () => {
     expect(routeOf([path[0], path[3]], a, b, { from: true, to: true })).not.toHaveProperty('via');
