@@ -169,7 +169,8 @@ export default function BoardCanvas() {
    * Follows one pointer from a press until it lifts or the browser cancels
    * it. Moves from any other pointer are ignored, and a canvas unmounted
    * mid-drag drops its listeners rather than editing a board it no longer
-   * shows. `end` gets null when the pointer was cancelled.
+   * shows. `end` gets null when the pointer was cancelled. Returns the
+   * function that stops following, without calling `end`.
    */
   const stops = new Set<() => void>();
   onCleanup(() => [...stops].forEach((stop) => stop()));
@@ -188,6 +189,7 @@ export default function BoardCanvas() {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
     stops.add(stop);
+    return stop;
   };
 
   const onBackgroundPointerDown = (e: PointerEvent) => {
@@ -356,7 +358,23 @@ export default function BoardCanvas() {
     e.preventDefault();
     setConnect({ from, to: toWorld(e) });
     const move = (ev: PointerEvent) => setConnect({ from, to: toWorld(ev) });
-    follow(e, move, (ev) => {
+    // Escape mid-drag cancels the arrow, as the hint says, and only that: in
+    // the capture phase, so the board's own Escape (leave the level) never
+    // sees it, and putting the tool down cannot leave a live gesture behind
+    // that a release would still turn into an arrow.
+    const onKey = (k: KeyboardEvent) => {
+      if (k.key !== 'Escape') return;
+      k.stopPropagation();
+      k.preventDefault();
+      stopFollowing();
+      end(null);
+    };
+    const unKey = () => {
+      window.removeEventListener('keydown', onKey, true);
+      stops.delete(unKey);
+    };
+    const end = (ev: PointerEvent | null) => {
+      unKey();
       setConnect(null);
       // One arrow per pick of the tool, as in Excalidraw: then back to Select,
       // with the new arrow selected so its style panel is right there.
@@ -371,7 +389,10 @@ export default function BoardCanvas() {
       if (s.edit({ type: 'addRelation', relation: { id, from, to: target, protocol } })) {
         s.setSelection({ kind: 'relation', id });
       }
-    });
+    };
+    const stopFollowing = follow(e, move, end);
+    window.addEventListener('keydown', onKey, true);
+    stops.add(unKey);
   };
 
   const drawConnect = (ctx: CanvasRenderingContext2D) => {
