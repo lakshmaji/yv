@@ -130,6 +130,7 @@ function editOf(board: Board, r: RouteEdge, relationId: string, points: Point[])
     relationId, style, a: r.a, b: r.b,
     controls: style === 'orthogonal' ? points.map((p) => ({ ...p })) : [ends[0], ...viaOf(r), ends[1]],
     pins: { from: !!r.route?.from, to: !!r.route?.to },
+    ports: { from: r.route?.from, to: r.route?.to },
     manual: !!r.route,
   };
 }
