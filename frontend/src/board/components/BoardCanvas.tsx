@@ -12,11 +12,11 @@ import {
   dragSegment, insertCorner, moveCorner, spanAt, nearestSpan, routeOf,
   type EdgeEdit, type Pins,
 } from '../render/connector';
-import { center, contains, type Point } from '../render/geometry';
+import { dropAt } from '../render/drop';
+import { center, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
 import { applyHighlight, highlightFor } from '../render/highlight';
 import { anchorBirdsEye } from '../render/anchor';
-import { FRAME } from '../render/nested';
 import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
 import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
@@ -395,18 +395,7 @@ export default function BoardCanvas() {
     const hit = document.elementFromPoint?.(c.clientX, c.clientY);
     const surface = hit?.closest('.board-surface');
     if (hit && !(surface && host.contains(surface))) return null;
-    const p = toWorld(c);
-    if (s.view() !== 'birdseye') return { kind: 'level', at: p };
-    // Bird's-eye: inside the innermost frame under the point (frames are
-    // drawn parents first, so the last hit is the deepest), at the point's
-    // place in that frame's content, which is what `birdsEye` stores.
-    const frame = (scene()?.nodes ?? []).filter((n) => n.frame && contains(n.rect, p)).pop();
-    if (!frame) return { kind: 'birdseye', parentId: null, at: p };
-    return {
-      kind: 'birdseye',
-      parentId: frame.id,
-      at: { x: p.x - frame.rect.x - FRAME.pad, y: p.y - frame.rect.y - FRAME.head - FRAME.pad },
-    };
+    return dropAt(s.view() === 'birdseye', scene(), toWorld(c));
   });
 
   // Where the palette's click-to-add puts things: the middle of the view.

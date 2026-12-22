@@ -21,6 +21,7 @@ import type { Point } from './render/geometry';
 import { newId } from './model/ids';
 import type { Scope } from './model/scope';
 import { anchorBirdsEye, contentPoint } from './render/anchor';
+import type { Drop } from './render/drop';
 import { arrangeLevel } from './render/nested';
 import { focusShowing } from './render/scene';
 import { sampleBoard, type SampleId } from './sample';
@@ -68,12 +69,7 @@ export type Tool = 'select' | 'line';
 /** One level at a time, or every level at once as nested frames (rearrange only). */
 export type View = 'levels' | 'birdseye';
 
-/**
- * Where a drag from the palette was released. `at` is a world point on the
- * open level, or, in bird's-eye, a point inside the content of the frame
- * `parentId` (null: the board's top level), as `birdsEye` positions are.
- */
-export type Drop = { kind: 'level'; at: Point } | { kind: 'birdseye'; parentId: string | null; at: Point };
+export type { Drop } from './render/drop';
 
 export type BoardStore = ReturnType<typeof createBoardStore>;
 
