@@ -12,9 +12,10 @@ import {
   dragSegment, insertCorner, isHorizontal, moveCorner, spanAt, spanMidpoints, moveEnd, nearestSpan, removeCorner, routeOf,
   type EdgeEdit, type Pins,
 } from '../render/connector';
-import { center, type Point } from '../render/geometry';
+import { center, contains, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
 import { applyHighlight, highlightFor } from '../render/highlight';
+import { FRAME } from '../render/nested';
 import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
 import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
@@ -378,14 +379,23 @@ export default function BoardCanvas() {
   // The palette drags with pointer events, not HTML5 drag-and-drop: WebKit
   // (the macOS and Linux app) never starts a native drag from a button.
   s.setDropPoint((c) => {
-    // Not accepted in bird's-eye: a new box belongs to a level, which this view does not show.
-    if (s.view() === 'birdseye') return null;
     const r = host.getBoundingClientRect();
     if (c.clientX < r.left || c.clientX > r.right || c.clientY < r.top || c.clientY > r.bottom) return null;
     // Inside the rectangle but under something else (a dialog, a panel): not a drop.
     const hit = document.elementFromPoint?.(c.clientX, c.clientY);
     if (hit && !host.contains(hit)) return null;
-    return toWorld(c);
+    const p = toWorld(c);
+    if (s.view() !== 'birdseye') return { kind: 'level', at: p };
+    // Bird's-eye: inside the innermost frame under the point (frames are
+    // drawn parents first, so the last hit is the deepest), at the point's
+    // place in that frame's content, which is what `birdsEye` stores.
+    const frame = (scene()?.nodes ?? []).filter((n) => n.frame && contains(n.rect, p)).pop();
+    if (!frame) return { kind: 'birdseye', parentId: null, at: p };
+    return {
+      kind: 'birdseye',
+      parentId: frame.id,
+      at: { x: p.x - frame.rect.x - FRAME.pad, y: p.y - frame.rect.y - FRAME.head - FRAME.pad },
+    };
   });
 
   // Where the palette's click-to-add puts things: the middle of the view.

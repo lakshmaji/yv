@@ -1,7 +1,8 @@
 // The components, grouped by provider (the user's own, AWS, Generic, and
 // whichever come next) and then by category. Drag onto the canvas, or click to
 // add in the middle of the view; either way it lands inside whatever level is
-// open. The user's own group is always there, empty or not, so making one is
+// open. In bird's-eye a drop lands inside the frame under it (a click, on the
+// top level). The user's own group is always there, empty or not, so making one is
 // never more than a click away.
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
@@ -93,7 +94,7 @@ export default function Palette() {
     <section class="palette" aria-label="Components">
       <header class="panel-head"><span>Components</span></header>
       <Show when={s.view() === 'birdseye'}>
-        <p class="muted small palette-note">Bird's-eye can only rearrange boxes. Switch to Levels to add components.</p>
+        <p class="muted small palette-note">Drop a component on a frame to put it inside, or on the board for the top level.</p>
       </Show>
       <input
         class="palette-search"
@@ -132,7 +133,7 @@ export default function Palette() {
                                   class="palette-item"
                                   data-kind={e.kind}
                                   title={e.description}
-                                  disabled={!s.board() || s.view() === 'birdseye'}
+                                  disabled={!s.board()}
                                   onPointerDown={(ev) => onPress(ev, e)}
                                   onClick={() => onItemClick(e)}
                                 >

@@ -42,7 +42,10 @@ breadcrumbs and `Esc` go back up.
   with a different dashed or dotted border at each depth. Click to select,
   double-click to open that spot in the level view, `Esc` to go back. In Edit
   mode drag a box (or a frame by its name strip) to rearrange; that is saved
-  and never moves anything in the level view. Replays play in it too.
+  and never moves anything in the level view. Drag a component from the
+  palette onto a frame to put it inside that frame, or onto the board for the
+  top level; it is drawn where it was dropped and placed beside the others on
+  its level in the level view. Replays play in it too.
 - **Arrange.** The toolbar's Arrange menu picks a layout (grid, or layered
   left-to-right / top-to-bottom so callers come before what they call), can
   lay the open level out that way, and resets dragged boxes. Arrows can be

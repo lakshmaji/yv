@@ -106,14 +106,10 @@ describe("in bird's-eye", () => {
     expect(store.selection()).toEqual(selection);
   });
 
-  it('adds and removes nothing: no connection ports, no adding from the palette, Delete does nothing', () => {
+  it('connects and removes nothing: no connection ports, Delete does nothing', () => {
     store.setMode('edit');
     birdseye();
     expect(document.querySelector('.node-port')).toBeNull();
-    const item = within(document.querySelector<HTMLElement>('.palette')!).getByRole('button', { name: /^S3/ }) as HTMLButtonElement;
-    expect(item.disabled).toBe(true);
-    expect(screen.getByText(/Bird's-eye can only rearrange boxes/)).toBeTruthy();
-    expect(store.place('aws.s3')).toBeNull();
     const before = store.board()!.elements.length;
     fireEvent.click(leaf('checkout-handler')!);
     fireEvent.keyDown(document, { key: 'Delete' });
