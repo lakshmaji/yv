@@ -32,6 +32,8 @@ describe('board.css', () => {
     { name: 'a floating panel fits the canvas', selector: '.style-panel', property: 'max-height', want: 'calc(100% - 24px)' },
     { name: 'a floating panel scrolls when it does not', selector: '.style-panel', property: 'overflow-y', want: 'auto' },
     // The picker inside is transparent, so its focus ring is too.
+    // .inspector is display: flex, which outranks the user agent's [hidden].
+    { name: 'a folded inspector is not displayed', selector: '.board-side[hidden], .inspector[hidden]', property: 'display', want: 'none' },
     { name: 'a focused custom colour swatch is ringed', selector: '.swatch-custom:focus-within', property: 'outline', want: '2px solid var(--accent)' },
   ];
   it.each(cases)('$name', ({ selector, property, want }) => {

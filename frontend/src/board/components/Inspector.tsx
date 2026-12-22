@@ -259,7 +259,7 @@ function BoardInspector() {
   );
 }
 
-export default function Inspector() {
+export default function Inspector(p: { hidden?: boolean }) {
   const s = useBoard();
   const sel = () => s.selection();
   const title = () => {
@@ -267,7 +267,7 @@ export default function Inspector() {
     return k === 'element' ? 'Element' : k === 'relation' ? 'Connection' : k === 'workflow' ? 'Workflow' : 'Board';
   };
   return (
-    <aside class="inspector" aria-label="Inspector">
+    <aside class="inspector" aria-label="Inspector" hidden={p.hidden}>
       <header class="panel-head">
         <span>{title()}</span>
         <Show when={sel()}>

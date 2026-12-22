@@ -466,7 +466,7 @@ describe("the user's own components", () => {
 describe('collapsible panels', () => {
   const shown = () => ({
     left: !document.querySelector<HTMLElement>('.board-side')!.hidden,
-    right: !!document.querySelector('.inspector'),
+    right: !document.querySelector<HTMLElement>('.inspector')!.hidden,
     bottom: !!document.querySelector('.replay-dock'),
   });
   const toggle = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -494,6 +494,21 @@ describe('collapsible panels', () => {
     toggle(/Show the replay panel/);
     expect(screen.getByRole('button', { name: 'Step forward' })).toBeTruthy();
     expect(store.activeWorkflow()).toBe(workflow);
+  });
+
+  it('a folded inspector keeps an unsaved JSON draft and its error', async () => {
+    await openSample();
+    store.setSelection({ kind: 'element', id: 'customer' });
+    // Not by label: the error is shown inside the label, which changes its text.
+    const field = () => document.querySelector<HTMLTextAreaElement>('.inspector .json-field')!;
+    fireEvent.focus(field());
+    fireEvent.input(field(), { target: { value: '{"tier": ' } });
+    // Pressing the toggle takes focus from the field, which tries to commit it.
+    fireEvent.blur(field());
+    toggle(/Hide the inspector/);
+    toggle(/Show the inspector/);
+    expect(field().value).toBe('{"tier": ');
+    expect(document.querySelector('.inspector .field-error')).not.toBeNull();
   });
 
   it('the boards list comes back when no board is open', async () => {

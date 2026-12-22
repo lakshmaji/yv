@@ -108,8 +108,9 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
             </Show>
           </Show>
         </div>
-        <Show when={s.board() && !panels.collapsed('right')}>
-          <Inspector />
+        {/* Hidden, not unmounted, when folded: a JSON field's unsaved draft lives in the inspector. */}
+        <Show when={s.board()}>
+          <Inspector hidden={panels.collapsed('right')} />
         </Show>
       </div>
     </BoardContext.Provider>

@@ -16,7 +16,8 @@
 /* A folded panel gives its whole column back to the canvas. */
 .board-view.collapse-left { --board-left: 0px; }
 .board-view.collapse-right { --board-right: 0px; }
-.board-side[hidden] { display: none; }
+/* Both set display: flex, which would otherwise outrank [hidden]. */
+.board-side[hidden], .inspector[hidden] { display: none; }
 /* Pinned to their columns, so a folded neighbour cannot shift them. */
 .board-view > .board-center { grid-column: 2; }
 .board-view > .inspector { grid-column: 3; }
