@@ -79,13 +79,24 @@ export function orderLayers(ids: readonly string[], edges: readonly ArrangeEdge[
   const rows: string[][] = Array.from({ length: depth }, () => []);
   for (const id of ids) rows[layer.get(id)!].push(id);
 
-  const nbrs = (v: string, side: 'up' | 'down') =>
-    edges.flatMap((e) => {
-      const other = e.from === v ? e.to : e.to === v ? e.from : null;
-      if (!other || other === v || !layer.has(other)) return [];
-      const d = layer.get(other)! - layer.get(v)!;
-      return (side === 'up' ? d < 0 : d > 0) ? [other] : [];
-    });
+  // Each box's neighbours in the layers before and after, indexed once: the
+  // sweeps ask for them again and again. Edge order is kept, so the
+  // barycentres (and the ties they break) are what a scan of the edges gives.
+  const up = new Map<string, string[]>(), down = new Map<string, string[]>();
+  const link = (v: string, other: string) => {
+    const lv = layer.get(v), lo = layer.get(other);
+    if (lv === undefined || lo === undefined || lv === lo) return;
+    const into = lo < lv ? up : down;
+    const list = into.get(v);
+    if (list) list.push(other);
+    else into.set(v, [other]);
+  };
+  for (const e of edges) {
+    if (e.from === e.to) continue;
+    link(e.from, e.to);
+    link(e.to, e.from);
+  }
+  const nbrs = (v: string, side: 'up' | 'down') => (side === 'up' ? up : down).get(v) ?? [];
 
   const sweep = (row: string[], fixed: string[], side: 'up' | 'down') => {
     const pos = new Map(fixed.map((id, i) => [id, i] as const));

@@ -60,6 +60,20 @@ describe('orderLayers', () => {
   });
 });
 
+describe('orderLayers pinned orders', () => {
+  // Literal orders, so indexing the neighbours cannot quietly change which
+  // way a tie falls (or which box a self-loop or reply arrow pulls).
+  const cases: { name: string; ids: string; edges: string; want: string[][] }[] = [
+    { name: 'shared callees', ids: 'abcdefgh', edges: 'a>e a>f b>g c>h d>e b>f c>e', want: [['b', 'a', 'd', 'c'], ['g', 'f', 'e', 'h']] },
+    { name: 'a self-loop and a reply', ids: 'abcdef', edges: 'a>f b>e c>d a>a d>a', want: [['b', 'c'], ['e', 'd'], ['a'], ['f']] },
+    { name: 'an edge skipping a layer', ids: 'abcdefg', edges: 'a>d b>d c>e a>f c>g e>g', want: [['a', 'c', 'b'], ['f', 'e', 'd'], ['g']] },
+  ];
+  it.each(cases)('$name', ({ ids, edges, want }) => {
+    const l = layers(ids.split(''), E(edges));
+    expect(orderLayers(ids.split(''), E(edges), l)).toEqual(want);
+  });
+});
+
 describe('crossings', () => {
   const cases: { name: string; rows: string[][]; edges: string; want: number }[] = [
     { name: 'parallel', rows: [['a', 'b'], ['c', 'd']], edges: 'a>c b>d', want: 0 },
