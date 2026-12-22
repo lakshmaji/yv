@@ -133,7 +133,10 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .crumb:hover { background: var(--card); color: var(--text); }
 .crumb.current { color: var(--text); font-weight: 600; }
 .crumb-sep { color: var(--muted); }
-.board-toolbar { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+/* Wraps when the centre column is narrow (1200px with both side panels
+   open) instead of running under the inspector. nowrap is for the buttons
+   only: inherited, it would also keep the Arrange menu's help on one line. */
+.board-toolbar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .board-toolbar button { white-space: nowrap; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-right: 6px; }
 .seg button { font: inherit; background: none; border: none; color: var(--muted); padding: 3px 10px; cursor: pointer; }
