@@ -355,3 +355,23 @@ describe('arrow handles', () => {
 });
 
 const routeEdgeOf = (e: SceneEdge) => ({ a: e.edit!.a, b: e.edit!.b, route: { via: [{ x: 30, y: -50 }] } });
+
+describe('box colours', () => {
+  const coloured: Board = {
+    ...b,
+    levelColors: { container: { fill: '#ffec99' } },
+    elements: b.elements.map((e) => (e.id === 'repo' ? { ...e, fill: '#a5d8ff', stroke: '#1971c2' } : e)),
+  };
+  const builds: { name: string; build: (bd: Board) => ReturnType<typeof buildScene> }[] = [
+    { name: 'at a level', build: (bd) => buildScene(bd, buildHierarchy(bd.elements), 'api') },
+    { name: "in bird's-eye", build: (bd) => buildBirdsEyeScene(bd, buildHierarchy(bd.elements)) },
+  ];
+  it.each(builds)('$name: a box carries its own colours, else its level\'s, else none', ({ build }) => {
+    const s = build(coloured);
+    for (const n of s.nodes) {
+      if (n.id === 'repo') expect(n.colors).toEqual({ fill: '#a5d8ff', stroke: '#1971c2' });
+      else if (n.el.level === 'container') expect(n.colors).toEqual({ fill: '#ffec99' });
+      else expect(n.colors).toBeUndefined();
+    }
+  });
+});

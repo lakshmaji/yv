@@ -75,6 +75,22 @@ describe('migrations', () => {
     await db.close();
   });
 
+  it('upgrades a v7 database: boxes and boards start with no colours', async () => {
+    const db = new PGlite();
+    await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
+    for (const m of migrations.filter((m) => m.version <= 7)) await db.exec(m.sql);
+    await db.query(`INSERT INTO schema_version (version) VALUES (1), (2), (3), (4), (5), (6), (7)`);
+    await db.query(`INSERT INTO boards (id, name) VALUES ('b', 'B')`);
+    await db.query(`INSERT INTO elements (board_id, id, level, name, ord) VALUES ('b', 'x', 'context', 'X', 0)`);
+
+    await expect(migrate(db)).resolves.toBe(latestVersion);
+    const els = await db.query(`SELECT id, fill, stroke FROM elements`);
+    expect(els.rows).toEqual([{ id: 'x', fill: null, stroke: null }]);
+    const boards = await db.query(`SELECT level_colors FROM boards`);
+    expect(boards.rows).toEqual([{ level_colors: null }]);
+    await db.close();
+  });
+
   it('versions are 1..n with no gaps', () => {
     expect(migrations.map((m) => m.version)).toEqual(migrations.map((_, i) => i + 1));
   });

@@ -40,6 +40,29 @@ describe('applyEdit succeeds', () => {
       check: (b) => expect('birdsEye' in b.elements.find((e) => e.id === 'api')!).toBe(false),
     },
     {
+      name: 'setBoxColors colours several boxes, lower-cased',
+      op: { type: 'setBoxColors', ids: ['repo', 'db'], fill: '#FFEC99', stroke: '#1971c2' },
+      check: (b) => {
+        for (const id of ['repo', 'db']) expect(b.elements.find((e) => e.id === id)).toMatchObject({ fill: '#ffec99', stroke: '#1971c2' });
+        expect(b.elements.find((e) => e.id === 'web')!.fill).toBeUndefined();
+      },
+    },
+    {
+      name: 'setBoxColors null clears one colour and keeps the other',
+      op: { type: 'setBoxColors', ids: ['repo'], fill: null },
+      check: (b) => expect('fill' in b.elements.find((e) => e.id === 'repo')!).toBe(false),
+    },
+    {
+      name: 'setLevelColors sets a level default',
+      op: { type: 'setLevelColors', level: 'container', fill: '#a5d8ff' },
+      check: (b) => expect(b.levelColors).toEqual({ container: { fill: '#a5d8ff' } }),
+    },
+    {
+      name: 'setLevelColors clearing the last colour leaves no levelColors',
+      op: { type: 'setLevelColors', level: 'container', fill: null, stroke: null },
+      check: (b) => expect('levelColors' in b).toBe(false),
+    },
+    {
       name: 'setRoute rounds corners and clamps ports to their side',
       op: { type: 'setRoute', id: 'r-repo-db', route: { from: { side: 'right', at: 1.7 }, to: { side: 'top', at: 0.33333 }, via: [{ x: -40.4, y: 12.6 }] } },
       check: (b) => expect(b.relations.find((r) => r.id === 'r-repo-db')!.route).toEqual({
@@ -174,6 +197,13 @@ describe('applyEdit rejects', () => {
     { name: 'birds-eye on a ghost', op: { type: 'setBirdsEye', id: 'ghost', at: { x: 1, y: 1 } }, want: /no ghost/ },
     { name: 'birds-eye not finite', op: { type: 'setBirdsEye', id: 'api', at: { x: NaN, y: 1 } }, want: /finite/ },
     { name: 'reset with nothing moved', op: { type: 'resetBirdsEye' }, want: /nothing has been moved/ },
+    { name: 'box colour not hex', op: { type: 'setBoxColors', ids: ['repo'], fill: 'red' }, want: /#rgb or #rrggbb/ },
+    { name: 'box colour injecting css', op: { type: 'setBoxColors', ids: ['repo'], stroke: '#fff;background:url(x)' }, want: /#rgb or #rrggbb/ },
+    { name: 'colour a ghost box', op: { type: 'setBoxColors', ids: ['ghost'], fill: '#fff' }, want: /no ghost/ },
+    { name: 'colour no box', op: { type: 'setBoxColors', ids: [], fill: '#fff' }, want: /no box/ },
+    { name: 'level colours for an unknown level', op: { type: 'setLevelColors', level: 'pod' as never, fill: '#fff' }, want: /unknown level/ },
+    { name: 'level colour not hex', op: { type: 'setLevelColors', level: 'code', stroke: '12345' }, want: /#rgb or #rrggbb/ },
+    { name: 'updateElement with a bad fill', op: { type: 'updateElement', id: 'repo', patch: { fill: 'blue' } }, want: /#rgb or #rrggbb/ },
     { name: 'route on a ghost', op: { type: 'setRoute', id: 'ghost', route: { via: [{ x: 1, y: 1 }] } }, want: /no ghost/ },
     { name: 'route corner not finite', op: { type: 'setRoute', id: 'r-repo-db', route: { via: [{ x: 1, y: Infinity }] } }, want: /finite/ },
     { name: 'route side unknown', op: { type: 'setRoute', id: 'r-repo-db', route: { from: { side: 'middle' as never, at: 0 } } }, want: /unknown side/ },

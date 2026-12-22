@@ -182,6 +182,16 @@ export const migrations: Migration[] = [
       ALTER TABLE relations DROP COLUMN bend_y;
     `,
   },
+  {
+    version: 8,
+    name: 'box colours',
+    sql: `
+      -- A box's own fill and border, and the board's default per C4 level.
+      ALTER TABLE elements ADD COLUMN fill text;
+      ALTER TABLE elements ADD COLUMN stroke text;
+      ALTER TABLE boards ADD COLUMN level_colors jsonb;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

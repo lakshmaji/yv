@@ -56,7 +56,7 @@ export async function deleteBoard(db: Tx, id: string): Promise<void> {
 export async function insertBoard(db: PGliteInterface, board: Board): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.query(
-      `INSERT INTO boards (id, name, description, node_style, layout, edge_style, edge_colors) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      `INSERT INTO boards (id, name, description, node_style, layout, edge_style, edge_colors, level_colors) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       boardRow(board),
     );
     await writeContents(tx, board);
@@ -73,10 +73,10 @@ export async function renameBoard(db: Tx, id: string, name: string): Promise<boo
 export async function saveBoard(db: PGliteInterface, board: Board): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.query(
-      `INSERT INTO boards (id, name, description, node_style, layout, edge_style, edge_colors) VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO boards (id, name, description, node_style, layout, edge_style, edge_colors, level_colors) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
          node_style = EXCLUDED.node_style, layout = EXCLUDED.layout, edge_style = EXCLUDED.edge_style,
-         edge_colors = EXCLUDED.edge_colors, updated_at = now()`,
+         edge_colors = EXCLUDED.edge_colors, level_colors = EXCLUDED.level_colors, updated_at = now()`,
       boardRow(board),
     );
     // Runs reference workflows, so they are kept aside and restored for the
@@ -104,6 +104,7 @@ function boardRow(board: Board) {
   return [
     board.id, board.name, board.description ?? '', board.nodeStyle ?? 'card',
     board.layout ?? 'grid', board.edgeStyle ?? 'straight', board.edgeColors ?? 'protocol',
+    board.levelColors && Object.keys(board.levelColors).length ? JSON.stringify(board.levelColors) : null,
   ];
 }
 
@@ -129,13 +130,13 @@ async function writeContents(tx: Transaction, board: Board): Promise<void> {
   const order = new Map(board.elements.map((e, i) => [e.id, i]));
   for (const e of parentFirst(board.elements)) {
     await tx.query(
-      `INSERT INTO elements (board_id, id, parent_id, level, catalog_id, name, description, technology, props, x, y, w, h, be_x, be_y, ord)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      `INSERT INTO elements (board_id, id, parent_id, level, catalog_id, name, description, technology, props, x, y, w, h, be_x, be_y, fill, stroke, ord)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
       [
         board.id, e.id, e.parentId || null, e.level, e.catalogId || null, e.name,
         e.description || null, e.technology || null, e.props ? JSON.stringify(e.props) : null,
         e.x ?? null, e.y ?? null, e.w ?? null, e.h ?? null,
-        e.birdsEye?.x ?? null, e.birdsEye?.y ?? null, order.get(e.id),
+        e.birdsEye?.x ?? null, e.birdsEye?.y ?? null, e.fill || null, e.stroke || null, order.get(e.id),
       ],
     );
   }
@@ -181,7 +182,7 @@ interface ElementRow {
   id: string; parent_id: string | null; level: BoardElement['level']; catalog_id: string | null;
   name: string; description: string | null; technology: string | null; props: Record<string, unknown> | null;
   x: number | null; y: number | null; w: number | null; h: number | null;
-  be_x: number | null; be_y: number | null;
+  be_x: number | null; be_y: number | null; fill: string | null; stroke: string | null;
 }
 interface RelationRow {
   id: string; from_id: string; to_id: string; protocol: string | null; mode: '' | 'async' | null; label: string | null;
@@ -207,9 +208,9 @@ function compact<T extends object>(o: T): T {
 export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
   const { rows: boards } = await db.query<{
     id: string; name: string; description: string; node_style: NodeStyle;
-    layout: BoardLayout; edge_style: EdgeStyle; edge_colors: EdgeColors;
+    layout: BoardLayout; edge_style: EdgeStyle; edge_colors: EdgeColors; level_colors: Board['levelColors'] | null;
   }>(
-    `SELECT id, name, description, node_style, layout, edge_style, edge_colors FROM boards WHERE id = $1`, [id],
+    `SELECT id, name, description, node_style, layout, edge_style, edge_colors, level_colors FROM boards WHERE id = $1`, [id],
   );
   if (!boards.length) return null;
   const [els, rels, wfs, tfs] = await Promise.all([
@@ -247,6 +248,7 @@ export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
     layout: b.layout === 'grid' ? undefined : b.layout,
     edgeStyle: b.edge_style === 'straight' ? undefined : b.edge_style,
     edgeColors: b.edge_colors === 'protocol' ? undefined : b.edge_colors,
+    levelColors: b.level_colors ?? undefined,
     elements: els.rows.map((e) => compact<BoardElement>({
       id: e.id,
       parentId: e.parent_id ?? undefined,
@@ -261,6 +263,8 @@ export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
       w: e.w ?? undefined,
       h: e.h ?? undefined,
       birdsEye: e.be_x != null && e.be_y != null ? { x: e.be_x, y: e.be_y } : undefined,
+      fill: e.fill ?? undefined,
+      stroke: e.stroke ?? undefined,
       transforms: scoped(`element:${e.id}`),
     })),
     relations: rels.rows.map((r) => compact<BoardRelation>({

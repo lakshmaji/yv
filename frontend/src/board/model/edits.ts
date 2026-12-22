@@ -1,7 +1,9 @@
 // Every change to a board is an EditOp applied by this pure reducer. The
 // store keeps a History of Boards, so undo and redo are moving between
 // values already computed, and the repo persists whichever is current.
-import type { Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, BoxSide, EdgeColors, EdgeStyle, NodeStyle, Transform, Workflow } from '../../types';
+import type {
+  Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, BoxColors, BoxSide, C4Level, EdgeColors, EdgeStyle, NodeStyle, Transform, Workflow,
+} from '../../types';
 import { buildHierarchy, isUnder, levelIndex, subtreeIds } from './hierarchy';
 import type { Scope } from './scope';
 
@@ -22,6 +24,13 @@ export type EditOp =
   | { type: 'setRoute'; id: string; route: BoardRoute | null }
   /** Hands every hand-routed arrow back to the automatic route. */
   | { type: 'resetRoutes' }
+  /**
+   * Colours some boxes: each colour given replaces theirs, null hands it
+   * back to the level's (or the theme's), and a colour left out is kept.
+   */
+  | { type: 'setBoxColors'; ids: string[]; fill?: string | null; stroke?: string | null }
+  /** The board's default colours for every box at a level, the same way. */
+  | { type: 'setLevelColors'; level: C4Level; fill?: string | null; stroke?: string | null }
   | { type: 'addElement'; element: BoardElement }
   | { type: 'updateElement'; id: string; patch: ElementPatch }
   | { type: 'moveElement'; id: string; x: number; y: number }
@@ -64,6 +73,21 @@ function cleanRoute(r: BoardRoute): BoardRoute | null {
 
 /** Matches board.colorRe in Go. */
 export const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+const LEVELS: readonly C4Level[] = ['context', 'container', 'component', 'code'];
+
+/** Applies a colour change to a pair: given replaces, null clears, absent keeps. */
+function recolor<T extends BoxColors>(c: T, op: { fill?: string | null; stroke?: string | null }): T {
+  const out = { ...c };
+  for (const k of ['fill', 'stroke'] as const) {
+    const v = op[k];
+    if (v === undefined) continue;
+    must(v === null || HEX_COLOR.test(v), `a colour is #rgb or #rrggbb, not ${v}`);
+    if (v === null) delete out[k];
+    else out[k] = v.toLowerCase();
+  }
+  return out;
+}
 
 export const LAYOUTS: readonly BoardLayout[] = ['grid', 'layered-lr', 'layered-tb'];
 export const EDGE_STYLES: readonly EdgeStyle[] = ['straight', 'orthogonal', 'curved'];
@@ -196,9 +220,26 @@ export function applyEdit(b: Board, op: EditOp): Board {
       return { ...b, elements: [...b.elements, el] };
     }
 
+    case 'setBoxColors': {
+      must(op.ids.length > 0, 'no box to colour');
+      const ids = new Set(op.ids);
+      for (const id of ids) must(b.elements.some((e) => e.id === id), `no ${id} on this board`);
+      return { ...b, elements: b.elements.map((e) => (ids.has(e.id) ? recolor(e, op) : e)) };
+    }
+
+    case 'setLevelColors': {
+      must(LEVELS.includes(op.level), `unknown level ${op.level}`);
+      const levelColors = { ...b.levelColors, [op.level]: recolor(b.levelColors?.[op.level] ?? {}, op) };
+      if (!levelColors[op.level]!.fill && !levelColors[op.level]!.stroke) delete levelColors[op.level];
+      const next: Board = { ...b, levelColors };
+      if (!Object.keys(levelColors).length) delete next.levelColors;
+      return next;
+    }
+
     case 'updateElement': {
       const elements = replaceWhere(b.elements, op.id, (e) => ({ ...e, ...op.patch }));
       const el = elements.find((e) => e.id === op.id)!;
+      for (const c of [el.fill, el.stroke]) must(!c || HEX_COLOR.test(c), `a colour is #rgb or #rrggbb, not ${c}`);
       must(el.name.trim(), 'an element needs a name');
       checkParent({ ...b, elements: b.elements }, el);
       // Children may not end up shallower than their newly-deeper parent.

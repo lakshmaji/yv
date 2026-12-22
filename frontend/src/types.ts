@@ -433,7 +433,16 @@ export interface BoardElement {
    * top-left of its parent frame's contents. Absent: the layout places it.
    */
   birdsEye?: { x: number; y: number };
+  /** This box's own colours, #rgb or #rrggbb; absent uses its level's, then the theme's. */
+  fill?: string;
+  stroke?: string;
   transforms?: Transform[];
+}
+
+/** A box's fill and border colour, each #rgb or #rrggbb. */
+export interface BoxColors {
+  fill?: string;
+  stroke?: string;
 }
 
 export interface BoardRelation {
@@ -511,6 +520,8 @@ export interface Board {
   layout?: BoardLayout;
   edgeStyle?: EdgeStyle;
   edgeColors?: EdgeColors;
+  /** Default colours of every box at a C4 level; a box's own win. */
+  levelColors?: Partial<Record<C4Level, BoxColors>>;
   elements: BoardElement[];
   relations: BoardRelation[];
   /** Apply to every hop of every workflow on the board. */

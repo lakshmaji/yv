@@ -1,7 +1,8 @@
 // Everything one zoom level draws, as plain data: boxes, edges and where the
 // packet is. Both renderers consume this, so what is on screen is decided
 // once and tested without a DOM.
-import type { Board, BoardElement, NodeStyle } from '../../types';
+import type { Board, BoardElement, BoxColors, NodeStyle } from '../../types';
+import { boxColors } from './boxColors';
 import { getEntry } from '../catalog/registry';
 import type { CatalogEntry } from '../catalog/types';
 import {
@@ -35,6 +36,8 @@ export interface SceneNode {
   dim?: boolean;
   /** At an end of a highlighted arrow. */
   linked?: boolean;
+  /** Its colours, own or its level's; absent means the theme's. */
+  colors?: BoxColors;
 }
 
 export interface SceneEdge {
@@ -229,7 +232,7 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
 
   const nodes: SceneNode[] = [...rects.entries()].map(([id, rect]) => {
     const el = h.byId.get(id)!;
-    return {
+    const node: SceneNode = {
       id, el, rect,
       entry: getEntry(el.catalogId),
       ghost: ext.has(id),
@@ -237,6 +240,9 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
       packet: here === id ? 'here' : inside === id ? 'inside' : null,
       error: !!frame?.error && (here === id || inside === id),
     };
+    const colors = boxColors(el, board);
+    if (colors.fill || colors.stroke) node.colors = colors;
+    return node;
   });
 
   return { focus, nodes, edges, packet, others, offscreen, bounds: union([...rects.values()]) };
@@ -313,6 +319,8 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
       offset: b.offset,
     };
     if (b.group) node.frame = { depth: b.depth };
+    const colors = boxColors(el, board);
+    if (colors.fill || colors.stroke) node.colors = colors;
     return node;
   });
 
