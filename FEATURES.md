@@ -42,7 +42,10 @@ breadcrumbs and `Esc` go back up.
   with a different dashed or dotted border at each depth. Click to select,
   double-click to open that spot in the level view, `Esc` to go back. In Edit
   mode drag a box (or a frame by its name strip) to rearrange; that is saved
-  and never moves anything in the level view. Replays play in it too.
+  and never moves anything in the level view. Drag a component from the
+  palette onto a frame to put it inside that frame, or onto the board for the
+  top level; it is drawn where it was dropped and placed beside the others on
+  its level in the level view. Replays play in it too.
 - **Arrange.** The toolbar's Arrange menu picks a layout (grid, or layered
   left-to-right / top-to-bottom so callers come before what they call), can
   lay the open level out that way, and resets dragged boxes. Arrows can be
@@ -65,6 +68,24 @@ breadcrumbs and `Esc` go back up.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
   the rest; select a box to light every arrow in and out of it. `Esc` or a
   click on empty canvas lets go.
+- **Line tool.** In Edit mode a small toolbar at the top of the canvas holds
+  Line (`L`): press on a box and drag to another to connect them — in the
+  level view or in bird's-eye, where boxes have no connection dot, and onto a
+  frame by its name strip. Its heads, colour and shape are the arrow panel's.
+  `L` also works from View mode and switches to Edit; after one line it is
+  put down with the new line selected, and a second click, `Esc` or `V` puts
+  it down too.
+- **Arrow style.** Select an arrow and a floating panel opens at the canvas's
+  left, Excalidraw style: its colour (the protocol's, a swatch, or any
+  colour), stroke width (thin, bold, extra bold), stroke style (solid,
+  dashed, dotted — async arrows start dashed), its own shape (straight,
+  curved or elbow, whatever the board uses) and the head at each end (none,
+  arrow, triangle, dot or bar). Saved with the board and in its YAML.
+  In Edit mode each type has its own points to drag: a straight arrow its
+  two ends, with a faded dot half way that adds a sharp corner; a curved
+  arrow the same, with the dot on the curve and the curve bending smoothly
+  through it; an elbow arrow its ends and a handle on every run. Changing
+  an arrow's type starts it on that type's own path.
 - **Connections** between the two things that actually talk, however deep; at
   higher levels they roll up to the boxes you can see.
 - **Transforms anywhere** — on the board, any box at any level, any connection

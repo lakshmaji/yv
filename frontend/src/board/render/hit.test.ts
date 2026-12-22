@@ -18,6 +18,7 @@ describe('distanceToSegment', () => {
 describe('edgeAt', () => {
   const edge = (key: string, y: number): SceneEdge => ({
     key, from: 'a', to: 'b', a: { x: 0, y }, b: { x: 100, y }, points: [{ x: 0, y }, { x: 100, y }], label: '', async: false, external: false, relationIds: [key], active: false,
+    look: { width: 'thin', dash: 'solid', start: 'none', end: 'triangle', round: false },
   });
   const scene = { edges: [edge('top', 0), edge('bottom', 20)] } as unknown as Scene;
   const cases = [

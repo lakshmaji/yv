@@ -210,6 +210,52 @@ describe('drawing an arrow by hand', () => {
     expect(routeOf('r-customer-dns')).toBeUndefined();
   });
 
+  // Excalidraw's three arrow types, each with its own points to drag.
+  const types: { style: EdgeStyle; check: () => void }[] = [
+    { style: 'straight', check: () => {
+      expect(handles('end')).toHaveLength(2);
+      expect(handles('insert')).toHaveLength(1);
+      expect(handles('segment')).toHaveLength(0);
+    } },
+    { style: 'curved', check: () => {
+      expect(handles('end')).toHaveLength(2);
+      // Its add-a-point dot sits on the curve itself.
+      const dot = handles('insert');
+      expect(dot).toHaveLength(1);
+      const c = camera();
+      const p = { x: (at(dot[0]).clientX - c.tx) / c.k, y: (at(dot[0]).clientY - c.ty) / c.k };
+      const path = drawn().points;
+      const near = Math.min(...path.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
+      expect(near).toBeLessThan(6);
+    } },
+    { style: 'orthogonal', check: () => {
+      expect(handles('end')).toHaveLength(2);
+      expect(handles('segment').length).toBeGreaterThan(0);
+      expect(handles('insert')).toHaveLength(0);
+    } },
+  ];
+  it.each(types)('a $style arrow chosen in the panel shows its own points', ({ style, check }) => {
+    store.setMode('edit');
+    store.setView('birdseye');
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    const label = { straight: 'Straight', curved: 'Curved', orthogonal: 'Elbow' }[style];
+    fireEvent.click(screen.getByRole('radio', { name: `Arrow type: ${label}` }));
+    expect(drawn().edit!.style).toBe(style);
+    check();
+  });
+
+  it('a new arrow type starts from its own path: the old corners go', () => {
+    store.setMode('edit');
+    store.setView('birdseye');
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    const plus = handles('insert');
+    drag(plus[0], at(plus[0]), { x: 0, y: 50 });
+    expect(routeOf('r-customer-dns')!.via).toHaveLength(1);
+    fireEvent.click(screen.getByRole('radio', { name: 'Arrow type: Curved' }));
+    expect(routeOf('r-customer-dns')).toBeUndefined();
+    expect(handles('corner')).toHaveLength(0);
+  });
+
   it('an end dragged round its box pins it to the side it was dropped on', () => {
     store.setMode('edit');
     store.setView('birdseye');

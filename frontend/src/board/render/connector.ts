@@ -9,8 +9,10 @@
 //                      the first and last runs keep a short stub on their
 //                      box, so an end stays put while its run moves.
 //   straight, curved   the two ends and the user's corners. A corner moves
-//                      freely, a "+" half way along a span adds one, and a
-//                      double-click takes one away.
+//                      freely, a faded dot half way along each span (on the
+//                      line as drawn, so on the curve for a curved arrow)
+//                      adds one, and a double-click takes one away. Straight
+//                      corners are sharp; a curve passes smoothly through.
 //
 // Either end can be dragged round its box to any side. What is stored is
 // relative: ends as a side and a fraction along it, corners as offsets from
@@ -19,7 +21,7 @@
 import type { BoardPort, BoardRoute, EdgeStyle } from '../../types';
 import { lerpPoint, type Point, type Rect } from './geometry';
 import { distanceToSegment } from './hit';
-import { midpointOf, portAt, portOn } from './route';
+import { midpointOf, pointAlong, portAt, portOn } from './route';
 
 export interface Pins {
   from: boolean;
@@ -39,6 +41,8 @@ export interface EdgeEdit {
   ports?: { from?: BoardPort; to?: BoardPort };
   /** The relation has a route: there is something to reset. */
   manual: boolean;
+  /** The line as drawn: for a curve, the samples the controls lie on. */
+  path: Point[];
 }
 
 /** Is the run from controls[i] to controls[i+1] horizontal? */
@@ -141,9 +145,62 @@ export function nearestSpan(controls: readonly Point[], p: Point): number {
   return best;
 }
 
-/** Half way along each span: where the "+" handles of straight and curved arrows go. */
+/** Half way along each span's chord. */
 export const midpoints = (controls: readonly Point[]) =>
   controls.slice(1).map((q, i) => lerpPoint(controls[i], q, 0.5));
+
+/**
+ * Half way along each span of the line as drawn, where the add-a-corner
+ * dots go. The drawn line passes through every control, so each span is the
+ * stretch of path between the samples nearest its two controls; for a
+ * straight arrow that is the chord, for a curve the point on the curve, so a
+ * corner added there starts exactly where the line already is.
+ */
+export function spanMidpoints(controls: readonly Point[], path: readonly Point[]): Point[] {
+  if (path.length < 2) return midpoints(controls);
+  const at = controlIndices(controls, path);
+  return controls.slice(1).map((q, i) => {
+    const run = path.slice(at[i], at[i + 1] + 1);
+    return run.length < 2 ? lerpPoint(controls[i], q, 0.5) : pointAlong(run, 0.5);
+  });
+}
+
+/**
+ * The span of the line as drawn that p is nearest: what a press on a curve
+ * grabs. The chord of a curved span can lie far from the curve itself.
+ */
+export function spanAt(controls: readonly Point[], path: readonly Point[], p: Point): number {
+  if (path.length < 2) return nearestSpan(controls, p);
+  const at = controlIndices(controls, path);
+  let best = 0, bestD = Infinity;
+  for (let j = 0; j + 1 < path.length; j++) {
+    const d = distanceToSegment(p, path[j], path[j + 1]);
+    if (d < bestD) { bestD = d; best = j; }
+  }
+  // The span whose stretch of path holds that piece.
+  let i = 0;
+  while (i + 2 < at.length && best >= at[i + 1]) i++;
+  return i;
+}
+
+/** Where each control lies on the drawn path, as sample indices, ends pinned to the ends. */
+function controlIndices(controls: readonly Point[], path: readonly Point[]): number[] {
+  // Walk the path forward, so a loop near an earlier control is not mistaken for it.
+  const at: number[] = [];
+  let from = 0;
+  for (const c of controls) {
+    let best = from, bestD = Infinity;
+    for (let j = from; j < path.length; j++) {
+      const d = Math.hypot(path[j].x - c.x, path[j].y - c.y);
+      if (d < bestD) { bestD = d; best = j; }
+    }
+    at.push(best);
+    from = best;
+  }
+  at[at.length - 1] = path.length - 1;
+  at[0] = 0;
+  return at;
+}
 
 /**
  * The port an end at p pins. An end the user did not move keeps the port it

@@ -142,6 +142,11 @@ same. yv says this before it exports such a board.
   label: INSERT order
   group: billing     # optional consumer group; see below
   color: "#d29922"   # optional arrow colour, #rgb or #rrggbb (quote it: # starts a YAML comment)
+  strokeWidth: bold  # optional: bold or extra; omit for thin
+  strokeStyle: dotted  # optional: solid, dashed or dotted; omit for dashed when async, else solid
+  edgeStyle: curved  # optional: this arrow's shape (straight, orthogonal, curved); omit for the board's
+  startHead: dot     # optional: none, arrow, triangle, dot or bar; omit for none
+  endHead: arrow     # optional: the same; omit for a triangle
   route:             # optional: the arrow drawn by hand; see below
     from: { side: right, at: 0.5 }       # pin where it leaves: a side, and how far along it (0..1)
     via: [{ x: -20, y: -60 }, { x: 20, y: -60 }]   # corners, from halfway between the boxes' centres
@@ -322,7 +327,8 @@ A board file may have come from anyone, so import validates every axis and
 Also rejected: duplicate ids (elements, relations, workflows, and transforms
 across the whole board), a `parentId`, `from`, `to` or `entry` that names no
 element, a relation from an element to itself, an unknown op, a transform with
-neither ops nor a script, a malformed relation `group` or `color`, an element
+neither ops nor a script, a malformed relation `group` or `color`, a `strokeWidth`, `strokeStyle`,
+`edgeStyle`, `startHead` or `endHead` that is not one of its values, an element
 `fill` or `stroke` that is not `#rgb`/`#rrggbb`, an unknown
 `layout`, `edgeStyle` or `edgeColors`, a `birdsEye` position below 0 or above
 1,000,000, a `route` with an unknown side, an `at` outside 0..1, more than 64

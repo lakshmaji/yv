@@ -9,22 +9,24 @@ import { getEntry } from '../catalog/registry';
 import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera } from '../render/camera';
 import { chooseRenderMode } from '../render/detect';
 import {
-  dragSegment, insertCorner, isHorizontal, midpoints, moveCorner, moveEnd, nearestSpan, removeCorner, routeOf,
+  dragSegment, insertCorner, isHorizontal, moveCorner, spanAt, spanMidpoints, moveEnd, nearestSpan, removeCorner, routeOf,
   type EdgeEdit, type Pins,
 } from '../render/connector';
-import { center, type Point } from '../render/geometry';
+import { center, contains, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
 import { applyHighlight, highlightFor } from '../render/highlight';
+import { FRAME } from '../render/nested';
 import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
 import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
 import { createReducedMotion } from './motion';
 import Legend from './Legend';
+import ArrowPanel from './ArrowPanel';
 import StylePanel from './StylePanel';
+import ToolStrip from './ToolStrip';
 import NodeCard from './NodeCard';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
-export const CATALOG_MIME = 'application/x-yv-catalog';
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -199,7 +201,7 @@ export default function BoardCanvas() {
         const ed = hit.edit;
         s.setSelection({ kind: 'relation', id: ed.relationId });
         const at = toWorld(e);
-        const i = nearestSpan(ed.controls, at);
+        const i = ed.style === 'orthogonal' ? nearestSpan(ed.controls, at) : spanAt(ed.controls, ed.path, at);
         if (ed.style === 'orthogonal') dragRoute(e, ed, (d) => dragSegment(ed.controls, i, d, ed.a, ed.b), { from: true, to: true });
         else {
           const withCorner = insertCorner(ed.controls, i, at);
@@ -208,6 +210,8 @@ export default function BoardCanvas() {
         return;
       }
     }
+    // No text selection while panning, in WebKit as in Chromium.
+    e.preventDefault();
     const start = { x: e.clientX, y: e.clientY };
     let last = start;
     let moved = false;
@@ -262,6 +266,12 @@ export default function BoardCanvas() {
   const onDragStart = (id: string, e: PointerEvent) => {
     const n = nodeById().get(id);
     if (!n) return;
+    // With the line tool a press on any box, in either view, draws an arrow from it.
+    if (s.tool() === 'line') return onConnectStart(id, e);
+    // WebKit (the macOS and Linux webviews) otherwise starts a text selection
+    // or a native drag on the box's name or badge, which cancels the pointer
+    // events: the box never moves and the press ends as a click.
+    e.preventDefault();
     const start = { x: e.clientX, y: e.clientY };
     // Bird's-eye stores its own position, relative to the parent frame, and
     // leaves the levels view's x/y alone.
@@ -315,7 +325,7 @@ export default function BoardCanvas() {
   const onInsertDown = (i: number, e: PointerEvent) => {
     const ed = editing();
     if (!ed || e.button !== 0) return;
-    const withCorner = insertCorner(ed.controls, i, midpoints(ed.controls)[i]);
+    const withCorner = insertCorner(ed.controls, i, spanMidpoints(ed.controls, ed.path)[i]);
     dragRoute(e, ed, (_, p) => moveCorner(withCorner, i + 1, p), ed.pins);
   };
   const onCornerRemove = (i: number) => {
@@ -341,10 +351,14 @@ export default function BoardCanvas() {
   });
 
   const onConnectStart = (from: string, e: PointerEvent) => {
+    e.preventDefault();
     setConnect({ from, to: toWorld(e) });
     const move = (ev: PointerEvent) => setConnect({ from, to: toWorld(ev) });
     follow(e, move, (ev) => {
       setConnect(null);
+      // One arrow per pick of the tool, as in Excalidraw: then back to Select,
+      // with the new arrow selected so its style panel is right there.
+      s.setTool('select');
       if (!ev) return;
       const target = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)
         ?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
@@ -375,21 +389,27 @@ export default function BoardCanvas() {
   };
 
   // ── palette drop ──────────────────────────────────────────────────────
-  const onDragOver = (e: DragEvent) => {
-    // Not accepted in bird's-eye: a new box belongs to a level, which this view does not show.
-    if (s.view() === 'birdseye') return;
-    if (e.dataTransfer?.types.includes(CATALOG_MIME)) {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'copy';
-    }
-  };
-  const onDrop = (e: DragEvent) => {
-    const id = e.dataTransfer?.getData(CATALOG_MIME);
-    if (!id) return;
-    e.preventDefault();
-    const p = toWorld(e);
-    s.place(id, { x: p.x - 100, y: p.y - 48 });
-  };
+  // The palette drags with pointer events, not HTML5 drag-and-drop: WebKit
+  // (the macOS and Linux app) never starts a native drag from a button.
+  s.setDropPoint((c) => {
+    const r = host.getBoundingClientRect();
+    if (c.clientX < r.left || c.clientX > r.right || c.clientY < r.top || c.clientY > r.bottom) return null;
+    // Inside the rectangle but under something else (a dialog, a panel): not a drop.
+    const hit = document.elementFromPoint?.(c.clientX, c.clientY);
+    if (hit && !host.contains(hit)) return null;
+    const p = toWorld(c);
+    if (s.view() !== 'birdseye') return { kind: 'level', at: p };
+    // Bird's-eye: inside the innermost frame under the point (frames are
+    // drawn parents first, so the last hit is the deepest), at the point's
+    // place in that frame's content, which is what `birdsEye` stores.
+    const frame = (scene()?.nodes ?? []).filter((n) => n.frame && contains(n.rect, p)).pop();
+    if (!frame) return { kind: 'birdseye', parentId: null, at: p };
+    return {
+      kind: 'birdseye',
+      parentId: frame.id,
+      at: { x: p.x - frame.rect.x - FRAME.pad, y: p.y - frame.rect.y - FRAME.head - FRAME.pad },
+    };
+  });
 
   // Where the palette's click-to-add puts things: the middle of the view.
   s.setPlacementHint(() => {
@@ -401,7 +421,20 @@ export default function BoardCanvas() {
   const surface = renderMode === 'html-in-canvas' ? HtmlInCanvasSurface : DomOverlaySurface;
 
   return (
-    <div class="board-canvas" ref={host} onWheel={onWheel} onDragOver={onDragOver} onDrop={onDrop}>
+    <div
+      class="board-canvas"
+      classList={{ 'tool-line': s.tool() === 'line' }}
+      ref={host}
+      onWheel={onWheel}
+      // Every drag here is pointer events. A native drag (an image, or a text
+      // selection that WebKit drags as a picture of everything selected, which
+      // looks like the whole level sliding) is never wanted, and neither is a
+      // selection starting on the board; the panels' inputs sit outside it.
+      onDragStart={(e) => e.preventDefault()}
+      on:selectstart={(e) => {
+        if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+      }}
+    >
       <Show when={scene()}>
         {(sc) => (
           <>
@@ -455,7 +488,7 @@ export default function BoardCanvas() {
               when={ed().style === 'orthogonal'}
               fallback={
                 <>
-                  <For each={midpoints(ed().controls)}>
+                  <For each={spanMidpoints(ed().controls, ed().path)}>
                     {(p, i) => (
                       <div
                         class="route-handle route-insert"
@@ -513,8 +546,12 @@ export default function BoardCanvas() {
           </div>
         )}
       </Show>
+      <Show when={s.board() && s.mode() === 'edit'}>
+        <ToolStrip />
+      </Show>
       <Legend />
       <StylePanel />
+      <ArrowPanel />
       <div class="board-hud">
         <span class="hud-renderer" title={renderMode === 'html-in-canvas'
           ? 'Drawn with HTML-in-Canvas'

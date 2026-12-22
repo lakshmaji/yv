@@ -106,14 +106,10 @@ describe("in bird's-eye", () => {
     expect(store.selection()).toEqual(selection);
   });
 
-  it('adds and removes nothing: no connection ports, no adding from the palette, Delete does nothing', () => {
+  it('connects and removes nothing: no connection ports, Delete does nothing', () => {
     store.setMode('edit');
     birdseye();
     expect(document.querySelector('.node-port')).toBeNull();
-    const item = within(document.querySelector<HTMLElement>('.palette')!).getByRole('button', { name: /^S3/ }) as HTMLButtonElement;
-    expect(item.disabled).toBe(true);
-    expect(screen.getByText(/Bird's-eye can only rearrange boxes/)).toBeTruthy();
-    expect(store.place('aws.s3')).toBeNull();
     const before = store.board()!.elements.length;
     fireEvent.click(leaf('checkout-handler')!);
     fireEvent.keyDown(document, { key: 'Delete' });
@@ -219,6 +215,56 @@ describe("rearranging in bird's-eye", () => {
     const after = slot('checkout-handler');
     expect(after.x - before.x).toBeCloseTo(120 / k, -1);
     expect(after.y - before.y).toBeCloseTo(40 / k, -1);
+  });
+
+  // WebKit turns an unprevented press on a box's text into a text selection
+  // or a native drag, which cancels the pointer events: the box never moves.
+  const presses: { name: string; view: 'levels' | 'birdseye'; target: () => HTMLElement }[] = [
+    { name: "a box in bird's-eye", view: 'birdseye', target: () => leaf('checkout-handler')! },
+    { name: "a frame's head in bird's-eye", view: 'birdseye', target: () => head('eks') },
+    { name: 'a box at a level', view: 'levels', target: () => document.querySelector<HTMLElement>('.node-card:not(.ghost)')! },
+  ];
+  it.each(presses)('pressing $name in Edit mode keeps the browser from selecting or dragging it natively', ({ view, target }) => {
+    store.setMode('edit');
+    if (view === 'birdseye') birdseye();
+    const el = target();
+    const notPrevented = fireEvent.pointerDown(el, { button: 0, clientX: 100, clientY: 100 });
+    expect(notPrevented).toBe(false);
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 100 });
+  });
+
+  const natives: { name: string; event: 'dragstart' | 'selectstart'; target: () => Element }[] = [
+    { name: 'a native drag of a box', event: 'dragstart', target: () => document.querySelector('.node-card:not(.ghost)')! },
+    { name: 'a native drag of an icon', event: 'dragstart', target: () => document.querySelector('.board-canvas img') ?? document.querySelector('.node-card')! },
+    { name: 'a native drag of the canvas', event: 'dragstart', target: () => document.querySelector('.board-surface')! },
+    { name: 'a text selection on a box', event: 'selectstart', target: () => document.querySelector('.node-card .node-name')! },
+  ];
+  it.each(natives)('the board refuses $name, in either view', ({ event, target }) => {
+    for (const view of ['levels', 'birdseye'] as const) {
+      store.setView(view);
+      // dispatchEvent returns false when the default was prevented.
+      expect(target().dispatchEvent(new Event(event, { bubbles: true, cancelable: true }))).toBe(false);
+    }
+  });
+
+  it('a text selection in an input on the board still starts', () => {
+    const input = document.createElement('input');
+    document.querySelector('.board-canvas')!.appendChild(input);
+    expect(input.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true }))).toBe(true);
+    input.remove();
+  });
+
+  it('a cancelled drag stops following the pointer', () => {
+    store.setMode('edit');
+    birdseye();
+    const card = leaf('checkout-handler')!;
+    fireEvent.pointerDown(card, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 160, clientY: 130 });
+    const moved = store.board()!.elements.find((e) => e.id === 'checkout-handler')!.birdsEye;
+    expect(moved).toBeDefined();
+    fireEvent.pointerCancel(window, { clientX: 160, clientY: 130 });
+    fireEvent.pointerMove(window, { clientX: 400, clientY: 400 });
+    expect(store.board()!.elements.find((e) => e.id === 'checkout-handler')!.birdsEye).toEqual(moved);
   });
 
   it('Reset dragged boxes puts every box back, as one undo', () => {

@@ -61,9 +61,18 @@ export interface Notice {
 }
 
 export type Mode = 'view' | 'edit';
+/** What a press on a box does in Edit mode: pick it up, or draw a line (an arrow) from it. */
+export type Tool = 'select' | 'line';
 
 /** One level at a time, or every level at once as nested frames (rearrange only). */
 export type View = 'levels' | 'birdseye';
+
+/**
+ * Where a drag from the palette was released. `at` is a world point on the
+ * open level, or, in bird's-eye, a point inside the content of the frame
+ * `parentId` (null: the board's top level), as `birdsEye` positions are.
+ */
+export type Drop = { kind: 'level'; at: Point } | { kind: 'birdseye'; parentId: string | null; at: Point };
 
 export type BoardStore = ReturnType<typeof createBoardStore>;
 
@@ -76,7 +85,22 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const [history, setHistory] = createSignal<History | null>(null);
     const [focus, setFocus] = createSignal<FocusId>(null);
     const [selection, setSelection] = createSignal<Scope | null>(null);
-    const [mode, setMode] = createSignal<Mode>('view');
+    const [mode, setModeSig] = createSignal<Mode>('view');
+    const [tool, setToolSig] = createSignal<Tool>('select');
+    // Leaving Edit mode puts the line tool down: View mode draws nothing.
+    const setMode = (m: Mode) => {
+      batch(() => {
+        setModeSig(m);
+        if (m === 'view') setToolSig('select');
+      });
+    };
+    // Picking up the line tool is editing, so it switches to Edit mode.
+    const setTool = (t: Tool) => {
+      batch(() => {
+        if (t === 'line') setModeSig('edit');
+        setToolSig(t);
+      });
+    };
     const [view, setView] = createSignal<View>('levels');
     const [notice, setNotice] = createSignal<Notice | null>(null);
 
@@ -314,30 +338,70 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const setPlacementHint = (f: () => Point) => {
       placementHint = f;
     };
+    // Where a component dragged from the palette lands. The canvas turns a
+    // screen point into a drop, or null when the point is not over it: in the
+    // levels view a world point on the open level; in bird's-eye the frame
+    // under the pointer and the point inside that frame's content.
+    let dropPoint: (client: { clientX: number; clientY: number }) => Drop | null = () => null;
+    const setDropPoint = (f: typeof dropPoint) => {
+      dropPoint = f;
+    };
 
-    /** Adds a catalog component inside the current focus. Returns its id. */
-    const place = (entryId: string, at?: Point): string | null => {
-      // Bird's-eye positions are computed, not stored: nothing is placed there.
-      if (view() === 'birdseye') return null;
+    /** Where a new box goes on a level it was not placed on: right of what is there. */
+    const freeSpot = (b: Board, parentId: string | null): Point => {
+      const level = b.elements.filter((e) => (e.parentId ?? null) === parentId);
+      if (!level.length) return { x: 40, y: 40 };
+      return {
+        x: Math.max(...level.map((e) => (e.x ?? 0) + (e.w ?? 200))) + 60,
+        y: Math.min(...level.map((e) => e.y ?? 0)),
+      };
+    };
+
+    /** Adds a catalog component on a level, optionally with its bird's-eye position. Returns its id. */
+    const placeIn = (entryId: string, parentId: string | null, at: Point, birdsEye?: Point): string | null => {
       const b = board();
       const entry = getEntry(entryId);
       if (!b || !entry) return null;
-      const f = focus();
-      const p = at ?? placementHint();
       const el = instantiate(entry, {
-        parentId: f ?? undefined,
-        parentLevel: f ? hierarchy().byId.get(f)?.level ?? null : null,
-        x: p.x,
-        y: p.y,
+        parentId: parentId ?? undefined,
+        parentLevel: parentId ? hierarchy().byId.get(parentId)?.level ?? null : null,
+        x: at.x,
+        y: at.y,
         takenElementIds: new Set(b.elements.map((e) => e.id)),
         takenTransformIds: transformIds(b),
       });
+      if (birdsEye) el.birdsEye = { x: Math.max(0, Math.round(birdsEye.x)), y: Math.max(0, Math.round(birdsEye.y)) };
       if (!edit({ type: 'addElement', element: el })) return null;
       batch(() => {
         setSelection({ kind: 'element', id: el.id });
         setMode('edit');
       });
       return el.id;
+    };
+
+    /**
+     * Adds a catalog component. In the levels view it goes inside the open
+     * level, at `at` or the middle of the view. Bird's-eye positions are laid
+     * out, not stored, so there it goes on the top level, beside what is
+     * there, and keeps `at` (or the middle of the view) as where it is drawn.
+     */
+    const place = (entryId: string, at?: Point): string | null => {
+      const b = board();
+      if (!b) return null;
+      const p = at ?? placementHint();
+      if (view() === 'birdseye') return placeIn(entryId, null, freeSpot(b, null), p);
+      return placeIn(entryId, focus(), p);
+    };
+
+    /** Places a catalog component where it was dropped; null if not over the canvas. */
+    const placeAt = (entryId: string, client: { clientX: number; clientY: number }): string | null => {
+      const d = dropPoint(client);
+      const b = board();
+      if (!d || !b) return null;
+      // Centred on the pointer, as the box is the size of a new card.
+      const p = { x: d.at.x - 100, y: d.at.y - 48 };
+      if (d.kind === 'level') return placeIn(entryId, focus(), p);
+      return placeIn(entryId, d.parentId, freeSpot(b, d.parentId), p);
     };
 
     // ── the user's own components ───────────────────────────────────────
@@ -602,10 +666,10 @@ export function createBoardStore(deps: BoardStoreDeps) {
       boards, board, history, hierarchy, focus, selection, mode, view, notice, canUndo, canRedo,
       trace, timeline, frame, lanesInFlight, activeWorkflow, runs, running, follow, autoRerun,
       // setters for plain UI state
-      setMode, setView: (v: View) => setView(v), openFromBirdseye, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
+      setMode, tool, setTool, setView: (v: View) => setView(v), openFromBirdseye, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
       // actions
       refresh, open, close, create, createSample, rename, remove, importFile, exportCurrent,
-      edit, undo: doUndo, redo: doRedo, flush, place, setPlacementHint, transformIds,
+      edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, transformIds,
       drill, up, focusTo, arrangeOpenLevel,
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
       canEditComponents: !!components,

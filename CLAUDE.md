@@ -63,6 +63,60 @@ cd frontend && bunx tsc --noEmit
 Every PR needs a changeset (`bunx changeset`) — CI's `changeset` job blocks
 without one, and a PR merged without it releases to nobody, silently.
 
+### Code rules
+
+These are the bar a change is reviewed against, not aspirations. The repo's
+skills turn them into procedures: `yv-code-rules` (the checklist before
+writing and before committing), `yv-tests` (table-driven unit tests and
+integration tests, with templates and the jsdom traps) and `yv-webkit-check`
+(verifying a board change in real WebKit, the app's engine).
+
+**Clean code**
+- One concern per file. Logic is pure functions in its own module
+  (`render/`, `model/`, `sim/`, `replay/`, `internal/*`); components and
+  `app.go` wrappers stay thin and call it. A branch growing in a component or
+  a wrapper belongs in the module it calls.
+- **No bloated files.** A file past ~400 lines is usually two things; split it
+  along the seam before adding to it. Files already over that (`board/store.ts`,
+  `BoardCanvas.tsx`, `SettingsModal.tsx`, `DiscoveryPanel.tsx`, the landscape
+  art) are debt: do not add a new concern to one, and when a change there is
+  substantial, move the part you touch out first, in its own commit.
+- Follow the standard rules of each language: `gofmt` and the Go style guide
+  (accept interfaces, return concrete types, wrap errors with `%w`, no
+  package-level mutable state); TypeScript `strict`, no `any` outside the
+  Wails boundary in `wails.ts`, no non-null `!` where a check reads as well.
+- No dead code, no commented-out code, no speculative options. Names carry
+  the what; a comment says why, or what would break.
+- No new dependency for something a few lines do.
+
+**Performance**
+- The board's scene is rebuilt every animation frame. Anything it calls is a
+  hot path: no per-frame allocation that can be cached, no work proportional
+  to the whole board when the change is to one element, and caches keyed only
+  on inputs that actually change (see the routing cache note under Board).
+- SolidJS: read the narrowest signal; derive with `createMemo` (with `equals`
+  where a new array means nothing changed) rather than recomputing in JSX;
+  never read `s.board()` in an effect that should not rerun on every edit.
+- Go: every loop over user-supplied input is bounded; every goroutine has an
+  owner that stops it; no lock held across I/O the user can stall (dialogs,
+  network).
+- Measure before and after any change made for speed, and say what you
+  measured in the commit body.
+
+**Tests** — a change is not done without both kinds.
+- **Unit tests are table-driven.** Go: `tests := []struct{ name string; … }`
+  with `t.Run(tc.name, …)`, standard `testing` only (no testify). TS:
+  `it.each` / `describe.each` over a typed case array, one row per behaviour.
+- **Integration tests** cover every feature end to end: Go in the root package
+  against a real `App` with `HOME`/`XDG_CONFIG_HOME` in `t.TempDir()`; the
+  frontend in `*.int.test.ts(x)` with real PGlite, the real store and the
+  DOM-overlay renderer, faking only Go.
+- A bug fix lands with a test that fails without it; check that it does.
+- Assert against literals, not values derived by the code under test.
+- Anything WebKit-specific (pointer and drag behaviour, CSS that only
+  `-webkit-` honours) is asserted in an integration test, because Chromium
+  hides it.
+
 ### Branches, commits and PR titles
 
 Branches: `<type>/<short-slug>` — `feat/downloads-page-redesign`,
@@ -248,6 +302,21 @@ namespace. A new bound type needs an alias there and a mirror in
   so macOS and Linux users get `DomOverlaySurface`. Both render the same
   `NodeCard` from the same `Scene` — a change made in only one surface is a bug
   on the platform you didn't test.
+- **Every board drag is pointer events, never HTML5 drag-and-drop**, and
+  every pointerdown that starts one calls `preventDefault`. WebKit never starts
+  a native drag from a `<button draggable>` (the palette did nothing in the
+  macOS/Linux app while working in Chrome), and an unprevented press on text
+  starts a selection that cancels the pointer. Chrome hides both bugs, so the
+  `.int.test` files assert the press is prevented.
+  The canvas also cancels every `dragstart` and `selectstart` inside it
+  (inputs excepted): a webview's own drag of a selection is a picture of
+  everything selected, which reads as the whole level sliding.
+- **One way to make a connection, two ways in.** A box's dot (levels view,
+  Edit mode) and the canvas's Line tool (Edit mode, both views — bird's-eye
+  has no dots) both go through `onConnectStart` in `BoardCanvas.tsx`, so a
+  rule about what may connect lives there once. `tool` is store state and
+  `setMode('view')` puts Line down: a tool held in View mode would turn a
+  click into a line.
 - **PGlite runs in memory; durability is the Go snapshot**, not IndexedDB.
   IndexedDB is tied to the page origin, which differs between `wails dev` and the
   packaged app, and WebKit may evict it. Every change schedules a debounced
@@ -286,12 +355,17 @@ namespace. A new bound type needs an alias there and a mirror in
   `birdsEye`, relative to its parent frame's *content* (`NestedBox.offset`
   is exactly what a drag stores). Writing a bird's-eye drag into x/y would
   scramble the Levels view; the two arrangements must stay independent.
+  The same holds for a component dropped from the palette in bird's-eye:
+  the canvas hands the store a `Drop` naming the innermost frame and the
+  point inside its content (that is the new box's `birdsEye`), and its x/y
+  are a free spot on its level (`freeSpot`), never derived from that point.
 - **Arrows are polylines in every style** (`render/route.ts`): painting, the
   arrowhead, labels, hit-testing and a packet in flight all walk
   `SceneEdge.points`, never the a→b chord. Routing is cached by geometry
   because the scene rebuilds every animation frame — keep anything
   per-frame (progress, lit lanes, selection) out of the routing inputs or
-  the cache never hits. A relation's `color` lands in an inline style (the
+  the cache never hits — but an arrow's own `edgeStyle` *is* a routing
+  input and is in the key, or a reshaped arrow keeps its old path. A relation's `color` lands in an inline style (the
   legend), so it is validated as #rgb/#rrggbb in Go and in `updateRelation`.
   Box colours (`fill`/`stroke`, and `fillComponents`' kind colours) are inline styles too: validated
   in Go, in the edit ops, and again in `render/boxColors.ts`, the only place

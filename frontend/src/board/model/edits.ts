@@ -2,7 +2,8 @@
 // store keeps a History of Boards, so undo and redo are moving between
 // values already computed, and the repo persists whichever is current.
 import type {
-  Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, BoxColors, BoxSide, EdgeColors, EdgeStyle, NodeStyle, Transform, Workflow,
+  ArrowHead, Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, BoxColors, BoxSide, EdgeColors, EdgeStyle, NodeStyle,
+  StrokeStyle, StrokeWidth, Transform, Workflow,
 } from '../../types';
 import { buildHierarchy, isUnder, levelIndex, subtreeIds } from './hierarchy';
 import type { Scope } from './scope';
@@ -35,11 +36,58 @@ export type EditOp =
   | { type: 'deleteElement'; id: string }
   | { type: 'addRelation'; relation: BoardRelation }
   | { type: 'updateRelation'; id: string; patch: RelationPatch }
+  /**
+   * How some arrows are drawn, Excalidraw style. Each field given replaces
+   * theirs; a default (thin, no start head, a triangle at the end) or null
+   * is stored as the field's absence, which also hands the colour back to
+   * the protocol's, the dashes back to the mode's and the shape back to the
+   * board's.
+   */
+  | { type: 'setArrowStyle'; ids: string[]; look: ArrowLook }
   | { type: 'deleteRelation'; id: string }
   | { type: 'setTransforms'; scope: Scope; transforms: Transform[] }
   | { type: 'addWorkflow'; workflow: Workflow }
   | { type: 'updateWorkflow'; id: string; patch: WorkflowPatch }
   | { type: 'deleteWorkflow'; id: string };
+
+export interface ArrowLook {
+  color?: string | null;
+  strokeWidth?: StrokeWidth | 'thin';
+  strokeStyle?: StrokeStyle | null;
+  edgeStyle?: EdgeStyle | null;
+  startHead?: ArrowHead;
+  endHead?: ArrowHead;
+}
+
+export const STROKE_WIDTHS: readonly StrokeWidth[] = ['bold', 'extra'];
+export const STROKE_STYLES: readonly StrokeStyle[] = ['solid', 'dashed', 'dotted'];
+export const ARROW_HEADS: readonly ArrowHead[] = ['none', 'arrow', 'triangle', 'dot', 'bar'];
+
+/** Checks an arrow's look fields: they pick dashes and shapes, so only known values pass. */
+function checkLook(r: Partial<BoardRelation>) {
+  must(!r.color || HEX_COLOR.test(r.color), `a colour is #rgb or #rrggbb, not ${r.color}`);
+  must(!r.strokeWidth || STROKE_WIDTHS.includes(r.strokeWidth), `unknown stroke width ${r.strokeWidth}`);
+  must(!r.strokeStyle || STROKE_STYLES.includes(r.strokeStyle), `unknown stroke style ${r.strokeStyle}`);
+  must(!r.edgeStyle || EDGE_STYLES.includes(r.edgeStyle), `unknown edge style ${r.edgeStyle}`);
+  for (const h of [r.startHead, r.endHead]) must(!h || ARROW_HEADS.includes(h), `unknown arrowhead ${h}`);
+}
+
+/** Applies a look to one relation; defaults become absences. */
+function restyle(r: BoardRelation, look: ArrowLook): BoardRelation {
+  const out: BoardRelation = { ...r };
+  const put = <K extends keyof BoardRelation>(k: K, v: BoardRelation[K] | null | undefined, unset?: unknown) => {
+    if (v === undefined) return;
+    if (v === null || v === unset) delete out[k];
+    else out[k] = v;
+  };
+  put('color', look.color === undefined || look.color === null ? look.color : look.color.toLowerCase());
+  put('strokeWidth', look.strokeWidth as StrokeWidth | undefined, 'thin');
+  put('strokeStyle', look.strokeStyle);
+  put('edgeStyle', look.edgeStyle);
+  put('startHead', look.startHead, 'none');
+  put('endHead', look.endHead, 'triangle');
+  return out;
+}
 
 export class EditError extends Error {}
 
@@ -277,8 +325,34 @@ export function applyEdit(b: Board, op: EditOp): Board {
       must(ids.has(r.from) && ids.has(r.to), 'both ends of a relation must be on this board');
       must(r.from !== r.to, 'an element cannot connect to itself');
       // The colour is drawn and shown in the legend's inline style: never trusted.
-      must(!r.color || HEX_COLOR.test(r.color), `a colour is #rgb or #rrggbb, not ${r.color}`);
+      checkLook(r);
       return { ...b, relations };
+    }
+
+    case 'setArrowStyle': {
+      must(op.ids.length > 0, 'no arrow to style');
+      const ids = new Set(op.ids);
+      for (const id of ids) must(b.relations.some((r) => r.id === id), `no ${id} on this board`);
+      const { strokeWidth: w, ...rest } = op.look;
+      checkLook({ ...rest, color: op.look.color ?? undefined, strokeStyle: op.look.strokeStyle ?? undefined,
+        edgeStyle: op.look.edgeStyle ?? undefined, strokeWidth: w === 'thin' ? undefined : w });
+      const shapeOf = (r: BoardRelation) => r.edgeStyle ?? b.edgeStyle ?? 'straight';
+      return {
+        ...b,
+        relations: b.relations.map((r) => {
+          if (!ids.has(r.id)) return r;
+          const next = restyle(r, op.look);
+          // A corner means something different in each shape (an elbow's
+          // bend is not a point a curve should pass through), so a new shape
+          // starts from its own path; where the ends were pinned stays.
+          if (shapeOf(next) !== shapeOf(r) && r.route?.via?.length) {
+            const { via: _, ...ends } = r.route;
+            if (ends.from || ends.to) next.route = ends;
+            else delete next.route;
+          }
+          return next;
+        }),
+      };
     }
 
     case 'deleteRelation':

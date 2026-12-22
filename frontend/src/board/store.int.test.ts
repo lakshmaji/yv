@@ -7,7 +7,7 @@ import { getEntry } from './catalog/registry';
 import { base64ToBlob, blobToBase64, dumpBoardDb, openBoardDb, type BoardDb } from './db/client';
 import { createPersister } from './db/persist';
 import { loadBoard } from './db/repo';
-import { createBoardStore, type BoardBridge, type BoardStore, type ComponentBridge } from './store';
+import { createBoardStore, type BoardBridge, type BoardStore, type ComponentBridge, type Drop } from './store';
 import { simulate } from './sim/engine';
 import { functionEvaluator } from './sim/evaluator';
 import type { SimRunner } from './sim/host';
@@ -178,10 +178,78 @@ describe('placing catalog components', () => {
     expect(store.board()!.elements.find((e) => e.id === id)).toMatchObject({ x: 300, y: 400 });
   });
 
+  const drops: {
+    name: string;
+    sample?: boolean;
+    drop: Drop | null;
+    want: { parentId?: string; x?: number; y?: number; birdsEye?: { x: number; y: number } } | null;
+  }[] = [
+    { name: 'on the open level, centred on the point', drop: { kind: 'level', at: { x: 500, y: 300 } }, want: { x: 400, y: 252 } },
+    {
+      name: "bird's-eye, on the board: the top level, drawn where it was dropped",
+      drop: { kind: 'birdseye', parentId: null, at: { x: 300, y: 200 } },
+      want: { x: 40, y: 40, birdsEye: { x: 200, y: 152 } },
+    },
+    {
+      name: "bird's-eye, near a frame's corner: never outside its content",
+      drop: { kind: 'birdseye', parentId: null, at: { x: 50, y: 20 } },
+      want: { birdsEye: { x: 0, y: 0 } },
+    },
+    {
+      name: "bird's-eye, on a frame: inside it, beside its children on their level",
+      sample: true,
+      drop: { kind: 'birdseye', parentId: 'eks', at: { x: 160, y: 90 } },
+      want: { parentId: 'eks', birdsEye: { x: 60, y: 42 } },
+    },
+    { name: 'a drop the canvas refuses adds nothing', drop: null, want: null },
+  ];
+  it.each(drops)('placeAt: $name', async ({ sample, drop, want }) => {
+    if (sample) await store.createSample();
+    else await store.create('Empty');
+    const n = store.board()!.elements.length;
+    const seen: { clientX: number; clientY: number }[] = [];
+    store.setDropPoint((c) => {
+      seen.push(c);
+      return drop;
+    });
+    const id = store.placeAt('generic.redis', { clientX: 7, clientY: 9 });
+    expect(seen).toEqual([{ clientX: 7, clientY: 9 }]);
+    if (!want) {
+      expect(id).toBeNull();
+      expect(store.board()!.elements).toHaveLength(n);
+      return;
+    }
+    const el = store.board()!.elements.find((e) => e.id === id)!;
+    expect(el).toMatchObject(want);
+    if (!want.parentId) expect(el.parentId).toBeUndefined();
+    if (!want.birdsEye) expect(el.birdsEye).toBeUndefined();
+    // Never on top of what is already on its level, in the levels view.
+    for (const o of store.board()!.elements) {
+      if (o.id === el.id || (o.parentId ?? null) !== (el.parentId ?? null) || drop?.kind === 'level') continue;
+      expect(el.x!).toBeGreaterThanOrEqual((o.x ?? 0) + (o.w ?? 200));
+    }
+  });
+
   it('an unknown entry adds nothing', async () => {
     await store.create('Empty');
     expect(store.place('aws.nope')).toBeNull();
     expect(store.board()!.elements).toEqual([]);
+  });
+});
+
+describe('tools', () => {
+  const cases: { name: string; steps: (s: BoardStore) => void; tool: 'select' | 'line'; mode: 'view' | 'edit' }[] = [
+    { name: 'starts with Select, in View mode', steps: () => {}, tool: 'select', mode: 'view' },
+    { name: 'picking Line switches to Edit mode', steps: (s) => s.setTool('line'), tool: 'line', mode: 'edit' },
+    { name: 'leaving Edit mode puts Line down', steps: (s) => { s.setTool('line'); s.setMode('view'); }, tool: 'select', mode: 'view' },
+    { name: 'going back to Select stays in Edit mode', steps: (s) => { s.setTool('line'); s.setTool('select'); }, tool: 'select', mode: 'edit' },
+    { name: 'Edit mode alone does not pick Line up', steps: (s) => s.setMode('edit'), tool: 'select', mode: 'edit' },
+  ];
+  it.each(cases)('$name', async ({ steps, tool, mode }) => {
+    await store.createSample();
+    steps(store);
+    expect(store.tool()).toBe(tool);
+    expect(store.mode()).toBe(mode);
   });
 });
 
@@ -502,13 +570,17 @@ describe("bird's-eye view", () => {
     expect(store.focus()).toBe('shop');
   });
 
-  it('places nothing: its positions are computed, not stored', async () => {
+  it('click-to-add puts a box on the top level, drawn in the middle of the view', async () => {
     await store.createSample();
+    store.drill('shop');
     store.setView('birdseye');
-    const n = store.board()!.elements.length;
-    expect(store.place('aws.s3')).toBeNull();
-    expect(store.board()!.elements.length).toBe(n);
-    expect(store.canUndo()).toBe(false);
+    store.setPlacementHint(() => ({ x: 300, y: 400 }));
+    const id = store.place('aws.s3')!;
+    const el = store.board()!.elements.find((e) => e.id === id)!;
+    expect(el.parentId).toBeUndefined();
+    expect(el.birdsEye).toEqual({ x: 300, y: 400 });
+    expect(store.view()).toBe('birdseye');
+    expect(store.canUndo()).toBe(true);
   });
 
   const opens: { name: string; id: string; focus: string | null; selection: unknown; view: string }[] = [

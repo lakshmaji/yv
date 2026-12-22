@@ -9,6 +9,9 @@
 //   curved      a cubic Bézier leaving and entering square to the box sides,
 //               sampled into points.
 //
+// An arrow may take its own shape (a relation's `edgeStyle`) instead of the
+// board's; routeAll's style is the default for the rest.
+//
 // An arrow the user has drawn by hand (a relation's `route`) keeps the ends
 // they pinned and passes through their corners, in every style, and nothing
 // moves it out of the way of anything else: render/connector.ts is the
@@ -39,6 +42,8 @@ export interface RouteEdge {
   b: Rect;
   /** How the user drew it: pinned ends and corners (offsets from midpointOf(a, b)). */
   route?: BoardRoute;
+  /** Its own shape, instead of the board's. */
+  style?: EdgeStyle;
 }
 
 /** What a route's corners are measured from: halfway between the two boxes' centres. */
@@ -414,11 +419,14 @@ export function assignPorts(edges: readonly RouteEdge[]): Map<string, { as: Side
   return out;
 }
 
-function routeUncached(style: EdgeStyle, edges: readonly RouteEdge[], obstacles: readonly Obstacle[]): Map<string, Point[]> {
+function routeUncached(board: EdgeStyle, edges: readonly RouteEdge[], obstacles: readonly Obstacle[]): Map<string, Point[]> {
   const out = new Map<string, Point[]>();
   const ports = assignPorts(edges);
+  // Only orthogonal runs are spread apart; every other arrow stays put.
   const fixed = new Set<string>();
   for (const e of edges) {
+    const style = e.style ?? board;
+    if (style !== 'orthogonal') fixed.add(e.key);
     const p = ports.get(e.key)!;
     const via = viaOf(e);
     if (via.length) {
@@ -456,7 +464,7 @@ function routeUncached(style: EdgeStyle, edges: readonly RouteEdge[], obstacles:
     ];
     out.set(e.key, orthogonal(e.a, p.as, p.pa, e.b, p.bs, p.pb, blocks));
   }
-  return style === 'orthogonal' ? nudge(out, fixed) : out;
+  return fixed.size < edges.length ? nudge(out, fixed) : out;
 }
 
 /** Gap between neighbouring runs that would otherwise lie on one line. */
@@ -528,8 +536,8 @@ const rectKey = (r: Rect) => `${r.x},${r.y},${r.w},${r.h}`;
 export function routeAll(style: EdgeStyle, edges: readonly RouteEdge[], obstacles: readonly Obstacle[]): Map<string, Point[]> {
   const key = [
     style,
-    edges.map((e) => `${e.key}|${e.from}|${e.to}|${rectKey(e.a)}|${rectKey(e.b)}|${e.route ? JSON.stringify(e.route) : ''}`).join(';'),
-    style === 'orthogonal' ? obstacles.map((o) => `${o.id}|${rectKey(o.rect)}`).join(';') : '',
+    edges.map((e) => `${e.key}|${e.from}|${e.to}|${rectKey(e.a)}|${rectKey(e.b)}|${e.style ?? ''}|${e.route ? JSON.stringify(e.route) : ''}`).join(';'),
+    edges.some((e) => (e.style ?? style) === 'orthogonal') ? obstacles.map((o) => `${o.id}|${rectKey(o.rect)}`).join(';') : '',
   ].join('#');
   const hit = cache.get(key);
   if (hit) {

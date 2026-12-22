@@ -1,15 +1,17 @@
 // The components, grouped by provider (the user's own, AWS, Generic, and
 // whichever come next) and then by category. Drag onto the canvas, or click to
 // add in the middle of the view; either way it lands inside whatever level is
-// open. The user's own group is always there, empty or not, so making one is
+// open. In bird's-eye a drop lands inside the frame under it (a click, on the
+// top level). The user's own group is always there, empty or not, so making one is
 // never more than a click away.
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { Portal } from 'solid-js/web';
+import type { CatalogEntry } from '../catalog/types';
 import type { CustomComponent } from '../../types';
 import { CUSTOM_PREFIX, customComponents } from '../catalog/custom';
 import { paletteGroups, searchEntries, type PaletteGroup } from '../catalog/registry';
 import ComponentEditor, { blankComponent } from './ComponentEditor';
 import { useBoard } from './context';
-import { CATALOG_MIME } from './BoardCanvas';
 import Glyph from './Glyph';
 
 // Module-level, so collapsing a provider survives switching boards and tabs.
@@ -32,6 +34,53 @@ export default function Palette() {
     const c = customComponents().find((x) => CUSTOM_PREFIX + x.id === catalogId);
     if (c) setEditing(c);
   };
+  // ── drag to the canvas ──────────────────────────────────────────────
+  // Pointer events, not HTML5 drag-and-drop: WebKit (the macOS and Linux app)
+  // never starts a native drag from a button, so a draggable button did nothing
+  // there. A press that does not move is still a click, which adds the
+  // component in the middle of the view.
+  const [ghost, setGhost] = createSignal<{ entry: CatalogEntry; x: number; y: number } | null>(null);
+  let stop: (() => void) | null = null;
+  let dragged = false;
+  onCleanup(() => stop?.());
+  const onPress = (e: PointerEvent, entry: CatalogEntry) => {
+    if (e.button !== 0 || (e.currentTarget as HTMLButtonElement).disabled) return;
+    // Unprevented, WebKit starts a text selection or a native drag and cancels the pointer.
+    e.preventDefault();
+    stop?.();
+    dragged = false;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const move = (ev: PointerEvent) => {
+      if (!dragged && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+      dragged = true;
+      setGhost({ entry, x: ev.clientX, y: ev.clientY });
+    };
+    const up = (ev: PointerEvent) => {
+      end();
+      if (dragged) s.placeAt(entry.id, ev);
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', end);
+      setGhost(null);
+      stop = null;
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', end);
+    stop = end;
+  };
+  const onItemClick = (entry: CatalogEntry) => {
+    // The click that follows a drag released over the palette is not an add.
+    if (dragged) {
+      dragged = false;
+      return;
+    }
+    s.place(entry.id);
+  };
+
   // A search opens every group that has a hit; collapsing is for browsing.
   const isOpen = (id: string) => query().trim() !== '' || !collapsed().has(id);
   const toggle = (id: string) =>
@@ -45,7 +94,7 @@ export default function Palette() {
     <section class="palette" aria-label="Components">
       <header class="panel-head"><span>Components</span></header>
       <Show when={s.view() === 'birdseye'}>
-        <p class="muted small palette-note">Bird's-eye can only rearrange boxes. Switch to Levels to add components.</p>
+        <p class="muted small palette-note">Drop a component on a frame to put it inside, or on the board for the top level.</p>
       </Show>
       <input
         class="palette-search"
@@ -83,14 +132,10 @@ export default function Palette() {
                                 <button
                                   class="palette-item"
                                   data-kind={e.kind}
-                                  draggable={true}
                                   title={e.description}
-                                  disabled={!s.board() || s.view() === 'birdseye'}
-                                  onDragStart={(ev) => {
-                                    ev.dataTransfer?.setData(CATALOG_MIME, e.id);
-                                    if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'copy';
-                                  }}
-                                  onClick={() => s.place(e.id)}
+                                  disabled={!s.board()}
+                                  onPointerDown={(ev) => onPress(ev, e)}
+                                  onClick={() => onItemClick(e)}
                                 >
                                   <Glyph entry={e} fallback={e.badge} />
                                   <span class="palette-label">{e.label}</span>
@@ -111,6 +156,16 @@ export default function Palette() {
           </For>
         </Show>
       </div>
+      <Show when={ghost()}>
+        {(g) => (
+          <Portal>
+            <div class="palette-ghost" data-kind={g().entry.kind} style={{ left: `${g().x}px`, top: `${g().y}px` }} aria-hidden="true">
+              <Glyph entry={g().entry} fallback={g().entry.badge} />
+              <span class="palette-label">{g().entry.label}</span>
+            </div>
+          </Portal>
+        )}
+      </Show>
       <Show when={editing()} keyed>{(c) => <ComponentEditor initial={c} onClose={() => setEditing(null)} />}</Show>
     </section>
   );

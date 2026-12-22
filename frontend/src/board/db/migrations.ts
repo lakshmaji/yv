@@ -212,6 +212,18 @@ export const migrations: Migration[] = [
       ALTER TABLE elements DROP COLUMN filled;
     `,
   },
+  {
+    version: 11,
+    name: 'arrow look',
+    sql: `
+      -- How each arrow is drawn: width, dashes, its own shape and its heads.
+      ALTER TABLE relations ADD COLUMN stroke_width text;
+      ALTER TABLE relations ADD COLUMN stroke_style text;
+      ALTER TABLE relations ADD COLUMN edge_style text;
+      ALTER TABLE relations ADD COLUMN start_head text;
+      ALTER TABLE relations ADD COLUMN end_head text;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

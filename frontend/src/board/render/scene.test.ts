@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { anchorRect, buildBirdsEyeScene, buildScene, focusShowing, ICON_ANCHOR, type SceneEdge } from './scene';
+import { anchorRect, buildBirdsEyeScene, buildScene, edgeLook, focusShowing, ICON_ANCHOR, type SceneEdge } from './scene';
 import { buildHierarchy, type FocusId } from '../model/hierarchy';
 import { fixtureBoard } from '../model/fixtures';
 import type { Frame, FrameKind } from '../sim/trace';
-import type { Board, BoardRoute, EdgeStyle } from '../../types';
+import type { Board, BoardRelation, BoardRoute, EdgeStyle } from '../../types';
 import { protocolColor } from './colors';
 import { KIND_COLORS } from './boxColors';
 import { pointAlong, viaOf } from './route';
@@ -362,6 +362,39 @@ describe('arrow handles', () => {
 });
 
 const routeEdgeOf = (e: SceneEdge) => ({ a: e.edit!.a, b: e.edit!.b, route: { via: [{ x: 30, y: -50 }] } });
+
+describe('edgeLook', () => {
+  const r = (x: Partial<BoardRelation> = {}): BoardRelation => ({ id: 'r', from: 'a', to: 'b', ...x });
+  const cases: { name: string; rels: BoardRelation[]; async?: boolean; want: object }[] = [
+    { name: 'nothing set: thin, solid, a triangle at the end', rels: [r()], want: { width: 'thin', dash: 'solid', start: 'none', end: 'triangle' } },
+    { name: 'async: dashed', rels: [r()], async: true, want: { dash: 'dashed' } },
+    { name: 'its own style beats async', rels: [r({ strokeStyle: 'solid' })], async: true, want: { dash: 'solid' } },
+    { name: 'its own choices', rels: [r({ strokeWidth: 'extra', strokeStyle: 'dotted', startHead: 'dot', endHead: 'bar' })], want: { width: 'extra', dash: 'dotted', start: 'dot', end: 'bar' } },
+    { name: 'rolled up and agreeing', rels: [r({ strokeWidth: 'bold' }), r({ id: 's', strokeWidth: 'bold' })], want: { width: 'bold' } },
+    { name: 'rolled up and disagreeing: the default', rels: [r({ strokeWidth: 'bold' }), r({ id: 's' })], want: { width: 'thin' } },
+  ];
+  it.each(cases)('$name', ({ rels, async, want }) => expect(edgeLook(rels, !!async)).toMatchObject(want));
+});
+
+describe('an arrow with its own look', () => {
+  const styled: Board = {
+    ...b,
+    edgeStyle: 'orthogonal',
+    relations: b.relations.map((r) => (r.id === 'r-ctrl-repo' ? { ...r, edgeStyle: 'curved', strokeWidth: 'bold', endHead: 'dot' } : r)),
+  };
+  it.each([
+    { name: 'at a level', build: () => buildScene(styled, buildHierarchy(styled.elements), 'api') },
+    { name: "in bird's-eye", build: () => buildBirdsEyeScene(styled, buildHierarchy(styled.elements)) },
+  ])('$name: drawn and edited in its own shape', ({ build }) => {
+    const e = build().edges.find((x) => x.relationIds.length === 1 && x.relationIds[0] === 'r-ctrl-repo')!;
+    expect(e.look).toMatchObject({ width: 'bold', end: 'dot', round: false });
+    expect(e.edit!.style).toBe('curved');
+    const other = build().edges.find((x) => x.edit && x.relationIds[0] !== 'r-ctrl-repo')!;
+    expect(other.edit!.style).toBe('orthogonal');
+    // An elbow's corners are drawn round.
+    expect(other.look.round).toBe(true);
+  });
+});
 
 describe('box colours', () => {
   // The board fills components; repo also has its own colours. api holds boxes.
