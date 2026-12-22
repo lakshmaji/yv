@@ -31,6 +31,8 @@ describe('board.css', () => {
     // The canvas clips: on a short one the arrow panel's last rows (the end heads) would be cut off.
     { name: 'a floating panel fits the canvas', selector: '.style-panel', property: 'max-height', want: 'calc(100% - 24px)' },
     { name: 'a floating panel scrolls when it does not', selector: '.style-panel', property: 'overflow-y', want: 'auto' },
+    // The picker inside is transparent, so its focus ring is too.
+    { name: 'a focused custom colour swatch is ringed', selector: '.swatch-custom:focus-within', property: 'outline', want: '2px solid var(--accent)' },
   ];
   it.each(cases)('$name', ({ selector, property, want }) => {
     expect(rule(selector).get(property)).toBe(want);

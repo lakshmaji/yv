@@ -510,6 +510,8 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .swatch-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
 .swatch-custom { overflow: hidden; outline: 1px dashed var(--muted); outline-offset: 1px; }
 .swatch-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+/* The input is transparent, and its own focus ring with it: the swatch shows focus instead. */
+.swatch-custom:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .style-reset { align-self: flex-start; font-size: 12px; }
 /* Icon buttons for the arrow panel's choices, Excalidraw style. */
 .style-choices { display: flex; gap: 6px; }
