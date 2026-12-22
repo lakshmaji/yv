@@ -1,7 +1,7 @@
 // The zoomable canvas: picks a renderer, owns the camera, and turns pointer
 // input into navigation and edits. Everything it shows comes from the pure
 // Scene; everything it changes goes through the store.
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { isUnder, type FocusId } from '../model/hierarchy';
 import { newId } from '../model/ids';
@@ -9,7 +9,7 @@ import { getEntry } from '../catalog/registry';
 import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera } from '../render/camera';
 import { chooseRenderMode } from '../render/detect';
 import {
-  dragSegment, insertCorner, isHorizontal, moveCorner, spanAt, spanMidpoints, moveEnd, nearestSpan, removeCorner, routeOf,
+  dragSegment, insertCorner, moveCorner, spanAt, nearestSpan, routeOf,
   type EdgeEdit, type Pins,
 } from '../render/connector';
 import { center, contains, type Point } from '../render/geometry';
@@ -22,6 +22,7 @@ import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
 import { createReducedMotion } from './motion';
 import Legend from './Legend';
+import RouteHandles, { type RouteShape } from './RouteHandles';
 import ArrowPanel from './ArrowPanel';
 import StylePanel from './StylePanel';
 import ToolStrip from './ToolStrip';
@@ -309,7 +310,7 @@ export default function BoardCanvas() {
    * relation's route. The whole drag is one undo step, and a press that
    * never moves changes nothing.
    */
-  const dragRoute = (e: PointerEvent, ed: EdgeEdit, shape: (d: Point, p: Point) => Point[], pins: Pins) => {
+  const dragRoute = (e: PointerEvent, ed: EdgeEdit, shape: RouteShape, pins: Pins) => {
     e.stopPropagation();
     e.preventDefault();
     const start = { x: e.clientX, y: e.clientY };
@@ -324,42 +325,6 @@ export default function BoardCanvas() {
     };
     follow(e, move);
   };
-
-  const onSegmentDown = (i: number, e: PointerEvent) => {
-    const ed = editing();
-    if (ed && e.button === 0) dragRoute(e, ed, (d) => dragSegment(ed.controls, i, d, ed.a, ed.b), { from: true, to: true });
-  };
-  const onCornerDown = (i: number, e: PointerEvent) => {
-    const ed = editing();
-    if (ed && e.button === 0) dragRoute(e, ed, (_, p) => moveCorner(ed.controls, i, p), ed.pins);
-  };
-  const onInsertDown = (i: number, e: PointerEvent) => {
-    const ed = editing();
-    if (!ed || e.button !== 0) return;
-    const withCorner = insertCorner(ed.controls, i, spanMidpoints(ed.controls, ed.path)[i]);
-    dragRoute(e, ed, (_, p) => moveCorner(withCorner, i + 1, p), ed.pins);
-  };
-  const onCornerRemove = (i: number) => {
-    const ed = editing();
-    if (ed) s.edit({ type: 'setRoute', id: ed.relationId, route: routeOf(removeCorner(ed.controls, i), ed.a, ed.b, ed.pins, ed.ports) });
-  };
-  const onEndDown = (end: 'from' | 'to', e: PointerEvent) => {
-    const ed = editing();
-    if (!ed || e.button !== 0) return;
-    // An end that has been dragged stays where it was put; a bent arrow keeps both.
-    const pins = ed.style === 'orthogonal' ? { from: true, to: true } : { ...ed.pins, [end]: true };
-    dragRoute(e, ed, (_, p) => moveEnd(ed.controls, end, end === 'from' ? ed.a : ed.b, p), pins);
-  };
-
-  /** A world point on screen, inside the canvas. */
-  const screen = (p: Point) => ({ left: `${p.x * camera().k + camera().tx}px`, top: `${p.y * camera().k + camera().ty}px` });
-  /** Runs long enough on screen to carry a handle. */
-  const runs = (ed: EdgeEdit) => ed.controls.slice(1).flatMap((q, k) => {
-    const p = ed.controls[k];
-    return Math.hypot(q.x - p.x, q.y - p.y) * camera().k >= 18
-      ? [{ i: k, at: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, horizontal: isHorizontal(ed.controls, k) }]
-      : [];
-  });
 
   const onConnectStart = (from: string, e: PointerEvent) => {
     e.preventDefault();
@@ -515,69 +480,7 @@ export default function BoardCanvas() {
         )}
       </Show>
       <Show when={editing()}>
-        {(ed) => (
-          <div class="route-handles">
-            <Show
-              when={ed().style === 'orthogonal'}
-              fallback={
-                <>
-                  <For each={spanMidpoints(ed().controls, ed().path)}>
-                    {(p, i) => (
-                      <div
-                        class="route-handle route-insert"
-                        role="button"
-                        aria-label="Drag to add a corner here"
-                        title="Drag to add a corner here"
-                        style={screen(p)}
-                        onPointerDown={(e) => onInsertDown(i(), e)}
-                      />
-                    )}
-                  </For>
-                  <For each={ed().controls.slice(1, -1)}>
-                    {(p, i) => (
-                      <div
-                        class="route-handle route-corner"
-                        role="button"
-                        aria-label="Drag to move this corner; double-click to remove it"
-                        title="Drag to move this corner; double-click to remove it"
-                        style={screen(p)}
-                        onPointerDown={(e) => onCornerDown(i() + 1, e)}
-                        onDblClick={() => onCornerRemove(i() + 1)}
-                      />
-                    )}
-                  </For>
-                </>
-              }
-            >
-              <For each={runs(ed())}>
-                {(r) => (
-                  <div
-                    class="route-handle route-segment"
-                    classList={{ across: r.horizontal }}
-                    role="button"
-                    aria-label={r.horizontal ? 'Drag to move this run up or down' : 'Drag to move this run left or right'}
-                    title={r.horizontal ? 'Drag to move this run up or down' : 'Drag to move this run left or right'}
-                    style={screen(r.at)}
-                    onPointerDown={(e) => onSegmentDown(r.i, e)}
-                  />
-                )}
-              </For>
-            </Show>
-            <For each={['from', 'to'] as const}>
-              {(end) => (
-                <div
-                  class="route-handle route-end"
-                  classList={{ pinned: ed().pins[end] }}
-                  role="button"
-                  aria-label={`Drag to move where this arrow ${end === 'from' ? 'leaves' : 'arrives'}`}
-                  title={`Drag to move where this arrow ${end === 'from' ? 'leaves' : 'arrives'}`}
-                  style={screen(end === 'from' ? ed().controls[0] : ed().controls[ed().controls.length - 1])}
-                  onPointerDown={(e) => onEndDown(end, e)}
-                />
-              )}
-            </For>
-          </div>
-        )}
+        {(ed) => <RouteHandles edit={ed()} camera={camera()} drag={dragRoute} />}
       </Show>
       <Show when={s.board() && s.mode() === 'edit'}>
         <ToolStrip />
