@@ -84,6 +84,7 @@ function Card(p: NodeCardProps) {
       role="button"
       tabindex={0}
       aria-label={`${n().el.name}${n().hasChildren ? ', has components inside' : ''}`}
+      title={`${n().el.name} · ${n().el.level}`}
       data-style={p.style}
       classList={{
         ghost: n().ghost,
@@ -111,7 +112,6 @@ function Card(p: NodeCardProps) {
           <>
             <div class="node-top">
               <Glyph entry={n().entry} fallback={level()} size="md" />
-              <span class="node-level">{n().el.level}</span>
               <Show when={transforms() > 0}>{chip()}</Show>
             </div>
             <div class="node-name">{n().el.name}</div>
