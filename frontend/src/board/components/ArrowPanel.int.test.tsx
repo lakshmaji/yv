@@ -125,6 +125,21 @@ describe('the arrow panel', () => {
     expect(store.board()).toEqual(before);
   });
 
+  // The arrow panel's picker and the inspector's: each use of one is its own undo step.
+  const sessions = (['Stroke: any colour', 'Arrow colour'] as const).flatMap((picker) =>
+    (['change', 'click'] as const).map((ends) => ({ picker, ends })));
+  it.each(sessions)('$picker: a use ended by $ends is undone on its own', ({ picker, ends }) => {
+    const id = first().id;
+    select(id);
+    const input = () => screen.getByLabelText(picker) as HTMLInputElement;
+    for (const v of ['#102030', '#203040']) fireEvent.input(input(), { target: { value: v } });
+    // The picker closes with its colour (change), or is opened again (click).
+    fireEvent[ends](input());
+    fireEvent.input(input(), { target: { value: '#304050' } });
+    store.undo();
+    expect(rel(id).color).toBe('#203040');
+  });
+
   it('a press on the panel does not pan or let go of the arrow', () => {
     const id = first().id;
     select(id);

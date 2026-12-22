@@ -9,6 +9,7 @@ import { getEntry } from '../catalog/registry';
 import { hasChildren } from '../model/hierarchy';
 import { boxColors, longHex } from '../render/boxColors';
 import { useBoard } from './context';
+import { pickerSession } from './pickerSession';
 
 /** Light fills read on both themes; the card's text turns dark on them. */
 export const FILLS = ['#ffc9c9', '#b2f2bb', '#a5d8ff', '#ffec99', '#d0bfff', '#1c2a3a'] as const;
@@ -27,6 +28,7 @@ export default function StylePanel() {
   /** What is drawn now: its own colour, or its component's when filled. */
   const shown = (): BoxColors => boxColors(el()!, kind(), group(), !!s.board()?.fillComponents);
 
+  const picker = pickerSession();
   const set = (key: Key, value: string | null, coalesce?: string) => {
     const e = el();
     if (e) s.edit({ type: 'setBoxColors', ids: [e.id], [key]: value }, coalesce);
@@ -65,8 +67,10 @@ export default function StylePanel() {
               type="color"
               aria-label={`${label}: any colour`}
               value={longHex(shown()[key] ?? (key === 'fill' ? '#161b22' : '#30363d'))}
-              // One undo step for the whole time the picker is dragged.
-              onInput={(e) => set(key, e.currentTarget.value, `color:${key}:${el()?.id}`)}
+              // One undo step for one use of the picker, however long it is dragged.
+              onInput={(e) => set(key, e.currentTarget.value, picker.key(`color:${key}:${el()?.id}`))}
+              onChange={picker.end}
+              onClick={picker.end}
             />
           </label>
         </div>

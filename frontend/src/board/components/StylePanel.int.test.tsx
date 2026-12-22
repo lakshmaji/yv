@@ -147,6 +147,24 @@ describe('the colour panel', () => {
     expect(store.board()).toEqual(before);
   });
 
+  const sessions: { row: 'Background' | 'Stroke'; key: 'fill' | 'stroke'; ends: 'change' | 'click' }[] = [
+    { row: 'Background', key: 'fill', ends: 'change' },
+    { row: 'Background', key: 'fill', ends: 'click' },
+    { row: 'Stroke', key: 'stroke', ends: 'change' },
+    { row: 'Stroke', key: 'stroke', ends: 'click' },
+  ];
+  it.each(sessions)('$row picker: a use ended by $ends is undone on its own', ({ row, key, ends }) => {
+    const { first } = boxes();
+    select(first);
+    const picker = () => screen.getByLabelText(`${row}: any colour`) as HTMLInputElement;
+    for (const v of ['#102030', '#203040']) fireEvent.input(picker(), { target: { value: v } });
+    // The picker closes with its colour (change), or is opened again (click).
+    fireEvent[ends](picker());
+    fireEvent.input(picker(), { target: { value: '#304050' } });
+    store.undo();
+    expect(el(first)[key]).toBe('#203040');
+  });
+
   it('"Clear my colours" drops the box\'s own', () => {
     const { first } = boxes();
     store.edit({ type: 'setBoxColors', ids: [first], fill: '#abc', stroke: '#def' });

@@ -11,6 +11,7 @@ import { elementTransforms } from '../transform/resolve';
 import { useBoard } from './context';
 import Glyph from './Glyph';
 import JsonField from './JsonField';
+import { pickerSession } from './pickerSession';
 import TransformEditor from './TransformEditor';
 
 function DeleteButton(p: { label: string; onConfirm: () => void }) {
@@ -137,6 +138,7 @@ function RelationInspector(p: { id: string }) {
     return (edge?.relationIds ?? []).filter((id) => id !== p.id);
   });
   const key = (f: string) => `rel:${p.id}:${f}`;
+  const picker = pickerSession();
   const shownColor = (rel: { protocol?: string; color?: string }) => relationColor(rel, s.board()?.edgeColors);
   return (
     <Show when={r()}>
@@ -163,7 +165,8 @@ function RelationInspector(p: { id: string }) {
           <div class="field"><span class="field-label">Colour</span>
             <div class="color-field">
               <input type="color" aria-label="Arrow colour" value={pickerValue(shownColor(rel()))}
-                onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { color: e.currentTarget.value } }, key('color'))} />
+                onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { color: e.currentTarget.value } }, picker.key(key('color')))}
+                onChange={picker.end} onClick={picker.end} />
               <span class="muted small">{rel().color ? 'its own colour' : shownColor(rel()) ? `${rel().protocol} colour` : 'no colour'}</span>
               <Show when={rel().color}>
                 <button class="link" onClick={() => s.edit({ type: 'updateRelation', id: p.id, patch: { color: undefined } })}>
