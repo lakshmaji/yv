@@ -17,6 +17,14 @@ const ARROW_CHOICES: { value: EdgeStyle; label: string; title: string }[] = [
   { value: 'curved', label: 'Curved', title: 'Smooth curves leaving each box square' },
 ];
 
+/** Whether `el` is rendered: neither it nor an ancestor is display: none. */
+function shown(el: Element): boolean {
+  for (let n: Element | null = el; n; n = n.parentElement) {
+    if (getComputedStyle(n).display === 'none') return false;
+  }
+  return true;
+}
+
 export default function ArrangeMenu() {
   const s = useBoard();
   const [open, setOpen] = createSignal(false);
@@ -32,10 +40,12 @@ export default function ArrangeMenu() {
     if (open() && !root.contains(e.target as Node)) setOpen(false);
   };
   const escape = (e: KeyboardEvent) => {
-    if (open() && e.key === 'Escape') {
-      e.stopPropagation();
-      setOpen(false);
-    }
+    if (!open() || e.key !== 'Escape') return;
+    setOpen(false);
+    // Another tab hides the board with CSS but keeps it mounted, and its
+    // Escape (close a dialog, restore a terminal) must not be swallowed by a
+    // menu nobody can see: the menu just closes quietly.
+    if (shown(root)) e.stopPropagation();
   };
   window.addEventListener('pointerdown', outside, true);
   window.addEventListener('keydown', escape, true);
