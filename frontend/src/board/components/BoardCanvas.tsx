@@ -184,6 +184,8 @@ export default function BoardCanvas() {
         return;
       }
     }
+    // No text selection while panning, in WebKit as in Chromium.
+    e.preventDefault();
     const start = { x: e.clientX, y: e.clientY };
     let last = start;
     let moved = false;
@@ -242,6 +244,10 @@ export default function BoardCanvas() {
   const onDragStart = (id: string, e: PointerEvent) => {
     const n = nodeById().get(id);
     if (!n) return;
+    // WebKit (the macOS and Linux webviews) otherwise starts a text selection
+    // or a native drag on the box's name or badge, which cancels the pointer
+    // events: the box never moves and the press ends as a click.
+    e.preventDefault();
     const start = { x: e.clientX, y: e.clientY };
     // Bird's-eye stores its own position, relative to the parent frame, and
     // leaves the levels view's x/y alone.
@@ -260,10 +266,12 @@ export default function BoardCanvas() {
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       if (moved) suppressClick = true;
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   /**
@@ -330,6 +338,7 @@ export default function BoardCanvas() {
   });
 
   const onConnectStart = (from: string, e: PointerEvent) => {
+    e.preventDefault();
     setConnect({ from, to: toWorld(e) });
     const move = (ev: PointerEvent) => setConnect({ from, to: toWorld(ev) });
     const up = (ev: PointerEvent) => {

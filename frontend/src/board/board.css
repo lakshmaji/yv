@@ -177,7 +177,10 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
   border-top: 3px solid var(--node-stroke, var(--kind));
   border-radius: var(--radius);
   color: var(--node-ink, var(--text));
-  cursor: pointer; user-select: none; position: relative; overflow: hidden;
+  /* WebKit honours only the prefixed form: without it a drag on a box's
+     text selects the text instead of moving the box. */
+  cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-user-drag: none;
+  position: relative; overflow: hidden;
 }
 .node-card:hover { border-color: var(--node-stroke, var(--kind)); }
 .node-card.selected { box-shadow: 0 0 0 2px var(--accent); }
@@ -511,3 +514,8 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 /* The toolbar's "Use fill colour" switch. */
 .fill-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; cursor: pointer; user-select: none; color: var(--fg, inherit); }
 .fill-check input { margin: 0; width: auto; accent-color: var(--accent); }
+
+/* Nothing on the canvas is text to select or an image to drag out (WebKit
+   needs the prefixed properties). */
+.board-surface, .board-surface * { -webkit-user-select: none; user-select: none; }
+.board-surface img { -webkit-user-drag: none; }

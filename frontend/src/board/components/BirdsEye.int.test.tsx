@@ -221,6 +221,35 @@ describe("rearranging in bird's-eye", () => {
     expect(after.y - before.y).toBeCloseTo(40 / k, -1);
   });
 
+  // WebKit turns an unprevented press on a box's text into a text selection
+  // or a native drag, which cancels the pointer events: the box never moves.
+  const presses: { name: string; view: 'levels' | 'birdseye'; target: () => HTMLElement }[] = [
+    { name: "a box in bird's-eye", view: 'birdseye', target: () => leaf('checkout-handler')! },
+    { name: "a frame's head in bird's-eye", view: 'birdseye', target: () => head('eks') },
+    { name: 'a box at a level', view: 'levels', target: () => document.querySelector<HTMLElement>('.node-card:not(.ghost)')! },
+  ];
+  it.each(presses)('pressing $name in Edit mode keeps the browser from selecting or dragging it natively', ({ view, target }) => {
+    store.setMode('edit');
+    if (view === 'birdseye') birdseye();
+    const el = target();
+    const notPrevented = fireEvent.pointerDown(el, { button: 0, clientX: 100, clientY: 100 });
+    expect(notPrevented).toBe(false);
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 100 });
+  });
+
+  it('a cancelled drag stops following the pointer', () => {
+    store.setMode('edit');
+    birdseye();
+    const card = leaf('checkout-handler')!;
+    fireEvent.pointerDown(card, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 160, clientY: 130 });
+    const moved = store.board()!.elements.find((e) => e.id === 'checkout-handler')!.birdsEye;
+    expect(moved).toBeDefined();
+    fireEvent.pointerCancel(window, { clientX: 160, clientY: 130 });
+    fireEvent.pointerMove(window, { clientX: 400, clientY: 400 });
+    expect(store.board()!.elements.find((e) => e.id === 'checkout-handler')!.birdsEye).toEqual(moved);
+  });
+
   it('Reset dragged boxes puts every box back, as one undo', () => {
     store.setMode('edit');
     birdseye();
