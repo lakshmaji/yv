@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
+	"strings"
 
 	"yv/internal/models"
 )
@@ -94,6 +96,21 @@ func (v *validator) id(where, id string) bool {
 func (v *validator) text(where, field, s string) {
 	if len(s) > MaxTextLen {
 		v.add("%s: %s is %d bytes, limit %d", where, field, len(s), MaxTextLen)
+	}
+}
+
+// How an arrow may be drawn; empty is always allowed and means the default.
+var (
+	strokeWidths = []string{"bold", "extra"}
+	strokeStyles = []string{"solid", "dashed", "dotted"}
+	edgeStyles   = []string{"straight", "orthogonal", "curved"}
+	arrowHeads   = []string{"none", "arrow", "triangle", "dot", "bar"}
+)
+
+// oneOf checks an optional field against the values it may take.
+func (v *validator) oneOf(where, field, val string, allowed []string) {
+	if val != "" && !slices.Contains(allowed, val) {
+		v.add("%s: %s %q must be one of %s", where, field, val, strings.Join(allowed, ", "))
 	}
 }
 
@@ -219,6 +236,11 @@ func (v *validator) board(b *models.Board) {
 		if r.Color != "" && !colorRe.MatchString(r.Color) {
 			v.add("%s: color %q must be #rgb or #rrggbb", where, r.Color)
 		}
+		v.oneOf(where, "strokeWidth", r.StrokeWidth, strokeWidths)
+		v.oneOf(where, "strokeStyle", r.StrokeStyle, strokeStyles)
+		v.oneOf(where, "edgeStyle", r.EdgeStyle, edgeStyles)
+		v.oneOf(where, "startHead", r.StartHead, arrowHeads)
+		v.oneOf(where, "endHead", r.EndHead, arrowHeads)
 		if r.Route != nil {
 			v.route(where, r.Route)
 		}

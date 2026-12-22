@@ -105,6 +105,19 @@ type BoardRelation struct {
 	Group string `json:"group,omitempty"`
 	// Color overrides the arrow's colour: #rgb or #rrggbb.
 	Color string `json:"color,omitempty"`
+	// StrokeWidth is "" (thin), "bold" or "extra".
+	StrokeWidth string `json:"strokeWidth,omitempty"`
+	// StrokeStyle is "" (dashed when async, else solid), "solid", "dashed"
+	// or "dotted".
+	StrokeStyle string `json:"strokeStyle,omitempty"`
+	// EdgeStyle is this arrow's shape, overriding the board's: "",
+	// "straight", "orthogonal" or "curved".
+	EdgeStyle string `json:"edgeStyle,omitempty"`
+	// StartHead and EndHead are what each end is drawn with: "none",
+	// "arrow", "triangle", "dot" or "bar". Empty is none at the start and
+	// a triangle at the end.
+	StartHead string `json:"startHead,omitempty"`
+	EndHead   string `json:"endHead,omitempty"`
 	// Route is the arrow as the user drew it, instead of the automatic one.
 	Route      *BoardRoute `json:"route,omitempty"`
 	Transforms []Transform `json:"transforms,omitempty"`

@@ -110,7 +110,7 @@ elements:
 relations:
   - { id: r-customer-gateway, from: customer, to: gateway, protocol: https, label: POST /orders, color: "#bc8cff", route: { from: { side: right, at: 0.5 }, via: [{ x: -20, y: -60 }, { x: 20, y: -60 }] } }
   - { id: r-gateway-api, from: gateway, to: api, protocol: http }
-  - { id: r-handler-sso, from: handler, to: sso, protocol: https, label: introspect }
+  - { id: r-handler-sso, from: handler, to: sso, protocol: https, label: introspect, strokeWidth: bold, strokeStyle: dotted, edgeStyle: curved, startHead: dot, endHead: arrow }
   - { id: r-handler-cache, from: handler, to: cache, protocol: redis }
   - { id: r-handler-db, from: handler, to: db, protocol: sql }
   - id: r-handler-events

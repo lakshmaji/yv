@@ -98,6 +98,10 @@ func TestDocumentedExample(t *testing.T) {
 			t.Errorf("%s: mode %q group %q, want %q %q", tc.id, r.Mode, r.Group, tc.mode, tc.group)
 		}
 	}
+	sso := b.Relations[rels["r-handler-sso"]]
+	if sso.StrokeWidth != "bold" || sso.StrokeStyle != "dotted" || sso.EdgeStyle != "curved" || sso.StartHead != "dot" || sso.EndHead != "arrow" {
+		t.Errorf("r-handler-sso look: width %q style %q edge %q heads %q→%q", sso.StrokeWidth, sso.StrokeStyle, sso.EdgeStyle, sso.StartHead, sso.EndHead)
+	}
 	if r := b.Relations[rels["r-handler-events"]]; len(r.Transforms) != 1 || r.Transforms[0].Ops[0].Op != "setField" {
 		t.Errorf("r-handler-events transforms: %+v", r.Transforms)
 	}
