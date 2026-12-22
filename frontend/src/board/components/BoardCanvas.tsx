@@ -396,9 +396,12 @@ export default function BoardCanvas() {
   s.setDropPoint((c) => {
     const r = host.getBoundingClientRect();
     if (c.clientX < r.left || c.clientX > r.right || c.clientY < r.top || c.clientY > r.bottom) return null;
-    // Inside the rectangle but under something else (a dialog, a panel): not a drop.
+    // Inside the rectangle but under something else: not a drop. That is a
+    // dialog laid over the canvas, and equally the panels floating inside it
+    // (colours, legend, zoom): only the drawing surface and its boxes take one.
     const hit = document.elementFromPoint?.(c.clientX, c.clientY);
-    if (hit && !host.contains(hit)) return null;
+    const surface = hit?.closest('.board-surface');
+    if (hit && !(surface && host.contains(surface))) return null;
     const p = toWorld(c);
     if (s.view() !== 'birdseye') return { kind: 'level', at: p };
     // Bird's-eye: inside the innermost frame under the point (frames are

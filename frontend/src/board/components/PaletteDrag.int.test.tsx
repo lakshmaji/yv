@@ -116,6 +116,34 @@ describe('dragging from the palette', () => {
 
 });
 
+describe('what is under a drop', () => {
+  // jsdom has no hit testing: the element "under the pointer" is the test's.
+  let under: () => Element | null = () => null;
+  beforeEach(() => {
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => under() });
+    store.setMode('edit');
+    store.setSelection({ kind: 'element', id: 'customer' });
+  });
+  afterEach(() => {
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+  });
+
+  const cases: { name: string; under: () => Element | null; added: number }[] = [
+    { name: 'the empty canvas takes it', under: () => document.querySelector('.board-surface'), added: 1 },
+    { name: 'a box on the canvas takes it', under: () => document.querySelector('.node-card:not(.ghost)'), added: 1 },
+    { name: 'the box colours panel floating on the canvas refuses it', under: () => document.querySelector('.style-panel'), added: 0 },
+    { name: 'the arrow-colour legend refuses it', under: () => document.querySelector('.board-legend'), added: 0 },
+    { name: 'the zoom and Fit corner refuses it', under: () => document.querySelector('.board-hud'), added: 0 },
+    { name: 'something laid over the canvas from outside refuses it', under: () => document.body, added: 0 },
+  ];
+  it.each(cases)('$name', ({ under: hit, added }) => {
+    expect(hit()).not.toBeNull();
+    under = hit;
+    drag('Redis', [[100, 300], [500, 300]]);
+    expect(redises()).toHaveLength(added);
+  });
+});
+
 describe("dragging from the palette in bird's-eye", () => {
   // The world → screen mapping the overlay draws with, read back off the DOM.
   const camera = () => {
