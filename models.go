@@ -43,6 +43,7 @@ type (
 	BoardElement      = models.BoardElement
 	BoardRelation     = models.BoardRelation
 	BoardPoint        = models.BoardPoint
+	BoardColors       = models.BoardColors
 	BoardPort         = models.BoardPort
 	BoardRoute        = models.BoardRoute
 	Transform         = models.Transform

@@ -40,6 +40,7 @@ relations: []
 | `layout` | | How the bird's-eye view arranges each group's children: `grid` (the default — reading order, packed into rows), `layered-lr` (columns that follow the connections, left to right) or `layered-tb` (rows, top to bottom). See [Arrangement](#arrangement-and-arrows). |
 | `edgeStyle` | | How connections are drawn: `straight` (the default), `orthogonal` (right-angle bends routed around boxes) or `curved`. |
 | `edgeColors` | | `protocol` (the default — each protocol its own colour, with a legend) or `plain` (grey, except relations that set a `color`). |
+| `levelColors` | | Default colours per C4 level: `{ container: { fill: "#a5d8ff", stroke: "#1971c2" } }`. Keys are `context`, `container`, `component`, `code`; `fill` and `stroke` are `#rgb` or `#rrggbb`. Every box at that level without its own colour takes them. |
 | `elements` | yes | The boxes, at every level. |
 | `relations` | yes | Who calls whom. |
 | `transforms` | | Board-wide transforms: they run at every element, first. |
@@ -63,6 +64,8 @@ Keys are the JSON field names, matched case-insensitively.
   w: 200
   h: 96
   birdsEye: { x: 260, y: 0 }   # where you moved it in the bird's-eye view; optional
+  fill: "#ffec99"              # optional: its own background, #rgb or #rrggbb (quote it)
+  stroke: "#e03131"            # optional: its own border
   transforms: [...]
 ```
 
@@ -318,7 +321,9 @@ A board file may have come from anyone, so import validates every axis and
 Also rejected: duplicate ids (elements, relations, workflows, and transforms
 across the whole board), a `parentId`, `from`, `to` or `entry` that names no
 element, a relation from an element to itself, an unknown op, a transform with
-neither ops nor a script, a malformed relation `group` or `color`, an unknown
+neither ops nor a script, a malformed relation `group` or `color`, an element
+`fill` or `stroke` or a `levelColors` entry that is not `#rgb`/`#rrggbb` (or
+names no C4 level), an unknown
 `layout`, `edgeStyle` or `edgeColors`, a `birdsEye` position below 0 or above
 1,000,000, a `route` with an unknown side, an `at` outside 0..1, more than 64
 corners or a corner more than 1,000,000 from the middle, and a `version` this
