@@ -115,6 +115,15 @@ describe('the colour panel', () => {
     expect(fillOf(first)).toBe(kindColor(first));
   });
 
+  it('in icon style the panel offers no background: icons are never filled', () => {
+    const { first } = boxes();
+    store.edit({ type: 'setNodeStyle', style: 'icon' });
+    select(first);
+    expect(screen.queryByRole('radiogroup', { name: 'Background' })).toBeNull();
+    expect(screen.getByRole('radiogroup', { name: 'Stroke' })).not.toBeNull();
+    expect(screen.getByText('Icons are never filled.')).not.toBeNull();
+  });
+
   it('the picker takes any colour, as one undo step however long it is dragged', () => {
     const { first } = boxes();
     select(first);

@@ -48,7 +48,7 @@ export default function Toolbar() {
           title="Icons only, named underneath — like an AWS architecture diagram"
         >◈ Icons</button>
       </div>
-      <label class="fill-check" title="Fill every component with its own colour (containers stay unfilled); a box's own colour still wins">
+      <label class="fill-check" title="Fill every component with its own colour in card style (containers and icons stay unfilled); a box's own colour still wins">
         <input
           type="checkbox"
           checked={!!s.board()?.fillComponents}

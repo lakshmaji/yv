@@ -35,6 +35,16 @@ describe('kind colours', () => {
   });
 });
 
+describe('icon style', () => {
+  // Icons are never filled: no icon-style rule may read the fill variables.
+  const css = readFileSync(new URL('../board.css', import.meta.url), 'utf8');
+  const iconRules: string[] = (css as string).split('}').filter((r) => r.includes("[data-style='icon']"));
+  it('has icon-style rules to check', () => expect(iconRules.length).toBeGreaterThan(3));
+  it.each(['--node-fill', '--node-ink'])('no icon-style rule uses %s', (v) => {
+    expect(iconRules.filter((r) => r.includes(v))).toEqual([]);
+  });
+});
+
 describe('ink on a fill', () => {
   const cases: { fill: string; ink: string }[] = [
     { fill: '#ffffff', ink: '#0d1117' },

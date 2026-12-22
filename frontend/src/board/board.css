@@ -206,15 +206,14 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
   align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center;
 }
 .node-card[data-style='icon'] .node-icon-wrap { position: relative; border-radius: 10px; padding: 2px; }
-/* Icon style: the colours go on the plate behind the icon; the name stays on the canvas. */
 .node-card .node-top, .node-card .node-tech { color: var(--node-muted, var(--muted)); }
 /* The inline ink is for text on the fill; under an icon the name is on the canvas. */
 .node-card[data-style='icon'], .node-card[data-style='icon'] .node-tech { color: var(--text); }
 .node-card[data-style='icon'] .node-tech { color: var(--muted); }
-.node-card[data-style='icon'] .node-icon-wrap { background: var(--node-fill, transparent); box-shadow: 0 0 0 1px var(--node-stroke, transparent); }
-.node-card[data-style='icon'] .badge-lg { min-width: 56px; height: 56px; font-size: 14px; border-radius: 10px; background: var(--node-fill, var(--kind)); color: var(--node-ink, #fff); }
-/* A logo on a coloured plate needs room for the colour to show round it. */
-.node-card[data-style='icon'][style*='--node-fill'] .node-icon-wrap { padding: 5px; }
+/* Icons take no fill (the board's or a box's own): a logo reads best on the
+   canvas. Only a box's own stroke shows, as a ring round the icon. */
+.node-card[data-style='icon'] .node-icon-wrap { box-shadow: 0 0 0 1px var(--node-stroke, transparent); }
+.node-card[data-style='icon'] .badge-lg { min-width: 56px; height: 56px; font-size: 14px; border-radius: 10px; background: var(--kind); color: #fff; }
 .node-card[data-style='icon'] .node-chip { position: absolute; right: -16px; top: -4px; }
 .node-card[data-style='icon'] .node-name { font-size: 12px; max-width: 100%; }
 .node-card[data-style='icon'] .node-tech { font-size: 10px; }
@@ -481,6 +480,7 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 }
 .style-row { display: flex; flex-direction: column; gap: 6px; }
 .style-label { font-size: 11px; color: var(--muted); }
+.style-note { font-size: 12px; color: var(--muted); }
 .style-swatches { display: flex; gap: 5px; align-items: center; }
 .swatch {
   width: 22px; height: 22px; border-radius: 5px; padding: 0; cursor: pointer; position: relative;

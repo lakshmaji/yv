@@ -1,7 +1,8 @@
 // The floating colour panel, Excalidraw style: it appears at the canvas's
 // left edge while a box is selected and colours that one box. Stroke and
 // background each offer a row of swatches, the default (the toolbar's
-// "Fill" colour, or the theme's) and a picker for any colour.
+// "Use fill colour", or the theme's) and a picker for any colour. Icon
+// style takes no fill, so there it offers only the stroke.
 import { createMemo, For, Show } from 'solid-js';
 import type { BoxColors } from '../../types';
 import { getEntry } from '../catalog/registry';
@@ -84,7 +85,10 @@ export default function StylePanel() {
         onWheel={(e) => e.stopPropagation()}
       >
         {row('stroke', 'Stroke', STROKES)}
-        {row('fill', 'Background', FILLS)}
+        {/* Icons take no fill, so in icon style there is no background to pick. */}
+        <Show when={s.board()?.nodeStyle !== 'icon'} fallback={<div class="style-note">Icons are never filled.</div>}>
+          {row('fill', 'Background', FILLS)}
+        </Show>
         <Show when={el()!.fill || el()!.stroke}>
           <button class="link style-reset" onClick={() => s.edit({ type: 'setBoxColors', ids: [el()!.id], fill: null, stroke: null })}
             title="Back to the default colours">Clear my colours</button>

@@ -57,8 +57,8 @@ breadcrumbs and `Esc` go back up.
   the inspector, or **Reset drawn arrows** in Arrange, hands it back to
   automatic. All of it is saved with the board and exported in its YAML.
 - **Box colours.** **Use fill colour** in the toolbar fills every component
-  with its own colour (the one its badge has); containers — boxes that hold
-  other boxes — stay unfilled. Select a box and a floating panel opens at the
+  with its own colour (the one its badge has) in card style; containers —
+  boxes that hold other boxes — and icon style stay unfilled. Select a box and a floating panel opens at the
   canvas's left, Excalidraw style: stroke and background swatches, the
   default, and a picker for any colour override that one box. Text on a light
   fill turns dark so it stays readable. Saved with the board and in its YAML.
