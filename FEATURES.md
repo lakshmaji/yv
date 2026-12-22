@@ -71,6 +71,11 @@ breadcrumbs and `Esc` go back up.
   dashed, dotted — async arrows start dashed), its own shape (straight,
   curved or elbow, whatever the board uses) and the head at each end (none,
   arrow, triangle, dot or bar). Saved with the board and in its YAML.
+  In Edit mode each type has its own points to drag: a straight arrow its
+  two ends, with a faded dot half way that adds a sharp corner; a curved
+  arrow the same, with the dot on the curve and the curve bending smoothly
+  through it; an elbow arrow its ends and a handle on every run. Changing
+  an arrow's type starts it on that type's own path.
 - **Connections** between the two things that actually talk, however deep; at
   higher levels they roll up to the boxes you can see.
 - **Transforms anywhere** — on the board, any box at any level, any connection

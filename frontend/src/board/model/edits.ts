@@ -328,7 +328,23 @@ export function applyEdit(b: Board, op: EditOp): Board {
       const { strokeWidth: w, ...rest } = op.look;
       checkLook({ ...rest, color: op.look.color ?? undefined, strokeStyle: op.look.strokeStyle ?? undefined,
         edgeStyle: op.look.edgeStyle ?? undefined, strokeWidth: w === 'thin' ? undefined : w });
-      return { ...b, relations: b.relations.map((r) => (ids.has(r.id) ? restyle(r, op.look) : r)) };
+      const shapeOf = (r: BoardRelation) => r.edgeStyle ?? b.edgeStyle ?? 'straight';
+      return {
+        ...b,
+        relations: b.relations.map((r) => {
+          if (!ids.has(r.id)) return r;
+          const next = restyle(r, op.look);
+          // A corner means something different in each shape (an elbow's
+          // bend is not a point a curve should pass through), so a new shape
+          // starts from its own path; where the ends were pinned stays.
+          if (shapeOf(next) !== shapeOf(r) && r.route?.via?.length) {
+            const { via: _, ...ends } = r.route;
+            if (ends.from || ends.to) next.route = ends;
+            else delete next.route;
+          }
+          return next;
+        }),
+      };
     }
 
     case 'deleteRelation':

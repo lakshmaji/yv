@@ -78,6 +78,24 @@ describe('applyEdit succeeds', () => {
       check: (b) => expect(b.relations.find((x) => x.id === 'r-repo-db')).toMatchObject({ strokeWidth: 'bold', endHead: 'dot', startHead: 'arrow' }),
     },
     {
+      name: 'setArrowStyle: a new shape drops the corners, keeps the pinned ends',
+      prep: { type: 'setRoute', id: 'r-repo-db', route: { from: { side: 'right', at: 0.5 }, via: [{ x: 10, y: 20 }, { x: 30, y: 20 }] } },
+      op: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { edgeStyle: 'curved' } },
+      check: (b) => expect(b.relations.find((r) => r.id === 'r-repo-db')!.route).toEqual({ from: { side: 'right', at: 0.5 } }),
+    },
+    {
+      name: 'setArrowStyle: a new shape with nothing pinned drops the route',
+      prep: { type: 'setRoute', id: 'r-repo-db', route: { via: [{ x: 10, y: 20 }] } },
+      op: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { edgeStyle: 'orthogonal' } },
+      check: (b) => expect('route' in b.relations.find((r) => r.id === 'r-repo-db')!).toBe(false),
+    },
+    {
+      name: "setArrowStyle: naming the shape it already has keeps the corners",
+      prep: { type: 'setRoute', id: 'r-repo-db', route: { via: [{ x: 10, y: 20 }] } },
+      op: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { edgeStyle: 'straight', strokeWidth: 'bold' } },
+      check: (b) => expect(b.relations.find((r) => r.id === 'r-repo-db')!.route).toEqual({ via: [{ x: 10, y: 20 }] }),
+    },
+    {
       name: 'setLook fillComponents turns the board fill on',
       op: { type: 'setLook', fillComponents: true },
       check: (b) => expect(b.fillComponents).toBe(true),

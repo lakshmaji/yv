@@ -9,7 +9,7 @@ import { getEntry } from '../catalog/registry';
 import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera } from '../render/camera';
 import { chooseRenderMode } from '../render/detect';
 import {
-  dragSegment, insertCorner, isHorizontal, midpoints, moveCorner, moveEnd, nearestSpan, removeCorner, routeOf,
+  dragSegment, insertCorner, isHorizontal, moveCorner, spanAt, spanMidpoints, moveEnd, nearestSpan, removeCorner, routeOf,
   type EdgeEdit, type Pins,
 } from '../render/connector';
 import { center, type Point } from '../render/geometry';
@@ -175,7 +175,7 @@ export default function BoardCanvas() {
         const ed = hit.edit;
         s.setSelection({ kind: 'relation', id: ed.relationId });
         const at = toWorld(e);
-        const i = nearestSpan(ed.controls, at);
+        const i = ed.style === 'orthogonal' ? nearestSpan(ed.controls, at) : spanAt(ed.controls, ed.path, at);
         if (ed.style === 'orthogonal') dragRoute(e, ed, (d) => dragSegment(ed.controls, i, d, ed.a, ed.b), { from: true, to: true });
         else {
           const withCorner = insertCorner(ed.controls, i, at);
@@ -304,7 +304,7 @@ export default function BoardCanvas() {
   const onInsertDown = (i: number, e: PointerEvent) => {
     const ed = editing();
     if (!ed || e.button !== 0) return;
-    const withCorner = insertCorner(ed.controls, i, midpoints(ed.controls)[i]);
+    const withCorner = insertCorner(ed.controls, i, spanMidpoints(ed.controls, ed.path)[i]);
     dragRoute(e, ed, (_, p) => moveCorner(withCorner, i + 1, p), ed.pins);
   };
   const onCornerRemove = (i: number) => {
@@ -447,7 +447,7 @@ export default function BoardCanvas() {
               when={ed().style === 'orthogonal'}
               fallback={
                 <>
-                  <For each={midpoints(ed().controls)}>
+                  <For each={spanMidpoints(ed().controls, ed().path)}>
                     {(p, i) => (
                       <div
                         class="route-handle route-insert"

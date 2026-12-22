@@ -453,23 +453,26 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .node-card[data-style='icon'].linked:not(.selected) { box-shadow: none; }
 .node-card[data-style='icon'].linked:not(.selected) .node-icon-wrap { box-shadow: 0 0 0 2px var(--accent); border-radius: 8px; }
 
-/* The grip on a selected arrow (Edit mode): drag to bend, double-click to straighten. */
-/* A selected arrow's handles, in Edit mode: on screen, over the canvas. */
+/* A selected arrow's handles, in Edit mode, Excalidraw style: circles for
+   the points that are there (ends, corners, an elbow's runs), faded dots
+   for where a point can be added. */
 .route-handles { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .route-handle {
   position: absolute; pointer-events: auto; touch-action: none; box-sizing: border-box;
-  width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
   background: var(--bg); border: 2px solid var(--accent); cursor: grab;
 }
-.route-handle:active { cursor: grabbing; }
-/* A run's handle is a bar along the run, moved square to it. */
-.route-segment { width: 8px; height: 18px; margin: -9px 0 0 -4px; border-radius: 3px; cursor: ew-resize; }
-.route-segment.across { width: 18px; height: 8px; margin: -4px 0 0 -9px; cursor: ns-resize; }
-.route-corner { border-radius: 50%; background: var(--accent); }
-.route-insert { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; opacity: 0.6; }
-.route-insert:hover { opacity: 1; }
-.route-end { border-radius: 2px; border-color: var(--muted); }
-.route-end.pinned { border-color: var(--accent); background: var(--accent); }
+.route-handle:hover { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent); }
+.route-handle:active { cursor: grabbing; box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent); }
+/* An elbow's run moves square to itself. */
+.route-segment { cursor: ew-resize; }
+.route-segment.across { cursor: ns-resize; }
+.route-insert {
+  width: 12px; height: 12px; margin: -6px 0 0 -6px; border: none;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.route-insert:hover { background: color-mix(in srgb, var(--accent) 75%, transparent); }
+.route-end.pinned { background: color-mix(in srgb, var(--accent) 35%, var(--bg)); }
 
 /* Floating colour panel (Excalidraw style), at the canvas's left edge. */
 .style-panel {

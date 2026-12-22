@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  dragSegment, insertCorner, isHorizontal, midpoints, moveCorner, moveEnd, nearestSpan, removeCorner, routeOf, snapToBox,
+  dragSegment, insertCorner, isHorizontal, midpoints, spanAt, spanMidpoints, moveCorner, moveEnd, nearestSpan, removeCorner, routeOf, snapToBox,
 } from './connector';
 import type { Point, Rect } from './geometry';
 import { midpointOf, throughOrthogonal } from './route';
@@ -75,6 +75,42 @@ describe('corners', () => {
   it('midpoints sit half way along each span', () => {
     expect(midpoints(line)).toEqual([{ x: 25, y: 25 }, { x: 75, y: 25 }]);
   });
+});
+
+describe('on the line as drawn', () => {
+  // A half circle from (0,0) to (100,0) bulging down to y=50, through (50,50).
+  const arc: Point[] = Array.from({ length: 25 }, (_, k) => {
+    const a = Math.PI - (k / 24) * Math.PI;
+    return { x: 50 + 50 * Math.cos(a), y: 50 * Math.sin(a) };
+  });
+  const ends = [arc[0], arc[24]];
+  const through = [arc[0], arc[12], arc[24]];
+  const onArc = (p: Point) => Math.abs(Math.hypot(p.x - 50, p.y) - 50) < 0.5;
+  const line: Point[] = [{ x: 0, y: 0 }, { x: 50, y: 50 }, { x: 100, y: 0 }];
+
+  const mids: { name: string; controls: Point[]; path: Point[]; check: (ps: Point[]) => void }[] = [
+    { name: 'a straight arrow: its chord midpoints', controls: line, path: line, check: (ps) => expect(ps).toEqual(midpoints(line)) },
+    { name: 'a curve: the midpoint is on the curve, not the chord', controls: ends, path: arc, check: (ps) => {
+      expect(ps).toHaveLength(1);
+      expect(onArc(ps[0])).toBe(true);
+      expect(ps[0].y).toBeGreaterThan(45);
+    } },
+    { name: 'a curve with a corner: one point on each half', controls: through, path: arc, check: (ps) => {
+      expect(ps).toHaveLength(2);
+      expect(ps.every(onArc)).toBe(true);
+      expect(ps[0].x).toBeLessThan(50);
+      expect(ps[1].x).toBeGreaterThan(50);
+    } },
+    { name: 'no path yet: the chord', controls: ends, path: [], check: (ps) => expect(ps).toEqual(midpoints(ends)) },
+  ];
+  it.each(mids)('$name', ({ controls, path, check }) => check(spanMidpoints(controls, path)));
+
+  const spans: { name: string; p: Point; want: number }[] = [
+    // Nearer the chord of the second span, but on the first half of the curve.
+    { name: 'the first half of the curve', p: { x: 20, y: 42 }, want: 0 },
+    { name: 'the second half of the curve', p: { x: 85, y: 36 }, want: 1 },
+  ];
+  it.each(spans)('a press on $name grabs span $want', ({ p, want }) => expect(spanAt(through, arc, p)).toBe(want));
 });
 
 describe('ends', () => {
