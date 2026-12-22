@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { applyHighlight } from './highlight';
 import { distanceToSegment, edgeAt } from './hit';
 import type { Scene, SceneEdge } from './scene';
 
@@ -24,10 +25,30 @@ describe('edgeAt', () => {
   const cases = [
     { y: 1, want: 'top' },
     { y: 18, want: 'bottom' },
-    { y: 10, want: 'top' },
+    // Half way between: the one drawn later, which is on top.
+    { y: 10, want: 'bottom' },
     { y: 60, want: null },
   ];
   it.each(cases)('y=$y → $want', ({ y, want }) => expect(edgeAt(scene, { x: 50, y }, 10)?.key ?? null).toBe(want));
+});
+
+describe('edgeAt on a run two arrows share', () => {
+  // Two arrows along the very same line: whichever is painted on top is the
+  // one a press grabs, and selecting one paints it on top.
+  const shared = (key: string): SceneEdge => ({
+    key, from: 'a', to: 'b', a: { x: 0, y: 0 }, b: { x: 100, y: 0 }, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }], label: '', async: false, external: false, relationIds: [key], active: false,
+    look: { width: 'thin', dash: 'solid', start: 'none', end: 'triangle', round: false },
+  });
+  const both = { edges: [shared('A'), shared('B')], nodes: [] } as unknown as Scene;
+  const cases: { name: string; lit: string | null; want: string }[] = [
+    { name: 'nothing selected: the later one', lit: null, want: 'B' },
+    { name: 'A selected: A', lit: 'A', want: 'A' },
+    { name: 'B selected: B', lit: 'B', want: 'B' },
+  ];
+  it.each(cases)('$name', ({ lit, want }) => {
+    const sc = applyHighlight(both, lit ? { edges: new Set([lit]), nodes: new Set() } : null);
+    expect(edgeAt(sc, { x: 50, y: 1 }, 8)?.key).toBe(want);
+  });
 });
 
 describe('edgeAt on a bent path', () => {

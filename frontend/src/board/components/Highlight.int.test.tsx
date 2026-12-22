@@ -50,12 +50,12 @@ function camera() {
   return { tx, ty, k };
 }
 
-/** Clicks the canvas background at the middle of the arrow standing for relationId. */
-function clickArrow(relationId: string) {
+/** Clicks the canvas background `t` of the way along the arrow standing for relationId. */
+function clickArrow(relationId: string, t = 0.5) {
   const b = store.board()!;
   const sc = store.view() === 'birdseye' ? buildBirdsEyeScene(b, store.hierarchy()) : buildScene(b, store.hierarchy(), store.focus());
   const e = sc.edges.find((x) => x.relationIds.includes(relationId))!;
-  const mid = pointAlong(e.points, 0.5);
+  const mid = pointAlong(e.points, t);
   const c = camera();
   const at = { clientX: mid.x * c.k + c.tx, clientY: mid.y * c.k + c.ty };
   const surface = document.querySelector<HTMLElement>('.board-surface')!;
@@ -83,7 +83,9 @@ describe('clicking an arrow', () => {
 
   it("works in bird's-eye, down to arrows between leaves", () => {
     store.setView('birdseye');
-    clickArrow('r-repo-rds');
+    // Off its middle: there it crosses r-handler-sqs, which is drawn on top
+    // and so is what a press there grabs.
+    clickArrow('r-repo-rds', 0.4);
     expect(store.selection()).toEqual({ kind: 'relation', id: 'r-repo-rds' });
     const r = store.board()!.relations.find((x) => x.id === 'r-repo-rds')!;
     expect(linked()).toEqual([r.from, r.to].sort());
