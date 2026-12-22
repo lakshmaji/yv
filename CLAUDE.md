@@ -293,6 +293,9 @@ namespace. A new bound type needs an alias there and a mirror in
   per-frame (progress, lit lanes, selection) out of the routing inputs or
   the cache never hits. A relation's `color` lands in an inline style (the
   legend), so it is validated as #rgb/#rrggbb in Go and in `updateRelation`.
+  Box colours (`fill`/`stroke`, `levelColors`) are inline styles too: validated
+  in Go, in the edit ops, and again in `render/boxColors.ts`, the only place
+  that turns them into CSS.
   A hand-drawn `route` is relative (pinned ends as side + fraction, corners
   from the boxes' midpoint) so it survives the boxes moving; editing
   (`render/connector.ts`) works on absolute controls and converts back with
