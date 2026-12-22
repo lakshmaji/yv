@@ -288,6 +288,15 @@ func (a *App) SaveSettings(s models.Settings) string {
 	return "ok"
 }
 
+// SaveBoardCollapsed persists which Board panels are folded, and only that.
+// Returns "ok" or "error: …".
+func (a *App) SaveBoardCollapsed(sides []string) string {
+	if err := a.set.SaveBoardCollapsed(sides); err != nil {
+		return "error: " + err.Error()
+	}
+	return "ok"
+}
+
 // --- Peer sharing ---
 
 // StartDiscovery begins advertising this instance and looking for others on the

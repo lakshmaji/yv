@@ -16,7 +16,8 @@
 /* A folded panel gives its whole column back to the canvas. */
 .board-view.collapse-left { --board-left: 0px; }
 .board-view.collapse-right { --board-right: 0px; }
-.board-side[hidden] { display: none; }
+/* Both set display: flex, which would otherwise outrank [hidden]. */
+.board-side[hidden], .inspector[hidden] { display: none; }
 /* Pinned to their columns, so a folded neighbour cannot shift them. */
 .board-view > .board-center { grid-column: 2; }
 .board-view > .inspector { grid-column: 3; }
@@ -133,7 +134,10 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .crumb:hover { background: var(--card); color: var(--text); }
 .crumb.current { color: var(--text); font-weight: 600; }
 .crumb-sep { color: var(--muted); }
-.board-toolbar { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+/* Wraps when the centre column is narrow (1200px with both side panels
+   open) instead of running under the inspector. nowrap is for the buttons
+   only: inherited, it would also keep the Arrange menu's help on one line. */
+.board-toolbar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .board-toolbar button { white-space: nowrap; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-right: 6px; }
 .seg button { font: inherit; background: none; border: none; color: var(--muted); padding: 3px 10px; cursor: pointer; }
@@ -481,9 +485,12 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .route-insert:hover { background: color-mix(in srgb, var(--accent) 75%, transparent); }
 .route-end.pinned { background: color-mix(in srgb, var(--accent) 35%, var(--bg)); }
 
-/* Floating colour panel (Excalidraw style), at the canvas's left edge. */
+/* Floating colour panel (Excalidraw style), at the canvas's left edge. The
+   canvas clips what overflows it, so on a short canvas (a 600px window with
+   the replay dock open) the panel scrolls rather than losing its last rows. */
 .style-panel {
   position: absolute; top: 12px; left: 12px; z-index: 6; width: 262px;
+  max-height: calc(100% - 24px); overflow-y: auto;
   display: flex; flex-direction: column; gap: 10px; padding: 12px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
@@ -504,6 +511,8 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .swatch-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
 .swatch-custom { overflow: hidden; outline: 1px dashed var(--muted); outline-offset: 1px; }
 .swatch-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+/* The input is transparent, and its own focus ring with it: the swatch shows focus instead. */
+.swatch-custom:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .style-reset { align-self: flex-start; font-size: 12px; }
 /* Icon buttons for the arrow panel's choices, Excalidraw style. */
 .style-choices { display: flex; gap: 6px; }

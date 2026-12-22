@@ -1,0 +1,42 @@
+// What jsdom cannot show: board.css rules whose effect is layout or focus.
+// The rules are asserted as written; what they do was checked in WebKit.
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error: the frontend has no Node types; vitest runs on Node, and
+// a ?raw import of a .css file comes back empty under vitest.
+import { readFileSync } from 'node:fs';
+
+const css: string = readFileSync(new URL('./board.css', import.meta.url), 'utf8');
+
+/** The declarations of every rule whose selector list is exactly `selector`, merged in source order. */
+function rule(selector: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (m[1].trim().replace(/\s+/g, ' ') !== selector) continue;
+    for (const d of m[2].split(';')) {
+      const i = d.indexOf(':');
+      if (i > 0) out.set(d.slice(0, i).trim(), d.slice(i + 1).trim());
+    }
+  }
+  return out;
+}
+
+describe('board.css', () => {
+  const cases: { name: string; selector: string; property: string; want: string | undefined }[] = [
+    // At 1200px the centre column is narrower than the toolbar: it wraps rather than run under the inspector.
+    { name: 'the toolbar wraps', selector: '.board-toolbar', property: 'flex-wrap', want: 'wrap' },
+    { name: 'the toolbar may shrink below its content', selector: '.board-toolbar', property: 'min-width', want: '0' },
+    // Inherited nowrap would also keep the Arrange menu's help text on one line.
+    { name: 'the toolbar does not stop its text wrapping', selector: '.board-toolbar', property: 'white-space', want: undefined },
+    { name: 'a toolbar button stays on one line', selector: '.board-toolbar button', property: 'white-space', want: 'nowrap' },
+    // The canvas clips: on a short one the arrow panel's last rows (the end heads) would be cut off.
+    { name: 'a floating panel fits the canvas', selector: '.style-panel', property: 'max-height', want: 'calc(100% - 24px)' },
+    { name: 'a floating panel scrolls when it does not', selector: '.style-panel', property: 'overflow-y', want: 'auto' },
+    // The picker inside is transparent, so its focus ring is too.
+    // .inspector is display: flex, which outranks the user agent's [hidden].
+    { name: 'a folded inspector is not displayed', selector: '.board-side[hidden], .inspector[hidden]', property: 'display', want: 'none' },
+    { name: 'a focused custom colour swatch is ringed', selector: '.swatch-custom:focus-within', property: 'outline', want: '2px solid var(--accent)' },
+  ];
+  it.each(cases)('$name', ({ selector, property, want }) => {
+    expect(rule(selector).get(property)).toBe(want);
+  });
+});

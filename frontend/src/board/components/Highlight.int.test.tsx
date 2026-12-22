@@ -50,12 +50,12 @@ function camera() {
   return { tx, ty, k };
 }
 
-/** Clicks the canvas background at the middle of the arrow standing for relationId. */
-function clickArrow(relationId: string) {
+/** Clicks the canvas background `t` of the way along the arrow standing for relationId. */
+function clickArrow(relationId: string, t = 0.5) {
   const b = store.board()!;
   const sc = store.view() === 'birdseye' ? buildBirdsEyeScene(b, store.hierarchy()) : buildScene(b, store.hierarchy(), store.focus());
   const e = sc.edges.find((x) => x.relationIds.includes(relationId))!;
-  const mid = pointAlong(e.points, 0.5);
+  const mid = pointAlong(e.points, t);
   const c = camera();
   const at = { clientX: mid.x * c.k + c.tx, clientY: mid.y * c.k + c.ty };
   const surface = document.querySelector<HTMLElement>('.board-surface')!;
@@ -83,11 +83,23 @@ describe('clicking an arrow', () => {
 
   it("works in bird's-eye, down to arrows between leaves", () => {
     store.setView('birdseye');
-    clickArrow('r-repo-rds');
+    // Off its middle: there it crosses r-handler-sqs, which is drawn on top
+    // and so is what a press there grabs.
+    clickArrow('r-repo-rds', 0.4);
     expect(store.selection()).toEqual({ kind: 'relation', id: 'r-repo-rds' });
     const r = store.board()!.relations.find((x) => x.id === 'r-repo-rds')!;
     expect(linked()).toEqual([r.from, r.to].sort());
     // Frames stay as they are.
+    expect(document.querySelectorAll('.node-group.dim').length).toBe(0);
+  });
+
+  it("in bird's-eye, a frame at one end is ringed, not dimmed", () => {
+    store.setView('birdseye');
+    store.edit({ type: 'addRelation', relation: { id: 'r-customer-shop', from: 'customer', to: 'shop' } });
+    clickArrow('r-customer-shop');
+    expect(store.selection()).toEqual({ kind: 'relation', id: 'r-customer-shop' });
+    expect(card('shop').classList.contains('node-group')).toBe(true);
+    expect(linked()).toEqual(['customer', 'shop']);
     expect(document.querySelectorAll('.node-group.dim').length).toBe(0);
   });
 
@@ -210,6 +222,57 @@ describe('drawing an arrow by hand', () => {
     expect(routeOf('r-customer-dns')).toBeUndefined();
   });
 
+  // The same edits without a pointer: every handle is a focusable button.
+  it('the keyboard draws it too: Enter adds a corner, arrows move it and keep focus, Delete removes it', () => {
+    store.setMode('edit');
+    store.setView('birdseye');
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    const all = [...document.querySelectorAll<HTMLElement>('.route-handle')];
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((h) => h.tabIndex === 0)).toBe(true);
+
+    handles('insert')[0].focus();
+    // Not prevented by the board: it is the handle's, and only the handle's.
+    expect(fireEvent.keyDown(document.activeElement!, { key: 'Enter' })).toBe(false);
+    expect(routeOf('r-customer-dns')!.via).toHaveLength(1);
+    const before = routeOf('r-customer-dns')!.via![0];
+
+    const corner = handles('corner')[0];
+    corner.focus();
+    const x0 = at(corner).clientX;
+    fireEvent.keyDown(corner, { key: 'ArrowRight' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(corner);
+    expect(routeOf('r-customer-dns')!.via![0].x - before.x).toBeCloseTo(16, 0);
+    expect(at(corner).clientX - x0).toBeCloseTo(16 * camera().k, 0);
+
+    fireEvent.keyDown(corner, { key: 'Delete' });
+    expect(routeOf('r-customer-dns')).toBeUndefined();
+    // Delete took the corner, not the arrow.
+    expect(store.board()!.relations.some((r) => r.id === 'r-customer-dns')).toBe(true);
+    expect(store.selection()).toEqual({ kind: 'relation', id: 'r-customer-dns' });
+  });
+
+  // Moving an end run gives it a stub, which renumbers the runs after it:
+  // focus has to follow the run that moved, not stay on its old slot.
+  it('arrow keys on a bent run keep focus on that run as it moves', () => {
+    store.edit({ type: 'setLook', edgeStyle: 'orthogonal' });
+    store.setMode('edit');
+    store.setView('birdseye');
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    const run = handles('segment')[0];
+    const across = run.classList.contains('across');
+    const key = across ? 'ArrowDown' : 'ArrowRight';
+    const coord = (h: HTMLElement) => (across ? at(h).clientY : at(h).clientX);
+    const start = coord(run);
+    run.focus();
+    fireEvent.keyDown(run, { key });
+    fireEvent.keyDown(document.activeElement!, { key });
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.classList.contains('route-segment')).toBe(true);
+    expect(coord(focused) - start).toBeCloseTo(16 * camera().k, 0);
+  });
+
   // Excalidraw's three arrow types, each with its own points to drag.
   const types: { style: EdgeStyle; check: () => void }[] = [
     { style: 'straight', check: () => {
@@ -281,6 +344,24 @@ describe('drawing an arrow by hand', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Arrange ▾' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reset drawn arrows' }));
     expect(store.board()!.relations.some((r) => r.route)).toBe(false);
+  });
+
+  // A line standing for several connections has nothing to drag: the inspector says where one can be drawn.
+  const hints: { name: string; view: 'levels' | 'birdseye'; rolledUp: boolean; drag: boolean }[] = [
+    { name: 'a line of its own, in levels, can be dragged', view: 'levels', rolledUp: false, drag: true },
+    { name: 'a rolled-up line, in levels, cannot', view: 'levels', rolledUp: true, drag: false },
+    { name: 'the same connection, in bird\'s-eye, can', view: 'birdseye', rolledUp: true, drag: true },
+  ];
+  it.each(hints)('inspector hint: $name', ({ view, rolledUp, drag }) => {
+    // Customer → Route 53 is drawn alone at the top; a second line into the
+    // Shop Platform rolls both into one Customer → Shop Platform line.
+    if (rolledUp) store.edit({ type: 'addRelation', relation: { id: 'r-customer-cdn', from: 'customer', to: 'cloudfront' } });
+    expect(buildScene(store.board()!, store.hierarchy(), null).edges.find((e) => e.relationIds.includes('r-customer-dns'))!.relationIds.length)
+      .toBe(rolledUp ? 2 : 1);
+    store.setView(view);
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    expect(screen.queryByText(/drag this arrow's line/) !== null).toBe(drag);
+    expect(screen.queryByText(/open a box, or switch to Bird's-eye/) !== null).toBe(!drag);
   });
 
   const edits: { name: string; view: 'levels' | 'birdseye'; run: () => void }[] = (['levels', 'birdseye'] as const).flatMap((view) => [

@@ -114,6 +114,11 @@ func TestImportBoardOutcomes(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("id: x\nname: X\nversion: 1\nelements: [{id: a, level: nope, name: A}]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A file from a newer build: a key this one has no field for.
+	newer := filepath.Join(dir, "newer.yaml")
+	if err := os.WriteFile(newer, []byte("id: x\nname: X\nversion: 1\nshadows: true\nelements: [{id: a, level: context, name: A}]\nrelations: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name      string
 		d         fakeDialogs
@@ -123,6 +128,7 @@ func TestImportBoardOutcomes(t *testing.T) {
 		{name: "cancelled", d: fakeDialogs{}},
 		{name: "dialog failed", d: fakeDialogs{err: errors.New("boom")}, wantErr: "boom"},
 		{name: "invalid file", d: fakeDialogs{open: bad}, wantErr: `level "nope"`},
+		{name: "unknown key refused, not dropped", d: fakeDialogs{open: newer}, wantErr: `unknown field "shadows"`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -217,6 +223,38 @@ func TestBoardSnapshotCorruptOnDisk(t *testing.T) {
 	matches, _ := filepath.Glob(path + ".corrupt-*")
 	if len(matches) != 1 {
 		t.Errorf("corrupt snapshot kept aside %d times, want 1", len(matches))
+	}
+}
+
+// A session that could not open the snapshot moves it aside before its first
+// save, so the save cannot replace boards it never read.
+func TestBoardSnapshotSetAsideBeforeSave(t *testing.T) {
+	a := newBoardApp(t, &fakeDialogs{})
+	if got := a.SaveBoardSnapshot(snapshotB64(t, "newer")); got != "ok" {
+		t.Fatal(got)
+	}
+	notice, err := a.SetAsideBoardSnapshot("schema v12")
+	if err != nil || !strings.Contains(notice, "kept as") {
+		t.Fatalf("SetAsideBoardSnapshot = %q, %v; want a notice naming the kept file", notice, err)
+	}
+	if got := a.SaveBoardSnapshot(snapshotB64(t, "empty")); got != "ok" {
+		t.Fatal(got)
+	}
+	cfg, _ := os.UserConfigDir()
+	path := filepath.Join(cfg, "yv", board.SnapshotFileName)
+	matches, _ := filepath.Glob(path + ".corrupt-*")
+	if len(matches) != 1 {
+		t.Fatalf("snapshot kept aside %d times, want 1", len(matches))
+	}
+	kept, err := os.ReadFile(matches[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if base64.StdEncoding.EncodeToString(kept) != snapshotB64(t, "newer") {
+		t.Error("the kept file is not the snapshot that was on disk")
+	}
+	if got := a.LoadBoardSnapshot(); got.Data != snapshotB64(t, "empty") {
+		t.Error("the new session's save did not land")
 	}
 }
 

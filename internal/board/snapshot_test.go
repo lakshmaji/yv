@@ -181,3 +181,50 @@ func TestStoreConcurrentSaves(t *testing.T) {
 	}
 	t.Error("final snapshot is none of the saved payloads")
 }
+
+func TestStoreSetAside(t *testing.T) {
+	good := makeArchive(t, map[string]string{"pgdata/PG_VERSION": "17"})
+	tests := []struct {
+		name       string
+		onDisk     []byte // nil = no file
+		wantNotice string
+	}{
+		{name: "nothing stored is nothing to move", onDisk: nil, wantNotice: ""},
+		{
+			name:       "a stored snapshot is kept beside, not replaced",
+			onDisk:     good,
+			wantNotice: "the board database could not be opened (schema v12); it was kept as ",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s, dir := testStore(t)
+			path := filepath.Join(dir, SnapshotFileName)
+			if tc.onDisk != nil {
+				if err := os.WriteFile(path, tc.onDisk, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			notice, err := s.SetAside("schema v12")
+			if err != nil {
+				t.Fatalf("SetAside = %v", err)
+			}
+			if tc.wantNotice == "" {
+				if notice != "" {
+					t.Errorf("notice = %q, want none", notice)
+				}
+				return
+			}
+			if !strings.HasPrefix(notice, tc.wantNotice) {
+				t.Errorf("notice = %q, want prefix %q", notice, tc.wantNotice)
+			}
+			kept, err := os.ReadFile(path + ".corrupt-1700000000")
+			if err != nil || !bytes.Equal(kept, tc.onDisk) {
+				t.Errorf("snapshot not kept aside intact: %v", err)
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Errorf("snapshot still in place: %v", err)
+			}
+		})
+	}
+}

@@ -12,7 +12,9 @@ package settings
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -102,7 +104,8 @@ func (s *Store) Get() models.Settings {
 	return Normalize(s.load())
 }
 
-// Save validates, normalises, and persists the settings, then updates the
+// Save validates, normalises, and persists the settings — every field but
+// BoardCollapsed, which keeps its stored value — then updates the
 // hot-path mirrors and notifies observers. The mirrors are updated before the
 // lock is released, so by the time Save returns a disabled collector has
 // already stopped.
@@ -114,6 +117,10 @@ func (s *Store) Save(in models.Settings) (models.Settings, error) {
 	next := Normalize(in)
 
 	s.mu.Lock()
+	// The folded Board panels are owned by SaveBoardCollapsed. The Settings
+	// dialog does not know them, so taking them from the payload would unfold
+	// every panel each time an unrelated setting is saved.
+	next.BoardCollapsed = NormalizeBoardCollapsed(s.load().BoardCollapsed)
 	if err := s.write(next); err != nil {
 		s.mu.Unlock()
 		return models.Settings{}, err
@@ -158,19 +165,31 @@ func (s *Store) notify(cur models.Settings) {
 // Normalize turns into the defaults — settings are a convenience, never a
 // hard dependency. Callers must hold s.mu.
 func (s *Store) load() models.Settings {
+	cur, _ := s.loadStrict()
+	return cur
+}
+
+// loadStrict reads the settings file for a read-modify-write. A missing file
+// is a first run and yields a zero Settings; any other read or decode failure
+// is returned, because writing back over a file that could not be read would
+// replace the user's settings with defaults. Callers must hold s.mu.
+func (s *Store) loadStrict() (models.Settings, error) {
 	path, err := storePath()
 	if err != nil {
-		return models.Settings{}
+		return models.Settings{}, err
 	}
 	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return models.Settings{}, nil
+	}
 	if err != nil {
-		return models.Settings{}
+		return models.Settings{}, fmt.Errorf("read settings: %w", err)
 	}
 	var cur models.Settings
 	if err := json.Unmarshal(raw, &cur); err != nil {
-		return models.Settings{}
+		return models.Settings{}, fmt.Errorf("decode settings: %w", err)
 	}
-	return cur
+	return cur, nil
 }
 
 // write persists the settings with owner-only permissions.
@@ -363,24 +382,4 @@ func ValidateDroneVariant(id string) error {
 		}
 	}
 	return nil
-}
-
-// BoardSides are the Board tab's collapsible panels, in canonical order.
-var BoardSides = []string{"left", "right", "bottom"}
-
-// NormalizeBoardCollapsed keeps the known sides, once each, in BoardSides
-// order. Unlike NormalizePanels, empty stays empty: nothing collapsed is the
-// default, so a stale or hand-edited value can only ever show more.
-func NormalizeBoardCollapsed(sides []string) []string {
-	seen := make(map[string]bool, len(sides))
-	for _, s := range sides {
-		seen[s] = true
-	}
-	var out []string
-	for _, s := range BoardSides {
-		if seen[s] {
-			out = append(out, s)
-		}
-	}
-	return out
 }

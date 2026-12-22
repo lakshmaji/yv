@@ -56,7 +56,9 @@ breadcrumbs and `Esc` go back up.
   and drag it; a selected arrow shows a handle on each run (bent arrows) or
   each corner, with a "+" half way along each span to add one (straight and
   curved; double-click a corner to remove it), and a handle at each end to
-  drag round its box to any side. Saved per connection; **Reset route** in
+  drag round its box to any side. Every handle also works from the
+  keyboard: Tab to it, arrow keys move it (Shift for one unit), Enter on a
+  "+" adds a corner, Delete removes one. Saved per connection; **Reset route** in
   the inspector, or **Reset drawn arrows** in Arrange, hands it back to
   automatic. All of it is saved with the board and exported in its YAML.
 - **Box colours.** **Use fill colour** in the toolbar fills every component
@@ -66,8 +68,9 @@ breadcrumbs and `Esc` go back up.
   default, and a picker for any colour override that one box. Text on a light
   fill turns dark so it stays readable. Saved with the board and in its YAML.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
-  the rest; select a box to light every arrow in and out of it. `Esc` or a
-  click on empty canvas lets go.
+  the rest; select a box to light every arrow in and out of it. A click on
+  empty canvas lets go of either; `Esc` lets go of an arrow (on a box it goes
+  up a level instead).
 - **Line tool.** In Edit mode a small toolbar at the top of the canvas holds
   Line (`L`): press on a box and drag to another to connect them — in the
   level view or in bird's-eye, where boxes have no connection dot, and onto a

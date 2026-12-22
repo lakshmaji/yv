@@ -133,6 +133,25 @@ describe('replay controls', () => {
     expect(store.timeline().playing).toBe(false);
   });
 
+  // Space on a focused control is that control's own activation; anywhere
+  // else on the board it plays and pauses.
+  const spaces: { name: string; target: () => Element; toggles: boolean }[] = [
+    { name: 'a panel toggle', target: () => screen.getByRole('button', { name: /^Hide the inspector/ }), toggles: false },
+    { name: 'the legend toggle', target: () => document.querySelector('.legend-toggle')!, toggles: false },
+    { name: 'a role=button control', target: () => document.querySelector('.board-canvas')!.appendChild(Object.assign(document.createElement('div'), { role: 'button' })), toggles: false },
+    { name: 'the canvas', target: () => document.querySelector('.board-canvas')!, toggles: true },
+    { name: 'the page', target: () => document.body, toggles: true },
+  ];
+  it.each(spaces)('Space on $name toggles playback=$toggles', async ({ target, toggles }) => {
+    await runCheckout();
+    const el = target();
+    expect(el).toBeTruthy();
+    const playing = store.timeline().playing;
+    // fireEvent returns false when the default (a button's activation) was prevented.
+    expect(fireEvent.keyDown(el, { key: ' ' })).toBe(!toggles);
+    expect(store.timeline().playing).toBe(toggles ? !playing : playing);
+  });
+
   it('clicking a frame in the log jumps to it and shows its packet', async () => {
     await runCheckout();
     const rows = document.querySelectorAll('.frame-log li');
@@ -466,7 +485,7 @@ describe("the user's own components", () => {
 describe('collapsible panels', () => {
   const shown = () => ({
     left: !document.querySelector<HTMLElement>('.board-side')!.hidden,
-    right: !!document.querySelector('.inspector'),
+    right: !document.querySelector<HTMLElement>('.inspector')!.hidden,
     bottom: !!document.querySelector('.replay-dock'),
   });
   const toggle = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -494,6 +513,60 @@ describe('collapsible panels', () => {
     toggle(/Show the replay panel/);
     expect(screen.getByRole('button', { name: 'Step forward' })).toBeTruthy();
     expect(store.activeWorkflow()).toBe(workflow);
+  });
+
+  it('a folded inspector keeps an unsaved JSON draft and its error', async () => {
+    await openSample();
+    store.setSelection({ kind: 'element', id: 'customer' });
+    // Not by label: the error is shown inside the label, which changes its text.
+    const field = () => document.querySelector<HTMLTextAreaElement>('.inspector .json-field')!;
+    fireEvent.focus(field());
+    fireEvent.input(field(), { target: { value: '{"tier": ' } });
+    // Pressing the toggle takes focus from the field, which tries to commit it.
+    fireEvent.blur(field());
+    toggle(/Hide the inspector/);
+    toggle(/Show the inspector/);
+    expect(field().value).toBe('{"tier": ');
+    expect(document.querySelector('.inspector .field-error')).not.toBeNull();
+  });
+
+  // The inspector stays mounted, so its fields must belong to one element:
+  // a draft left on Customer must not show up on — or be committed to — the
+  // next element picked, even one whose props are just as empty.
+  it('a JSON draft and its error stay with their element', async () => {
+    await openSample();
+    store.setSelection({ kind: 'element', id: 'customer' });
+    const field = () => document.querySelector<HTMLTextAreaElement>('.inspector .json-field')!;
+    fireEvent.focus(field());
+    fireEvent.input(field(), { target: { value: '{"tier": ' } });
+    fireEvent.blur(field());
+    expect(document.querySelector('.inspector .field-error')).not.toBeNull();
+    store.setSelection({ kind: 'element', id: 'shop' });
+    expect(field().value).toBe('');
+    expect(document.querySelector('.inspector .field-error')).toBeNull();
+    fireEvent.focus(field());
+    fireEvent.blur(field());
+    expect(store.board()!.elements.find((e) => e.id === 'shop')!.props).toBeUndefined();
+  });
+
+  it('a replay panel unfolded after a jump scrolls to the current frame', async () => {
+    await openSample();
+    await store.runWorkflow(store.activeWorkflow()!);
+    const frames = store.trace()!.frames.length;
+    expect(frames).toBeGreaterThan(10);
+    toggle(/Hide the replay panel/);
+    store.replay({ type: 'jumpTo', index: frames - 1 });
+    // jsdom has no scrollIntoView; record what asks to be scrolled to.
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    try {
+      toggle(/Show the replay panel/);
+      const rows = document.querySelectorAll('.frame-log li');
+      expect(rows[frames - 1].classList.contains('current')).toBe(true);
+      expect(scrolled).toContain(rows[frames - 1]);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 
   it('the boards list comes back when no board is open', async () => {

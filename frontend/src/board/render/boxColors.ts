@@ -57,15 +57,26 @@ export function luminance(c: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+/** WCAG contrast ratio between two #rgb / #rrggbb colours, 1 to 21. */
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** WCAG 2.1 AA for small text: the 11px technology line is small text. */
+const SMALL_TEXT = 4.5;
+const DARK = { ink: '#0d1117', muted: '#424a53' };
+const LIGHT = { ink: '#e6edf3', muted: '#9198a1' };
+
 /**
  * Text on a fill: dark on a light fill, light on a dark one, whichever has
  * the higher contrast, so a pastel card stays readable on the dark theme.
+ * The muted grey is used only where it still reads on the fill; on a
+ * mid-tone (most kind colours) it falls back to the ink.
  */
 export function inkOn(fill: string): { ink: string; muted: string } {
-  const l = luminance(fill);
-  const onDark = (1.05) / (l + 0.05);
-  const onLight = (l + 0.05) / 0.05;
-  return onLight >= onDark ? { ink: '#0d1117', muted: '#424a53' } : { ink: '#e6edf3', muted: '#9198a1' };
+  const { ink, muted } = contrast(DARK.ink, fill) >= contrast(LIGHT.ink, fill) ? DARK : LIGHT;
+  return { ink, muted: contrast(muted, fill) >= SMALL_TEXT ? muted : ink };
 }
 
 /** CSS custom properties for a box: a card, or (group) a bird's-eye frame. */

@@ -179,8 +179,8 @@ as a frame round its children, and arranges them itself:
 - **Drag a box in the bird's-eye view** (Edit mode) and its position is kept as
   `birdsEye`: `x`/`y` from the top-left of its parent frame's contents, or of
   the board at the top level, never negative. Its frame grows to hold it.
-  Boxes you have not moved stay where the layout puts them; **Reset
-  arrangement** hands them all back to it.
+  Boxes you have not moved stay where the layout puts them; **Arrange → Reset
+  dragged boxes** hands them all back to it.
 - `edgeStyle: orthogonal` routes each connection with right-angle bends around
   the boxes in its way; `curved` draws a smooth curve leaving and entering each
   box square on. Packets in a replay follow the drawn path.
@@ -332,15 +332,28 @@ neither ops nor a script, a malformed relation `group` or `color`, a `strokeWidt
 `fill` or `stroke` that is not `#rgb`/`#rrggbb`, an unknown
 `layout`, `edgeStyle` or `edgeColors`, a `birdsEye` position below 0 or above
 1,000,000, a `route` with an unknown side, an `at` outside 0..1, more than 64
-corners or a corner more than 1,000,000 from the middle, and a `version` this
-build does not read.
+corners or a corner more than 1,000,000 from the middle, a `version` this
+build does not read, and a key this build does not know.
+
+That last rule is what keeps an import faithful. Keys match ignoring case, but
+one with no meaning here — a typo, or a field a newer yv added — is refused by
+name rather than dropped, because a board imported without it would say less
+than its file does, and exporting it again would write the reduced board as if
+it were the whole one. So adding a field never needs a new `version`: a build
+that predates the field refuses the file instead of losing it. `version` goes
+up only when an existing key changes what it means.
 
 ## Storage
 
 Boards live in a Postgres database (PGlite) inside the app, saved to
 `board.pgdata.tar.gz` in yv's config directory a moment after each change. A
 snapshot that cannot be read is moved aside to `board.pgdata.tar.gz.corrupt-<time>`
-and yv says so, rather than quietly showing no boards. Past runs of each
+and yv says so, rather than quietly showing no boards. The same happens to one
+that is readable but that this build cannot open — most often a database a
+newer yv has already upgraded: yv says so and starts empty, leaves the file
+alone while you only look, and moves it aside just before the first save, so
+nothing here can replace boards it never read. To go back to it, open the
+newer yv and rename the kept file back to `board.pgdata.tar.gz`. Past runs of each
 workflow are kept there too, so a replay can be reopened later.
 
 Your own components are kept beside it, outside any board:

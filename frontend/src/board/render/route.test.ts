@@ -104,6 +104,15 @@ describe('orthogonal', () => {
     expect(axisAligned(ps)).toBe(true);
     expect(ps[ps.length - 1]).toEqual(portOn(b, 'left'));
   });
+
+  it('boxes strung across the whole board: the elbow, with no search', () => {
+    // Every box on its own grid lines, between two far-apart ends: a full
+    // search would need (2 x 2000)^2 points, gigabytes allocated up front.
+    const a = box(0, 0), b = box(300000, 300000);
+    const stair = Array.from({ length: 1998 }, (_, i) => box(200 + 101 * i, 200 + 61 * i));
+    const ps = orthogonal(a, 'bottom', portOn(a, 'bottom'), b, 'top', portOn(b, 'top'), [...stair, a, b]);
+    expect(ps).toEqual([{ x: 50, y: 60 }, { x: 50, y: 150030 }, { x: 300050, y: 150030 }, { x: 300050, y: 300000 }]);
+  });
 });
 
 describe('curved', () => {
@@ -285,12 +294,20 @@ describe('nudge', () => {
     expect((ya + yb) / 2).toBe(50);
   });
 
-  it('many shared runs stay within the margin', () => {
+  // A* keeps a path MARGIN / 2 (8) clear of every box and no closer, so
+  // that is as far as any run may move or it could enter the box.
+  const crowds: { n: number; furthest: number }[] = [
+    { n: 2, furthest: 2.5 },
+    { n: 4, furthest: 7.5 },
+    { n: 12, furthest: 8 },
+    { n: 40, furthest: 8 },
+  ];
+  it.each(crowds)('$n shared runs move at most $furthest, all apart', ({ n, furthest }) => {
     const many: Record<string, Point[]> = {};
-    for (let i = 0; i < 12; i++) many[`e${i}`] = P(0, i * 10, 100, i * 10, 100, 500, 300, 500, 300, 600 + i, 400, 600 + i);
+    for (let i = 0; i < n; i++) many[`e${i}`] = P(0, i * 10, 100, i * 10, 100, 500, 300, 500, 300, 600 + i, 400, 600 + i);
     const ys = [...nudge(new Map(Object.entries(many))).values()].map((ps) => ps[2].y);
-    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(1.5 * 16 + 1e-9);
-    expect(new Set(ys).size).toBe(12);
+    expect(Math.max(...ys.map((y) => Math.abs(y - 500)))).toBeCloseTo(furthest, 9);
+    expect(new Set(ys).size).toBe(n);
   });
 
   it('does not change what it was given', () => {
@@ -362,6 +379,41 @@ describe('hand-drawn arrows', () => {
     // Same corners, so their middle runs share a line: free runs there would be
     // spread apart; these stay exactly where they were drawn.
     for (const k of ['e', 'f']) for (const c of corners) expect(onPath(routes.get(k)!, c), k).toBe(true);
+  });
+
+  // Pins and no corners: the path is still found round the boxes, but the
+  // user drew it, so two such arrows on one line are not spread apart.
+  const diagonal = box(400, 300);
+  const twins: { name: string; route: RouteEdge['route']; want: Record<'e' | 'f', Point[]> }[] = [
+    {
+      name: 'both ends pinned',
+      route: { from: { side: 'right', at: 0.5 }, to: { side: 'left', at: 0.5 } },
+      want: {
+        e: [{ x: 100, y: 30 }, { x: 384, y: 30 }, { x: 384, y: 330 }, { x: 400, y: 330 }],
+        f: [{ x: 100, y: 30 }, { x: 384, y: 30 }, { x: 384, y: 330 }, { x: 400, y: 330 }],
+      },
+    },
+    {
+      name: 'only the start pinned',
+      route: { from: { side: 'right', at: 0.5 } },
+      want: {
+        e: [{ x: 100, y: 30 }, { x: 384, y: 30 }, { x: 384, y: 320 }, { x: 400, y: 320 }],
+        f: [{ x: 100, y: 30 }, { x: 384, y: 30 }, { x: 384, y: 340 }, { x: 400, y: 340 }],
+      },
+    },
+    {
+      name: 'only the end pinned',
+      route: { to: { side: 'left', at: 0.5 } },
+      want: {
+        e: [{ x: 100, y: 20 }, { x: 384, y: 20 }, { x: 384, y: 330 }, { x: 400, y: 330 }],
+        f: [{ x: 100, y: 40 }, { x: 384, y: 40 }, { x: 384, y: 330 }, { x: 400, y: 330 }],
+      },
+    },
+  ];
+  it.each(twins)('pinned without corners ($name): never nudged', ({ route, want }) => {
+    const routes = routeAll('orthogonal', ['e', 'f'].map((key) => ({ key, from: 'a', to: 'b', a, b: diagonal, route })), []);
+    expect(routes.get('e')).toEqual(want.e);
+    expect(routes.get('f')).toEqual(want.f);
   });
 
   it('changing the route routes again', () => {

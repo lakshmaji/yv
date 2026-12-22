@@ -321,7 +321,10 @@ namespace. A new bound type needs an alias there and a mirror in
   IndexedDB is tied to the page origin, which differs between `wails dev` and the
   packaged app, and WebKit may evict it. Every change schedules a debounced
   `dumpDataDir` → `SaveBoardSnapshot` (atomicfile); an unreadable snapshot is
-  moved aside with a notice, never silently replaced.
+  moved aside with a notice, never silently replaced. That includes one Go
+  reads but PGlite will not open (a newer build's schema): `bootBoard` starts
+  empty and `setAsideFirst` has Go move the file aside before that session's
+  first save — an older build must never overwrite a newer one's boards.
 - **Only `db/repo.ts` writes SQL**, and migrations in `db/migrations.ts` are
   append-only: an edited migration never runs on a database that already has it.
 - **User scripts run only in the simulation worker**, never on import, and the

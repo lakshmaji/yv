@@ -24,8 +24,10 @@ export function edgeAt(scene: Scene, p: Point, tolerance: number): SceneEdge | n
   let bestD = tolerance;
   for (const e of scene.edges) {
     const d = distanceToPath(p, e.points.length >= 2 ? e.points : [e.a, e.b]);
-    // Strictly nearer wins, so on a tie the edge drawn first is kept.
-    if (d < bestD || (best === null && d <= tolerance)) {
+    // On a tie the edge drawn later wins: it is the one on top, and a
+    // selected arrow is drawn last (applyHighlight), so a press on a run it
+    // shares with another grabs the arrow the user is looking at.
+    if (d <= bestD) {
       best = e;
       bestD = d;
     }

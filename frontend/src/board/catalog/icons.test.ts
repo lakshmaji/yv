@@ -41,6 +41,25 @@ describe('bundled icons', () => {
     expect(row.split('|')[3].trim()).toBe('MIT');
   });
 
+  // CC licences want the notice to carry the licence's URI and, where it can, the icon's.
+  const cc: { id: string; licence: string }[] = [
+    { id: 'tech.php', licence: '[CC-BY-SA-4.0](https://creativecommons.org/licenses/by-sa/4.0/legalcode)' },
+    { id: 'tech.rust', licence: '[CC-BY-SA-4.0](https://creativecommons.org/licenses/by-sa/4.0/legalcode)' },
+    { id: 'tech.ruby', licence: '[CC-BY-SA-2.5](https://creativecommons.org/licenses/by-sa/2.5/legalcode)' },
+    { id: 'tech.angular', licence: '[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode)' },
+    { id: 'aws.s3', licence: '[CC-BY-ND-2.0](https://creativecommons.org/licenses/by-nd/2.0/legalcode)' },
+  ];
+  it.each(cc)('$id links its licence and its source file in NOTICE.md', ({ id, licence }) => {
+    const cells = notice.split('\n').find((l) => l.startsWith(`| \`${id}.svg\``))!.split('|').map((c) => c.trim());
+    expect(cells[3]).toBe(licence);
+    expect(cells[4]).toMatch(/^https:\/\/github\.com\/glincker\/thesvg\/blob\/[0-9a-f]{40}\/public\/icons\/.+\.svg$/);
+  });
+  it('every Creative Commons row in NOTICE.md links its legal code', () => {
+    const rows = notice.split('\n').filter((l) => l.startsWith('| `') && l.includes('CC'));
+    expect(rows.length).toBeGreaterThan(60);
+    for (const r of rows) expect(r.split('|')[3], r).toMatch(/^ \[CC[-A-Z0-9.]+\]\(https:\/\/creativecommons\.org\/.+\/legalcode\) $/);
+  });
+
   it('every client and device has an icon', () => {
     const devices = entries.filter((e) => e.category === 'Clients & devices');
     expect(devices.map((e) => e.id).sort()).toEqual(drawn.filter((id) => id !== 'generic.person').sort());
@@ -61,6 +80,7 @@ describe('bundled icons', () => {
     { id: 'generic.nats', plate: false },
     { id: 'tech.rust', plate: true },
     { id: 'tech.express', plate: true },
+    { id: 'tech.solid', plate: true },
     { id: 'tech.go', plate: false },
     { id: 'k8s.secret', plate: false },
   ];

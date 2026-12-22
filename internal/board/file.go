@@ -10,6 +10,11 @@ import (
 
 // Parse decodes and validates a board file. A file that fails either step
 // comes back with Errors and no Board.
+//
+// Decoding is strict: a key this build has no field for is refused, not
+// dropped. It is either a typo or a field from a newer build, and importing
+// that file here would quietly lose what the field says — then a re-export
+// would write the reduced board as if it were the whole one.
 func Parse(data []byte) models.BoardImportResult {
 	if len(data) > MaxFileBytes {
 		return models.BoardImportResult{Errors: []string{
@@ -17,7 +22,7 @@ func Parse(data []byte) models.BoardImportResult {
 		}}
 	}
 	var b models.Board
-	if err := jsonyaml.Unmarshal(data, &b); err != nil {
+	if err := jsonyaml.UnmarshalStrict(data, &b); err != nil {
 		return models.BoardImportResult{Errors: []string{"parse: " + err.Error()}}
 	}
 	if errs := Validate(&b); len(errs) > 0 {

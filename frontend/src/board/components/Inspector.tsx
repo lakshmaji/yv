@@ -11,6 +11,7 @@ import { elementTransforms } from '../transform/resolve';
 import { useBoard } from './context';
 import Glyph from './Glyph';
 import JsonField from './JsonField';
+import { pickerSession } from './pickerSession';
 import TransformEditor from './TransformEditor';
 
 function DeleteButton(p: { label: string; onConfirm: () => void }) {
@@ -71,8 +72,12 @@ function ElementInspector(p: { id: string }) {
               <For each={LEVELS}>{(l) => <option value={l}>{l}</option>}</For>
             </select>
           </label>
-          <JsonField label="Properties (JSON)" rows={2} value={e().props}
-            onCommit={(v) => s.edit({ type: 'updateElement', id: p.id, patch: { props: v as Record<string, unknown> | undefined } })} />
+          {/* Keyed to the element: the inspector stays mounted, and a draft or
+              error left on one element must not carry over to the next. */}
+          <Show when={p.id} keyed>{(id) =>
+            <JsonField label="Properties (JSON)" rows={2} value={e().props}
+              onCommit={(v) => s.edit({ type: 'updateElement', id, patch: { props: v as Record<string, unknown> | undefined } })} />
+          }</Show>
           <div class="inspector-actions">
             <Show when={hasChildren(s.hierarchy(), p.id)}>
               <button class="text-btn" onClick={() => s.drill(p.id)}>Open inside ⤵</button>
@@ -137,6 +142,7 @@ function RelationInspector(p: { id: string }) {
     return (edge?.relationIds ?? []).filter((id) => id !== p.id);
   });
   const key = (f: string) => `rel:${p.id}:${f}`;
+  const picker = pickerSession();
   const shownColor = (rel: { protocol?: string; color?: string }) => relationColor(rel, s.board()?.edgeColors);
   return (
     <Show when={r()}>
@@ -163,7 +169,8 @@ function RelationInspector(p: { id: string }) {
           <div class="field"><span class="field-label">Colour</span>
             <div class="color-field">
               <input type="color" aria-label="Arrow colour" value={pickerValue(shownColor(rel()))}
-                onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { color: e.currentTarget.value } }, key('color'))} />
+                onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { color: e.currentTarget.value } }, picker.key(key('color')))}
+                onChange={picker.end} onClick={picker.end} />
               <span class="muted small">{rel().color ? 'its own colour' : shownColor(rel()) ? `${rel().protocol} colour` : 'no colour'}</span>
               <Show when={rel().color}>
                 <button class="link" onClick={() => s.edit({ type: 'updateRelation', id: p.id, patch: { color: undefined } })}>
@@ -172,7 +179,13 @@ function RelationInspector(p: { id: string }) {
               </Show>
             </div>
           </div>
-          <Show when={rel().route} fallback={<p class="muted small">In Edit mode, drag this arrow's line, corners or ends to draw it your own way.</p>}>
+          <Show when={rel().route} fallback={
+            // A line that stands for several connections has no single route to drag (the scene gives it no edit).
+            <Show when={s.view() === 'birdseye' || !siblings().length}
+              fallback={<p class="muted small">This line stands for several connections here: open a box, or switch to Bird's-eye, to draw this one your own way.</p>}>
+              <p class="muted small">In Edit mode, drag this arrow's line, corners or ends to draw it your own way.</p>
+            </Show>
+          }>
             <p class="muted small">
               Drawn by hand.{' '}
               <button class="link" onClick={() => s.edit({ type: 'setRoute', id: p.id, route: null })}>Reset route</button>
@@ -225,8 +238,10 @@ function WorkflowInspector(p: { id: string }) {
             <input type="number" value={wf().seed ?? 1}
               onInput={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { seed: Number(e.currentTarget.value) || 1 } }, key('seed'))} />
           </label>
-          <JsonField label="Request packet" rows={8} value={wf().request}
-            onCommit={(v) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { request: (v ?? {}) as Workflow['request'] } })} />
+          <Show when={p.id} keyed>{(id) =>
+            <JsonField label="Request packet" rows={8} value={wf().request}
+              onCommit={(v) => s.edit({ type: 'updateWorkflow', id, patch: { request: (v ?? {}) as Workflow['request'] } })} />
+          }</Show>
           <div class="inspector-actions">
             <button class="primary-btn" disabled={s.running()} onClick={() => void s.runWorkflow(p.id)}>▶ Run</button>
           </div>
@@ -259,7 +274,7 @@ function BoardInspector() {
   );
 }
 
-export default function Inspector() {
+export default function Inspector(p: { hidden?: boolean }) {
   const s = useBoard();
   const sel = () => s.selection();
   const title = () => {
@@ -267,7 +282,7 @@ export default function Inspector() {
     return k === 'element' ? 'Element' : k === 'relation' ? 'Connection' : k === 'workflow' ? 'Workflow' : 'Board';
   };
   return (
-    <aside class="inspector" aria-label="Inspector">
+    <aside class="inspector" aria-label="Inspector" hidden={p.hidden}>
       <header class="panel-head">
         <span>{title()}</span>
         <Show when={sel()}>

@@ -69,7 +69,9 @@ export function dashFor(style: EdgeLook['dash'], width: number): number[] {
  * before it, so the head points along the last run.
  */
 function drawHead(ctx: Paintable, kind: ArrowHead, tip: Point, from: Point, size: number) {
-  if (kind === 'none') return;
+  // A path of zero length has no direction: a head there would point right
+  // whatever the arrow means, so it gets none.
+  if (kind === 'none' || (tip.x === from.x && tip.y === from.y)) return;
   const ang = Math.atan2(tip.y - from.y, tip.x - from.x);
   const wing = (s: number) => ({ x: tip.x - size * Math.cos(ang + s), y: tip.y - size * Math.sin(ang + s) });
   ctx.setLineDash([]);

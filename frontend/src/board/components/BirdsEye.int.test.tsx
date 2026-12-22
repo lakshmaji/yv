@@ -205,7 +205,11 @@ describe("rearranging in bird's-eye", () => {
     expect(store.selection()).toBeNull();
   });
 
-  it('the dragged box is drawn where it was dropped, by the distance dragged', () => {
+  // Layered levels re-centre a frame as it grows round the dragged box; the
+  // box must still follow the pointer, and the whole drag is one undo.
+  const layouts: { layout: 'grid' | 'layered-lr' | 'layered-tb' }[] = [{ layout: 'grid' }, { layout: 'layered-lr' }, { layout: 'layered-tb' }];
+  it.each(layouts)('the dragged box is drawn where it was dropped, by the distance dragged ($layout)', ({ layout }) => {
+    store.edit({ type: 'setLook', layout });
     store.setMode('edit');
     birdseye();
     const before = slot('checkout-handler');
@@ -215,6 +219,8 @@ describe("rearranging in bird's-eye", () => {
     const after = slot('checkout-handler');
     expect(after.x - before.x).toBeCloseTo(120 / k, -1);
     expect(after.y - before.y).toBeCloseTo(40 / k, -1);
+    store.undo();
+    expect(store.board()!.elements.find((e) => e.id === 'checkout-handler')!.birdsEye).toBeUndefined();
   });
 
   // WebKit turns an unprevented press on a box's text into a text selection
@@ -265,6 +271,18 @@ describe("rearranging in bird's-eye", () => {
     fireEvent.pointerCancel(window, { clientX: 160, clientY: 130 });
     fireEvent.pointerMove(window, { clientX: 400, clientY: 400 });
     expect(store.board()!.elements.find((e) => e.id === 'checkout-handler')!.birdsEye).toEqual(moved);
+  });
+
+  it('a cancelled drag sends no click, so the next real click still selects', () => {
+    store.setMode('edit');
+    birdseye();
+    store.setSelection(null);
+    const card = leaf('checkout-handler')!;
+    fireEvent.pointerDown(card, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 160, clientY: 130 });
+    fireEvent.pointerCancel(window, { clientX: 160, clientY: 130 });
+    fireEvent.click(card);
+    expect(store.selection()).toEqual({ kind: 'element', id: 'checkout-handler' });
   });
 
   it('Reset dragged boxes puts every box back, as one undo', () => {

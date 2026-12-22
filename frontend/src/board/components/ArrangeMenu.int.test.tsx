@@ -68,6 +68,19 @@ describe('Arrange menu', () => {
     expect(screen.queryByRole('dialog', { name: 'Arrangement and arrows' })).toBeNull();
   });
 
+  it('lets Escape through to the active tab while the board is hidden, and closes', () => {
+    openMenu();
+    // Ctrl/Cmd+1 hides the board's view with CSS; it stays mounted.
+    const btn = menuButton();
+    document.querySelector<HTMLElement>('.board-view')!.style.display = 'none';
+    const reached = vi.fn();
+    document.addEventListener('keydown', reached);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    document.removeEventListener('keydown', reached);
+    expect(reached).toHaveBeenCalledTimes(1);
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+  });
+
   const layouts: { label: string; want: BoardLayout | undefined }[] = [
     { label: 'Layered →', want: 'layered-lr' },
     { label: 'Layered ↓', want: 'layered-tb' },

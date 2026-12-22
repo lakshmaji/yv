@@ -150,6 +150,39 @@ describe('the line tool', () => {
     expect(store.focus()).toBe('shop');
   });
 
+  // A press, then Escape, then the release over another box: the hint says
+  // "Esc to cancel", so nothing is drawn, and Escape does nothing else.
+  const starts: { name: string; press: () => HTMLElement }[] = [
+    { name: 'with the line tool', press: () => { fireEvent.click(tool('Line')); return box('cognito'); } },
+    { name: "from a box's connection dot", press: () => box('cognito').querySelector<HTMLElement>('.node-port')! },
+  ];
+  it.each(starts)('Escape mid-drag cancels the arrow being drawn $name', ({ press }) => {
+    store.drill('shop');
+    const n = store.board()!.relations.length;
+    fireEvent.pointerDown(press(), { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 150 });
+    expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(false);
+    under = box('sqs');
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 200 });
+    expect(store.board()!.relations).toHaveLength(n);
+    expect(store.tool()).toBe('select');
+    expect(store.focus()).toBe('shop');
+    // The gesture is over: a later Escape is the board's again.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(store.focus()).toBeNull();
+  });
+
+  it('a cancelled pointer draws nothing', () => {
+    const n = store.board()!.relations.length;
+    fireEvent.click(tool('Line'));
+    fireEvent.pointerDown(box('customer'), { button: 0, clientX: 100, clientY: 100 });
+    under = box('email');
+    fireEvent.pointerCancel(window, { clientX: 300, clientY: 200 });
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 200 });
+    expect(store.board()!.relations).toHaveLength(n);
+    expect(store.tool()).toBe('select');
+  });
+
   it('L picks it up, from View mode too, and the strip appears', () => {
     store.setMode('view');
     expect(screen.queryByRole('toolbar', { name: 'Tools' })).toBeNull();

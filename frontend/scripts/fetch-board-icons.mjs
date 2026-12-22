@@ -134,6 +134,24 @@ export const DRAWN = {
 };
 const DRAWN_DIR = new URL('./board-icons/', import.meta.url);
 
+// Creative Commons licences require the notice to carry a URI to the licence
+// and, where practicable, to the licensed material (CC BY 4.0 §3(a)(1)), so
+// every CC row links its legal code and its file at the pinned commit. A CC
+// licence missing here stops the run rather than bundle an icon without it.
+const CC_LEGALCODE = {
+  'CC0-1.0': 'https://creativecommons.org/publicdomain/zero/1.0/legalcode',
+  'CC-BY-4.0': 'https://creativecommons.org/licenses/by/4.0/legalcode',
+  'CC-BY-SA-2.5': 'https://creativecommons.org/licenses/by-sa/2.5/legalcode',
+  'CC-BY-SA-4.0': 'https://creativecommons.org/licenses/by-sa/4.0/legalcode',
+  'CC-BY-ND-2.0': 'https://creativecommons.org/licenses/by-nd/2.0/legalcode',
+};
+const licenceCell = (slug, licence) => {
+  if (!licence.startsWith('CC')) return licence;
+  const uri = CC_LEGALCODE[licence];
+  if (!uri) throw new Error(`${slug}: ${licence} has no legal code URI in CC_LEGALCODE`);
+  return `[${licence}](${uri})`;
+};
+
 const get = async (path) => {
   const res = await fetch(`${RAW}/${path}`);
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
@@ -155,11 +173,12 @@ for (const [id, { slug, variant }] of Object.entries(ICONS)) {
   if (!path) throw new Error(`${slug} has no ${variant} variant`);
   const svg = Buffer.from(await (await get(`public${path}`)).arrayBuffer());
   await writeFile(new URL(`${id}.svg`, OUT), svg);
-  rows.push(`| \`${id}.svg\` | ${meta.title} (thesvg \`${slug}\`) | ${meta.license} | ${meta.url ?? ''} |`);
+  const source = `https://github.com/glincker/thesvg/blob/${COMMIT}/public${path}`;
+  rows.push(`| \`${id}.svg\` | ${meta.title} (thesvg \`${slug}\`) | ${licenceCell(slug, meta.license)} | ${source} | ${meta.url ?? ''} |`);
 }
 for (const [id, title] of Object.entries(DRAWN)) {
   await copyFile(new URL(`${id}.svg`, DRAWN_DIR), new URL(`${id}.svg`, OUT));
-  rows.push(`| \`${id}.svg\` | ${title} (drawn for yv) | MIT | |`);
+  rows.push(`| \`${id}.svg\` | ${title} (drawn for yv) | MIT | \`frontend/scripts/board-icons/${id}.svg\` | |`);
 }
 
 const notice = `# Bundled board icons
@@ -182,8 +201,11 @@ optimising, recolouring, cropping — is a derivative. Re-run the script instead
 - Product logos are trademarks of their respective owners, used only to
   identify the component they name. Their use implies no endorsement.
 
-| File | Icon | Licence | Product |
-|---|---|---|---|
+Each Creative Commons row links its licence's legal code, and every thesvg
+row links the file it was fetched from.
+
+| File | Icon | Licence | Source | Product |
+|---|---|---|---|---|
 ${rows.join('\n')}
 `;
 await writeFile(new URL('NOTICE.md', OUT), notice);

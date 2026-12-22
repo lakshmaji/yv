@@ -1,7 +1,7 @@
 // The zoomable canvas: picks a renderer, owns the camera, and turns pointer
 // input into navigation and edits. Everything it shows comes from the pure
 // Scene; everything it changes goes through the store.
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { isUnder, type FocusId } from '../model/hierarchy';
 import { newId } from '../model/ids';
@@ -9,18 +9,20 @@ import { getEntry } from '../catalog/registry';
 import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera } from '../render/camera';
 import { chooseRenderMode } from '../render/detect';
 import {
-  dragSegment, insertCorner, isHorizontal, moveCorner, spanAt, spanMidpoints, moveEnd, nearestSpan, removeCorner, routeOf,
+  dragSegment, insertCorner, moveCorner, spanAt, nearestSpan, routeOf,
   type EdgeEdit, type Pins,
 } from '../render/connector';
 import { center, contains, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
 import { applyHighlight, highlightFor } from '../render/highlight';
+import { anchorBirdsEye } from '../render/anchor';
 import { FRAME } from '../render/nested';
 import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
 import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
 import { createReducedMotion } from './motion';
 import Legend from './Legend';
+import RouteHandles, { type RouteShape } from './RouteHandles';
 import ArrowPanel from './ArrowPanel';
 import StylePanel from './StylePanel';
 import ToolStrip from './ToolStrip';
@@ -169,7 +171,8 @@ export default function BoardCanvas() {
    * Follows one pointer from a press until it lifts or the browser cancels
    * it. Moves from any other pointer are ignored, and a canvas unmounted
    * mid-drag drops its listeners rather than editing a board it no longer
-   * shows. `end` gets null when the pointer was cancelled.
+   * shows. `end` gets null when the pointer was cancelled. Returns the
+   * function that stops following, without calling `end`.
    */
   const stops = new Set<() => void>();
   onCleanup(() => [...stops].forEach((stop) => stop()));
@@ -188,6 +191,7 @@ export default function BoardCanvas() {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
     stops.add(stop);
+    return stop;
   };
 
   const onBackgroundPointerDown = (e: PointerEvent) => {
@@ -285,10 +289,18 @@ export default function BoardCanvas() {
       if (!moved && Math.hypot(dx, dy) < 3) return;
       moved = true;
       const x = Math.round(origin.x + dx), y = Math.round(origin.y + dy);
-      s.edit(birdseye ? { type: 'setBirdsEye', id, at: { x, y } } : { type: 'moveElement', id, x, y }, key);
+      if (!birdseye) return s.edit({ type: 'moveElement', id, x, y }, key);
+      const b = s.board();
+      if (!b) return;
+      // The parent frame grows round the box and may re-centre as it does:
+      // store whatever offset keeps the box under the pointer.
+      const at = anchorBirdsEye(b, b.elements, id, { x: n.rect.x + dx, y: n.rect.y + dy }, { x, y });
+      s.edit({ type: 'setBirdsEye', id, at }, key);
     };
-    follow(e, move, () => {
-      if (moved) suppressClick = true;
+    // Only a release is followed by a click to swallow; a cancelled pointer
+    // sends none, and a flag left set would eat the next real click.
+    follow(e, move, (ev) => {
+      if (moved && ev) suppressClick = true;
     });
   };
 
@@ -298,7 +310,7 @@ export default function BoardCanvas() {
    * relation's route. The whole drag is one undo step, and a press that
    * never moves changes nothing.
    */
-  const dragRoute = (e: PointerEvent, ed: EdgeEdit, shape: (d: Point, p: Point) => Point[], pins: Pins) => {
+  const dragRoute = (e: PointerEvent, ed: EdgeEdit, shape: RouteShape, pins: Pins) => {
     e.stopPropagation();
     e.preventDefault();
     const start = { x: e.clientX, y: e.clientY };
@@ -314,47 +326,27 @@ export default function BoardCanvas() {
     follow(e, move);
   };
 
-  const onSegmentDown = (i: number, e: PointerEvent) => {
-    const ed = editing();
-    if (ed && e.button === 0) dragRoute(e, ed, (d) => dragSegment(ed.controls, i, d, ed.a, ed.b), { from: true, to: true });
-  };
-  const onCornerDown = (i: number, e: PointerEvent) => {
-    const ed = editing();
-    if (ed && e.button === 0) dragRoute(e, ed, (_, p) => moveCorner(ed.controls, i, p), ed.pins);
-  };
-  const onInsertDown = (i: number, e: PointerEvent) => {
-    const ed = editing();
-    if (!ed || e.button !== 0) return;
-    const withCorner = insertCorner(ed.controls, i, spanMidpoints(ed.controls, ed.path)[i]);
-    dragRoute(e, ed, (_, p) => moveCorner(withCorner, i + 1, p), ed.pins);
-  };
-  const onCornerRemove = (i: number) => {
-    const ed = editing();
-    if (ed) s.edit({ type: 'setRoute', id: ed.relationId, route: routeOf(removeCorner(ed.controls, i), ed.a, ed.b, ed.pins, ed.ports) });
-  };
-  const onEndDown = (end: 'from' | 'to', e: PointerEvent) => {
-    const ed = editing();
-    if (!ed || e.button !== 0) return;
-    // An end that has been dragged stays where it was put; a bent arrow keeps both.
-    const pins = ed.style === 'orthogonal' ? { from: true, to: true } : { ...ed.pins, [end]: true };
-    dragRoute(e, ed, (_, p) => moveEnd(ed.controls, end, end === 'from' ? ed.a : ed.b, p), pins);
-  };
-
-  /** A world point on screen, inside the canvas. */
-  const screen = (p: Point) => ({ left: `${p.x * camera().k + camera().tx}px`, top: `${p.y * camera().k + camera().ty}px` });
-  /** Runs long enough on screen to carry a handle. */
-  const runs = (ed: EdgeEdit) => ed.controls.slice(1).flatMap((q, k) => {
-    const p = ed.controls[k];
-    return Math.hypot(q.x - p.x, q.y - p.y) * camera().k >= 18
-      ? [{ i: k, at: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, horizontal: isHorizontal(ed.controls, k) }]
-      : [];
-  });
-
   const onConnectStart = (from: string, e: PointerEvent) => {
     e.preventDefault();
     setConnect({ from, to: toWorld(e) });
     const move = (ev: PointerEvent) => setConnect({ from, to: toWorld(ev) });
-    follow(e, move, (ev) => {
+    // Escape mid-drag cancels the arrow, as the hint says, and only that: in
+    // the capture phase, so the board's own Escape (leave the level) never
+    // sees it, and putting the tool down cannot leave a live gesture behind
+    // that a release would still turn into an arrow.
+    const onKey = (k: KeyboardEvent) => {
+      if (k.key !== 'Escape') return;
+      k.stopPropagation();
+      k.preventDefault();
+      stopFollowing();
+      end(null);
+    };
+    const unKey = () => {
+      window.removeEventListener('keydown', onKey, true);
+      stops.delete(unKey);
+    };
+    const end = (ev: PointerEvent | null) => {
+      unKey();
       setConnect(null);
       // One arrow per pick of the tool, as in Excalidraw: then back to Select,
       // with the new arrow selected so its style panel is right there.
@@ -369,7 +361,10 @@ export default function BoardCanvas() {
       if (s.edit({ type: 'addRelation', relation: { id, from, to: target, protocol } })) {
         s.setSelection({ kind: 'relation', id });
       }
-    });
+    };
+    const stopFollowing = follow(e, move, end);
+    window.addEventListener('keydown', onKey, true);
+    stops.add(unKey);
   };
 
   const drawConnect = (ctx: CanvasRenderingContext2D) => {
@@ -394,9 +389,12 @@ export default function BoardCanvas() {
   s.setDropPoint((c) => {
     const r = host.getBoundingClientRect();
     if (c.clientX < r.left || c.clientX > r.right || c.clientY < r.top || c.clientY > r.bottom) return null;
-    // Inside the rectangle but under something else (a dialog, a panel): not a drop.
+    // Inside the rectangle but under something else: not a drop. That is a
+    // dialog laid over the canvas, and equally the panels floating inside it
+    // (colours, legend, zoom): only the drawing surface and its boxes take one.
     const hit = document.elementFromPoint?.(c.clientX, c.clientY);
-    if (hit && !host.contains(hit)) return null;
+    const surface = hit?.closest('.board-surface');
+    if (hit && !(surface && host.contains(surface))) return null;
     const p = toWorld(c);
     if (s.view() !== 'birdseye') return { kind: 'level', at: p };
     // Bird's-eye: inside the innermost frame under the point (frames are
@@ -482,69 +480,7 @@ export default function BoardCanvas() {
         )}
       </Show>
       <Show when={editing()}>
-        {(ed) => (
-          <div class="route-handles">
-            <Show
-              when={ed().style === 'orthogonal'}
-              fallback={
-                <>
-                  <For each={spanMidpoints(ed().controls, ed().path)}>
-                    {(p, i) => (
-                      <div
-                        class="route-handle route-insert"
-                        role="button"
-                        aria-label="Drag to add a corner here"
-                        title="Drag to add a corner here"
-                        style={screen(p)}
-                        onPointerDown={(e) => onInsertDown(i(), e)}
-                      />
-                    )}
-                  </For>
-                  <For each={ed().controls.slice(1, -1)}>
-                    {(p, i) => (
-                      <div
-                        class="route-handle route-corner"
-                        role="button"
-                        aria-label="Drag to move this corner; double-click to remove it"
-                        title="Drag to move this corner; double-click to remove it"
-                        style={screen(p)}
-                        onPointerDown={(e) => onCornerDown(i() + 1, e)}
-                        onDblClick={() => onCornerRemove(i() + 1)}
-                      />
-                    )}
-                  </For>
-                </>
-              }
-            >
-              <For each={runs(ed())}>
-                {(r) => (
-                  <div
-                    class="route-handle route-segment"
-                    classList={{ across: r.horizontal }}
-                    role="button"
-                    aria-label={r.horizontal ? 'Drag to move this run up or down' : 'Drag to move this run left or right'}
-                    title={r.horizontal ? 'Drag to move this run up or down' : 'Drag to move this run left or right'}
-                    style={screen(r.at)}
-                    onPointerDown={(e) => onSegmentDown(r.i, e)}
-                  />
-                )}
-              </For>
-            </Show>
-            <For each={['from', 'to'] as const}>
-              {(end) => (
-                <div
-                  class="route-handle route-end"
-                  classList={{ pinned: ed().pins[end] }}
-                  role="button"
-                  aria-label={`Drag to move where this arrow ${end === 'from' ? 'leaves' : 'arrives'}`}
-                  title={`Drag to move where this arrow ${end === 'from' ? 'leaves' : 'arrives'}`}
-                  style={screen(end === 'from' ? ed().controls[0] : ed().controls[ed().controls.length - 1])}
-                  onPointerDown={(e) => onEndDown(end, e)}
-                />
-              )}
-            </For>
-          </div>
-        )}
+        {(ed) => <RouteHandles edit={ed()} camera={camera()} drag={dragRoute} />}
       </Show>
       <Show when={s.board() && s.mode() === 'edit'}>
         <ToolStrip />

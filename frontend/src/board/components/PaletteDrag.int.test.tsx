@@ -57,8 +57,9 @@ function drag(name: string, path: [number, number][]) {
   for (const [x, y] of path) fireEvent.pointerMove(window, { clientX: x, clientY: y });
   const [x, y] = path[path.length - 1] ?? [20, 300];
   fireEvent.pointerUp(window, { clientX: x, clientY: y });
-  // The click a browser sends when the release is back over the button.
-  if (path.length === 0 || (x < 100 && y < 400)) fireEvent.click(el);
+  // The click a browser sends when the release is back over the button
+  // (a pointer's click counts presses in `detail`; a key's is 0).
+  if (path.length === 0 || (x < 100 && y < 400)) fireEvent.click(el, { detail: 1 });
   return notPrevented;
 }
 
@@ -89,6 +90,17 @@ describe('dragging from the palette', () => {
     expect(dx).toBeCloseTo(dy, 5);
   });
 
+  // Enter or Space on a focused button is a click with no pointer behind it.
+  const keyed: { name: string; path: [number, number][]; added: number }[] = [
+    { name: 'after a drop on the canvas', path: [[100, 300], [500, 300]], added: 2 },
+    { name: 'after a drag back onto the palette', path: [[90, 300], [30, 300]], added: 1 },
+  ];
+  it.each(keyed)('the keyboard still adds one $name', ({ path, added }) => {
+    drag('Redis', path);
+    fireEvent.click(item('Redis'), { detail: 0 });
+    expect(redises()).toHaveLength(added);
+  });
+
   it('prevents the press, so WebKit starts no selection or native drag', () => {
     expect(drag('Redis', [])).toBe(false);
   });
@@ -114,6 +126,34 @@ describe('dragging from the palette', () => {
     expect(ghost()).toBeNull();
   });
 
+});
+
+describe('what is under a drop', () => {
+  // jsdom has no hit testing: the element "under the pointer" is the test's.
+  let under: () => Element | null = () => null;
+  beforeEach(() => {
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => under() });
+    store.setMode('edit');
+    store.setSelection({ kind: 'element', id: 'customer' });
+  });
+  afterEach(() => {
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+  });
+
+  const cases: { name: string; under: () => Element | null; added: number }[] = [
+    { name: 'the empty canvas takes it', under: () => document.querySelector('.board-surface'), added: 1 },
+    { name: 'a box on the canvas takes it', under: () => document.querySelector('.node-card:not(.ghost)'), added: 1 },
+    { name: 'the box colours panel floating on the canvas refuses it', under: () => document.querySelector('.style-panel'), added: 0 },
+    { name: 'the arrow-colour legend refuses it', under: () => document.querySelector('.board-legend'), added: 0 },
+    { name: 'the zoom and Fit corner refuses it', under: () => document.querySelector('.board-hud'), added: 0 },
+    { name: 'something laid over the canvas from outside refuses it', under: () => document.body, added: 0 },
+  ];
+  it.each(cases)('$name', ({ under: hit, added }) => {
+    expect(hit()).not.toBeNull();
+    under = hit;
+    drag('Redis', [[100, 300], [500, 300]]);
+    expect(redises()).toHaveLength(added);
+  });
 });
 
 describe("dragging from the palette in bird's-eye", () => {
@@ -175,7 +215,10 @@ describe("dragging from the palette in bird's-eye", () => {
     expect(store.view()).toBe('birdseye');
   });
 
-  it('draws the box where it was dropped', () => {
+  // A frame grows round its new child, and a layered level re-centres it.
+  const layouts: { layout: 'grid' | 'layered-lr' | 'layered-tb' }[] = [{ layout: 'grid' }, { layout: 'layered-lr' }, { layout: 'layered-tb' }];
+  it.each(layouts)('draws the box where it was dropped ($layout)', ({ layout }) => {
+    store.edit({ type: 'setLook', layout });
     birdseye();
     const r = worldRect('eks');
     const at = { x: r.x + r.w - 30, y: r.y + r.h - 20 };

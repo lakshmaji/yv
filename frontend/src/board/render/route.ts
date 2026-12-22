@@ -5,7 +5,8 @@
 //   straight    border to border, the way the board has always drawn.
 //   orthogonal  horizontal and vertical runs that go round the boxes between,
 //               found by A* over a sparse grid built from the boxes' edges,
-//               with a cost per bend so the path does not zig-zag.
+//               with a cost per bend so the path does not zig-zag
+//               (render/gridSearch.ts).
 //   curved      a cubic Bézier leaving and entering square to the box sides,
 //               sampled into points.
 //
@@ -25,12 +26,8 @@
 // hundred arrows round a hundred boxes is not free, so routeAll caches by the
 // geometry it was given: same boxes, same arrows, same answer.
 import type { BoardPort, BoardRoute, EdgeStyle } from '../../types';
-import { center, exitPoint, type Point, type Rect } from './geometry';
-
-/** Clearance kept between a path and any box it passes. */
-export const MARGIN = 16;
-/** What one bend costs, in pixels of extra length. */
-export const BEND = 40;
+import { center, exitPoint, inflate, overlaps, type Point, type Rect } from './geometry';
+import { DIRS, MARGIN, search } from './gridSearch';
 
 export type Side = 'left' | 'right' | 'top' | 'bottom';
 
@@ -210,133 +207,7 @@ export function pointAlong(points: readonly Point[], t: number): Point {
   return points[points.length - 1];
 }
 
-const inflate = (r: Rect, d: number): Rect => ({ x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d });
-const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-/** Does the axis-aligned segment p→q pass through the inside of r? */
-function cuts(r: Rect, p: Point, q: Point): boolean {
-  const x0 = Math.min(p.x, q.x), x1 = Math.max(p.x, q.x);
-  const y0 = Math.min(p.y, q.y), y1 = Math.max(p.y, q.y);
-  return x0 < r.x + r.w && x1 > r.x && y0 < r.y + r.h && y1 > r.y;
-}
-
-/** A small binary heap keyed by cost; A* needs nothing more. */
-class Heap {
-  private items: { k: number; v: number }[] = [];
-  get size() { return this.items.length; }
-  push(k: number, v: number) {
-    const a = this.items;
-    a.push({ k, v });
-    let i = a.length - 1;
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (a[p].k <= a[i].k) break;
-      [a[p], a[i]] = [a[i], a[p]];
-      i = p;
-    }
-  }
-  pop(): number {
-    const a = this.items;
-    const top = a[0].v;
-    const last = a.pop()!;
-    if (a.length) {
-      a[0] = last;
-      let i = 0;
-      for (;;) {
-        const l = 2 * i + 1, r = l + 1;
-        let m = i;
-        if (l < a.length && a[l].k < a[m].k) m = l;
-        if (r < a.length && a[r].k < a[m].k) m = r;
-        if (m === i) break;
-        [a[m], a[i]] = [a[i], a[m]];
-        i = m;
-      }
-    }
-    return top;
-  }
-}
-
-const DIRS = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
 const dirOf = (s: Side) => DIRS.findIndex((d) => d.x === OUT[s].x && d.y === OUT[s].y);
-
-/**
- * A* from s to t over the grid made by every box's edges pushed out by the
- * margin, inside `window`. Returns the bends, s and t included, or null when
- * the boxes leave no way through.
- */
-function search(s: Point, sDir: number, t: Point, tDir: number, blocks: readonly Rect[], window: Rect): Point[] | null {
-  const xsSet = new Set([s.x, t.x, window.x, window.x + window.w]);
-  const ysSet = new Set([s.y, t.y, window.y, window.y + window.h]);
-  for (const b of blocks) {
-    const r = inflate(b, MARGIN / 2);
-    if (!overlaps(r, window)) continue;
-    xsSet.add(r.x - MARGIN / 2).add(r.x + r.w + MARGIN / 2);
-    ysSet.add(r.y - MARGIN / 2).add(r.y + r.h + MARGIN / 2);
-  }
-  const xs = [...xsSet].filter((x) => x >= window.x && x <= window.x + window.w).sort((a, b) => a - b);
-  const ys = [...ysSet].filter((y) => y >= window.y && y <= window.y + window.h).sort((a, b) => a - b);
-  const near = blocks.map((b) => inflate(b, MARGIN / 2)).filter((r) => overlaps(r, window));
-
-  const W = xs.length, H = ys.length;
-  const xi = new Map(xs.map((x, i) => [x, i] as const));
-  const yi = new Map(ys.map((y, i) => [y, i] as const));
-  const si = xi.get(s.x), sj = yi.get(s.y), ti = xi.get(t.x), tj = yi.get(t.y);
-  if (si === undefined || sj === undefined || ti === undefined || tj === undefined) return null;
-
-  const pt = (i: number, j: number): Point => ({ x: xs[i], y: ys[j] });
-  const inside = (p: Point) => near.some((r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h);
-  // State: cell and the direction we arrived in, so a bend can be charged.
-  const id = (i: number, j: number, d: number) => (j * W + i) * 4 + d;
-  const cost = new Float64Array(W * H * 4).fill(Infinity);
-  const prev = new Int32Array(W * H * 4).fill(-1);
-  const h = (i: number, j: number) => Math.abs(xs[i] - t.x) + Math.abs(ys[j] - t.y);
-  const heap = new Heap();
-  const start = id(si, sj, sDir);
-  cost[start] = 0;
-  heap.push(h(si, sj), start);
-  // Arriving at t heading into the target box is free; any other way is a bend.
-  const want = tDir ^ 1;
-  let best = -1;
-  let bestCost = Infinity;
-
-  while (heap.size) {
-    const cur = heap.pop();
-    const d = cur % 4;
-    const cell = (cur - d) / 4;
-    const i = cell % W, j = (cell - i) / W;
-    const c = cost[cur];
-    if (c + h(i, j) >= bestCost) break;
-    if (i === ti && j === tj) {
-      const total = c + (d === want ? 0 : BEND);
-      if (total < bestCost) { bestCost = total; best = cur; }
-      continue;
-    }
-    for (let nd = 0; nd < 4; nd++) {
-      if (nd === (d ^ 1)) continue; // no doubling back
-      const ni: number = i + DIRS[nd].x;
-      const nj: number = j + DIRS[nd].y;
-      if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
-      const a = pt(i, j), b = pt(ni, nj);
-      if (!(ni === ti && nj === tj) && inside(b)) continue;
-      if (near.some((r) => cuts(r, a, b))) continue;
-      const nc = c + Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + (nd === d ? 0 : BEND);
-      const n = id(ni, nj, nd);
-      if (nc < cost[n]) {
-        cost[n] = nc;
-        prev[n] = cur;
-        heap.push(nc + h(ni, nj), n);
-      }
-    }
-  }
-  if (best < 0) return null;
-  const out: Point[] = [];
-  for (let k = best; k >= 0; k = prev[k]) {
-    const cell = (k - (k % 4)) / 4;
-    const i = cell % W;
-    out.push(pt(i, (cell - i) / W));
-  }
-  return out.reverse();
-}
 
 /** Two bends at most, ignoring every box: what is left when A* finds no way. */
 function elbow(p: Point, ps: Side, q: Point): Point[] {
@@ -422,11 +293,13 @@ export function assignPorts(edges: readonly RouteEdge[]): Map<string, { as: Side
 function routeUncached(board: EdgeStyle, edges: readonly RouteEdge[], obstacles: readonly Obstacle[]): Map<string, Point[]> {
   const out = new Map<string, Point[]>();
   const ports = assignPorts(edges);
-  // Only orthogonal runs are spread apart; every other arrow stays put.
+  // Only automatic orthogonal runs are spread apart; every other arrow stays
+  // put. An arrow with a pinned end was drawn by the user even without
+  // corners: its path is still found round the boxes, but never spread.
   const fixed = new Set<string>();
   for (const e of edges) {
     const style = e.style ?? board;
-    if (style !== 'orthogonal') fixed.add(e.key);
+    if (style !== 'orthogonal' || e.route?.from || e.route?.to) fixed.add(e.key);
     const p = ports.get(e.key)!;
     const via = viaOf(e);
     if (via.length) {
@@ -476,8 +349,10 @@ export const LANE = 5;
  * This spreads such runs side by side. Only inner runs move — never the
  * first or last, which meet a box at a port — and moving a run sideways
  * just stretches the runs either side of it, which are square to it, so
- * every path stays horizontal and vertical. The spread is capped below the
- * margin, so a nudged run cannot reach into the box it was going round.
+ * every path stays horizontal and vertical. No run moves further than
+ * MARGIN / 2, the clearance search() keeps from every box (a run may lie on
+ * a box inflated by that much), so a nudged run cannot reach into the box
+ * it was going round.
  */
 export function nudge(routes: Map<string, Point[]>, fixed: ReadonlySet<string> = new Set()): Map<string, Point[]> {
   type Run = { key: string; i: number; lo: number; hi: number };
@@ -510,7 +385,7 @@ export function nudge(routes: Map<string, Point[]>, fixed: ReadonlySet<string> =
     for (const c of clusters) {
       if (c.length < 2) continue;
       c.sort((p, q) => (p.key < q.key ? -1 : p.key > q.key ? 1 : p.i - q.i));
-      const gap = Math.min(LANE, (1.5 * MARGIN) / (c.length - 1));
+      const gap = Math.min(LANE, MARGIN / (c.length - 1));
       c.forEach((r, j) => {
         const d = (j - (c.length - 1) / 2) * gap;
         const ps = out.get(r.key)!;

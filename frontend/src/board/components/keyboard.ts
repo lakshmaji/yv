@@ -7,6 +7,13 @@ function isTyping(t: EventTarget | null) {
   return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 }
 
+// Controls that Space activates: there it presses the control, not Play.
+const SPACE_CONTROLS = 'button, a[href], summary, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"]';
+
+function spaceActivates(t: EventTarget | null) {
+  return t instanceof Element && !!t.closest(SPACE_CONTROLS);
+}
+
 /** Board keyboard shortcuts, active only while the Board tab is showing. */
 export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
   if (isTyping(e.target)) return false;
@@ -27,7 +34,7 @@ export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
   if (mod) return false;
   switch (e.key) {
     case ' ':
-      if (!hasTrace) return false;
+      if (!hasTrace || spaceActivates(e.target)) return false;
       s.replay({ type: 'toggle' });
       return true;
     case 'ArrowRight':

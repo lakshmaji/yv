@@ -7,6 +7,7 @@ import type {
   ResourceStats,
   ProjectEnvs,
   AppSettings,
+  BoardSide,
   MetricsQuery,
   MetricsResult,
   FrequencyResult,
@@ -86,6 +87,8 @@ interface GoApp {
 
   GetSettings(): Promise<AppSettings>;
   SaveSettings(settings: AppSettings): Promise<string>;
+  /** Persists the Board's folded panels and nothing else. "ok" or "error: …". */
+  SaveBoardCollapsed(sides: BoardSide[]): Promise<string>;
   /** Native multi-select picker for sound files. Empty when cancelled. */
   PickAudioClips(): Promise<string[]>;
   /** A clip as a data URL the webview can play, or an "error: …" string. */
@@ -136,6 +139,9 @@ interface GoApp {
   LoadBoardSnapshot(): Promise<BoardSnapshot>;
   /** Replaces the stored data directory. "ok" or "error: …". */
   SaveBoardSnapshot(b64: string): Promise<string>;
+  /** Moves the stored snapshot aside, for a session that could not open it.
+   *  The notice to show, "" when there was none; rejects if it cannot move. */
+  SetAsideBoardSnapshot(reason: string): Promise<string>;
   /** Asks for a board file and returns it validated, never stored. */
   ImportBoard(): Promise<BoardImportResult>;
   /** Asks where to save and writes YAML. The path, or "" when cancelled. */

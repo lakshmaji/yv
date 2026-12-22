@@ -4,7 +4,7 @@ import {
 } from './connector';
 import type { BoardPort } from '../../types';
 import type { Point, Rect } from './geometry';
-import { midpointOf, throughOrthogonal } from './route';
+import { midpointOf, throughCurved, throughOrthogonal } from './route';
 
 const a: Rect = { x: 0, y: 0, w: 100, h: 60 };
 const b: Rect = { x: 400, y: 200, w: 100, h: 60 };
@@ -113,6 +113,22 @@ describe('on the line as drawn', () => {
     { name: 'the second half of the curve', p: { x: 85, y: 36 }, want: 1 },
   ];
   it.each(spans)('a press on $name grabs span $want', ({ p, want }) => expect(spanAt(through, arc, p)).toBe(want));
+
+  // Two corners in one place: the curve loops between them, and that loop
+  // is a span of its own, with its own add-a-corner dot.
+  const twice = [{ x: 0, y: 0 }, { x: 100, y: 100 }, { x: 100, y: 100 }, { x: 200, y: 0 }];
+  const loop = throughCurved(twice[0], 'right', twice.slice(1, 3), twice[3], 'left');
+  const repeated: { name: string; p: Point; want: number }[] = [
+    { name: 'the run to the corner', p: { x: 50, y: 50 }, want: 0 },
+    { name: 'the bottom of the loop', p: { x: 100, y: 113 }, want: 1 },
+    { name: 'the run away from it', p: { x: 150, y: 50 }, want: 2 },
+  ];
+  it.each(repeated)('a repeated corner: a press on $name grabs span $want', ({ p, want }) => expect(spanAt(twice, loop, p)).toBe(want));
+  it('a repeated corner: the loop\'s dot is on the loop, not on the corner', () => {
+    const [, mid] = spanMidpoints(twice, loop);
+    expect(mid.x).toBeCloseTo(100, 6);
+    expect(mid.y).toBeCloseTo(112.5, 6);
+  });
 });
 
 describe('ends', () => {

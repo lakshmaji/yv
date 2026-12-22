@@ -72,13 +72,13 @@ export default function Palette() {
     window.addEventListener('pointercancel', end);
     stop = end;
   };
-  const onItemClick = (entry: CatalogEntry) => {
+  const onItemClick = (entry: CatalogEntry, e: MouseEvent) => {
     // The click that follows a drag released over the palette is not an add.
-    if (dragged) {
-      dragged = false;
-      return;
-    }
-    s.place(entry.id);
+    // Enter or Space on a focused item is a click too, with no pointer (detail
+    // 0): it always adds, even when the last drag left the flag set.
+    const afterDrag = dragged && e.detail !== 0;
+    dragged = false;
+    if (!afterDrag) s.place(entry.id);
   };
 
   // A search opens every group that has a hit; collapsing is for browsing.
@@ -135,7 +135,7 @@ export default function Palette() {
                                   title={e.description}
                                   disabled={!s.board()}
                                   onPointerDown={(ev) => onPress(ev, e)}
-                                  onClick={() => onItemClick(e)}
+                                  onClick={(ev) => onItemClick(e, ev)}
                                 >
                                   <Glyph entry={e} fallback={e.badge} />
                                   <span class="palette-label">{e.label}</span>

@@ -9,6 +9,7 @@ import type { ArrowLook } from '../model/edits';
 import { edgeColor } from '../render/colors';
 import { longHex } from '../render/boxColors';
 import { edgeLook, type EdgeLook } from '../render/scene';
+import { pickerSession } from './pickerSession';
 import { STROKES } from './StylePanel';
 import { useBoard } from './context';
 
@@ -53,6 +54,7 @@ export default function ArrowPanel() {
     return sel?.kind === 'relation' ? s.board()?.relations.find((r) => r.id === sel.id) ?? null : null;
   });
   const look = () => edgeLook([rel()!], rel()!.mode === 'async');
+  const picker = pickerSession();
   const shape = (): EdgeStyle => rel()!.edgeStyle ?? s.board()?.edgeStyle ?? 'straight';
   const set = (l: ArrowLook, coalesce?: string) => {
     const r = rel();
@@ -115,8 +117,10 @@ export default function ArrowPanel() {
                 type="color"
                 aria-label="Stroke: any colour"
                 value={longHex(edgeColor([rel()!], s.board()?.edgeColors) ?? '#3d444d')}
-                // One undo step for the whole time the picker is dragged.
-                onInput={(e) => set({ color: e.currentTarget.value }, `arrow-color:${rel()?.id}`)}
+                // One undo step for one use of the picker, however long it is dragged.
+                onInput={(e) => set({ color: e.currentTarget.value }, picker.key(`arrow-color:${rel()?.id}`))}
+                onChange={picker.end}
+                onClick={picker.end}
               />
             </label>
           </div>

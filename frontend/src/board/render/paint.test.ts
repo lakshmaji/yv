@@ -169,6 +169,18 @@ describe('arrow look', () => {
     expect(calls.filter((c) => c.fn === 'arc').length).toBe(arcs);
     expect(calls.filter((c) => c.fn === 'stroke').length).toBe(strokes);
   });
+  const still = [{ x: 40, y: 40 }, { x: 40, y: 40 }, { x: 40, y: 40 }];
+  const zero: { name: string; l: Partial<SceneEdge['look']> }[] = [
+    { name: 'triangle', l: {} },
+    { name: 'dot at both ends', l: { start: 'dot', end: 'dot' } },
+    { name: 'bar', l: { end: 'bar' } },
+  ];
+  it.each(zero)('a zero-length path draws no $name head', ({ l }) => {
+    const { ctx, calls } = recorder();
+    paintEdges(ctx, scene([edge({ points: still, look: look(l) })]));
+    expect(calls.filter((c) => c.fn === 'fill' || c.fn === 'arc').length).toBe(0);
+    expect(calls.filter((c) => c.fn === 'stroke').length).toBe(1);
+  });
   it('a start head sits on the first point', () => {
     const { ctx, calls } = recorder();
     paintEdges(ctx, scene([edge({ look: look({ start: 'dot', end: 'none' }) })]));

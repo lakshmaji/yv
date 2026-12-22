@@ -262,7 +262,13 @@ class Sim {
   /** Every ungrouped subscriber, plus one member of each group, in board order. */
   private subscribers(rels: BoardRelation[]): BoardRelation[] {
     const groups = new Map<string, BoardRelation[]>();
-    for (const r of rels) if (r.group) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
+    for (const r of rels) {
+      if (!r.group) continue;
+      const members = groups.get(r.group);
+      // Appended in place: copying the group per member is quadratic in its size.
+      if (members) members.push(r);
+      else groups.set(r.group, [r]);
+    }
     const chosen = new Set([...groups.values()].map((members) => this.pick(members)));
     return rels.filter((r) => !r.group || chosen.has(r));
   }
