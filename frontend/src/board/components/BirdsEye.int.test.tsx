@@ -233,6 +233,27 @@ describe("rearranging in bird's-eye", () => {
     fireEvent.pointerUp(window, { clientX: 100, clientY: 100 });
   });
 
+  const natives: { name: string; event: 'dragstart' | 'selectstart'; target: () => Element }[] = [
+    { name: 'a native drag of a box', event: 'dragstart', target: () => document.querySelector('.node-card:not(.ghost)')! },
+    { name: 'a native drag of an icon', event: 'dragstart', target: () => document.querySelector('.board-canvas img') ?? document.querySelector('.node-card')! },
+    { name: 'a native drag of the canvas', event: 'dragstart', target: () => document.querySelector('.board-surface')! },
+    { name: 'a text selection on a box', event: 'selectstart', target: () => document.querySelector('.node-card .node-name')! },
+  ];
+  it.each(natives)('the board refuses $name, in either view', ({ event, target }) => {
+    for (const view of ['levels', 'birdseye'] as const) {
+      store.setView(view);
+      // dispatchEvent returns false when the default was prevented.
+      expect(target().dispatchEvent(new Event(event, { bubbles: true, cancelable: true }))).toBe(false);
+    }
+  });
+
+  it('a text selection in an input on the board still starts', () => {
+    const input = document.createElement('input');
+    document.querySelector('.board-canvas')!.appendChild(input);
+    expect(input.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true }))).toBe(true);
+    input.remove();
+  });
+
   it('a cancelled drag stops following the pointer', () => {
     store.setMode('edit');
     birdseye();

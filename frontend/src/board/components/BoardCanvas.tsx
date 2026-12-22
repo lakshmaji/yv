@@ -408,7 +408,19 @@ export default function BoardCanvas() {
   const surface = renderMode === 'html-in-canvas' ? HtmlInCanvasSurface : DomOverlaySurface;
 
   return (
-    <div class="board-canvas" ref={host} onWheel={onWheel}>
+    <div
+      class="board-canvas"
+      ref={host}
+      onWheel={onWheel}
+      // Every drag here is pointer events. A native drag (an image, or a text
+      // selection that WebKit drags as a picture of everything selected, which
+      // looks like the whole level sliding) is never wanted, and neither is a
+      // selection starting on the board; the panels' inputs sit outside it.
+      onDragStart={(e) => e.preventDefault()}
+      on:selectstart={(e) => {
+        if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+      }}
+    >
       <Show when={scene()}>
         {(sc) => (
           <>
