@@ -237,6 +237,22 @@ describe('placing catalog components', () => {
   });
 });
 
+describe('tools', () => {
+  const cases: { name: string; steps: (s: BoardStore) => void; tool: 'select' | 'arrow'; mode: 'view' | 'edit' }[] = [
+    { name: 'starts with Select, in View mode', steps: () => {}, tool: 'select', mode: 'view' },
+    { name: 'picking Arrow switches to Edit mode', steps: (s) => s.setTool('arrow'), tool: 'arrow', mode: 'edit' },
+    { name: 'leaving Edit mode puts Arrow down', steps: (s) => { s.setTool('arrow'); s.setMode('view'); }, tool: 'select', mode: 'view' },
+    { name: 'going back to Select stays in Edit mode', steps: (s) => { s.setTool('arrow'); s.setTool('select'); }, tool: 'select', mode: 'edit' },
+    { name: 'Edit mode alone does not pick Arrow up', steps: (s) => s.setMode('edit'), tool: 'select', mode: 'edit' },
+  ];
+  it.each(cases)('$name', async ({ steps, tool, mode }) => {
+    await store.createSample();
+    steps(store);
+    expect(store.tool()).toBe(tool);
+    expect(store.mode()).toBe(mode);
+  });
+});
+
 describe('navigation', () => {
   const cases: { name: string; steps: (s: BoardStore) => void; focus: string | null }[] = [
     { name: 'drill one level', steps: (s) => s.drill('shop'), focus: 'shop' },

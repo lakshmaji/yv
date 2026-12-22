@@ -46,8 +46,23 @@ export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
       if (!hasTrace) return false;
       s.replay({ type: 'last' });
       return true;
+    case 'a':
+    case 'A':
+      if (!s.board() || e.shiftKey) return false;
+      s.setTool('arrow');
+      return true;
+    case 'v':
+    case 'V':
+      if (!s.board() || e.shiftKey) return false;
+      s.setTool('select');
+      return true;
     case 'Escape': {
-      // First let go of a highlighted arrow; only then leave. (A selected box
+      // Put the arrow tool down first.
+      if (s.tool() === 'arrow') {
+        s.setTool('select');
+        return true;
+      }
+      // Then let go of a highlighted arrow; only then leave. (A selected box
       // does not stop Escape: going up selects the box you came out of.)
       if (s.selection()?.kind === 'relation') {
         s.setSelection(null);

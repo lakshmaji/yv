@@ -61,6 +61,8 @@ export interface Notice {
 }
 
 export type Mode = 'view' | 'edit';
+/** What a press on a box does in Edit mode: pick it up, or draw an arrow from it. */
+export type Tool = 'select' | 'arrow';
 
 /** One level at a time, or every level at once as nested frames (rearrange only). */
 export type View = 'levels' | 'birdseye';
@@ -83,7 +85,22 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const [history, setHistory] = createSignal<History | null>(null);
     const [focus, setFocus] = createSignal<FocusId>(null);
     const [selection, setSelection] = createSignal<Scope | null>(null);
-    const [mode, setMode] = createSignal<Mode>('view');
+    const [mode, setModeSig] = createSignal<Mode>('view');
+    const [tool, setToolSig] = createSignal<Tool>('select');
+    // Leaving Edit mode puts the arrow tool down: View mode draws nothing.
+    const setMode = (m: Mode) => {
+      batch(() => {
+        setModeSig(m);
+        if (m === 'view') setToolSig('select');
+      });
+    };
+    // Picking up the arrow tool is editing, so it switches to Edit mode.
+    const setTool = (t: Tool) => {
+      batch(() => {
+        if (t === 'arrow') setModeSig('edit');
+        setToolSig(t);
+      });
+    };
     const [view, setView] = createSignal<View>('levels');
     const [notice, setNotice] = createSignal<Notice | null>(null);
 
@@ -649,7 +666,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       boards, board, history, hierarchy, focus, selection, mode, view, notice, canUndo, canRedo,
       trace, timeline, frame, lanesInFlight, activeWorkflow, runs, running, follow, autoRerun,
       // setters for plain UI state
-      setMode, setView: (v: View) => setView(v), openFromBirdseye, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
+      setMode, tool, setTool, setView: (v: View) => setView(v), openFromBirdseye, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
       // actions
       refresh, open, close, create, createSample, rename, remove, importFile, exportCurrent,
       edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, transformIds,

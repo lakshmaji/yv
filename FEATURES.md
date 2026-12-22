@@ -68,6 +68,12 @@ breadcrumbs and `Esc` go back up.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
   the rest; select a box to light every arrow in and out of it. `Esc` or a
   click on empty canvas lets go.
+- **Arrow tool.** A small toolbar at the top of the canvas holds Select (`V`)
+  and Arrow (`A`). With Arrow, press on a box and drag to another to connect
+  them — in the level view or in bird's-eye, where boxes have no connection
+  dot, and onto a frame by its name strip. Picking Arrow switches to Edit
+  mode; after one arrow it goes back to Select with the new arrow selected, and
+  `Esc` puts it down.
 - **Arrow style.** Select an arrow and a floating panel opens at the canvas's
   left, Excalidraw style: its colour (the protocol's, a swatch, or any
   colour), stroke width (thin, bold, extra bold), stroke style (solid,

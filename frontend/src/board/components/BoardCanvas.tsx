@@ -23,6 +23,7 @@ import { createReducedMotion } from './motion';
 import Legend from './Legend';
 import ArrowPanel from './ArrowPanel';
 import StylePanel from './StylePanel';
+import ToolStrip from './ToolStrip';
 import NodeCard from './NodeCard';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
@@ -244,6 +245,8 @@ export default function BoardCanvas() {
   const onDragStart = (id: string, e: PointerEvent) => {
     const n = nodeById().get(id);
     if (!n) return;
+    // With the arrow tool a press on any box, in either view, draws an arrow from it.
+    if (s.tool() === 'arrow') return onConnectStart(id, e);
     // WebKit (the macOS and Linux webviews) otherwise starts a text selection
     // or a native drag on the box's name or badge, which cancels the pointer
     // events: the box never moves and the press ends as a click.
@@ -345,6 +348,9 @@ export default function BoardCanvas() {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       setConnect(null);
+      // One arrow per pick of the tool, as in Excalidraw: then back to Select,
+      // with the new arrow selected so its style panel is right there.
+      s.setTool('select');
       const target = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)
         ?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
       const b = s.board();
@@ -410,6 +416,7 @@ export default function BoardCanvas() {
   return (
     <div
       class="board-canvas"
+      classList={{ 'tool-arrow': s.tool() === 'arrow' }}
       ref={host}
       onWheel={onWheel}
       // Every drag here is pointer events. A native drag (an image, or a text
@@ -531,6 +538,9 @@ export default function BoardCanvas() {
             </For>
           </div>
         )}
+      </Show>
+      <Show when={s.board()}>
+        <ToolStrip />
       </Show>
       <Legend />
       <StylePanel />
