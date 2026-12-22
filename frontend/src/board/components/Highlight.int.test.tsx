@@ -253,6 +253,26 @@ describe('drawing an arrow by hand', () => {
     expect(store.selection()).toEqual({ kind: 'relation', id: 'r-customer-dns' });
   });
 
+  // Moving an end run gives it a stub, which renumbers the runs after it:
+  // focus has to follow the run that moved, not stay on its old slot.
+  it('arrow keys on a bent run keep focus on that run as it moves', () => {
+    store.edit({ type: 'setLook', edgeStyle: 'orthogonal' });
+    store.setMode('edit');
+    store.setView('birdseye');
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    const run = handles('segment')[0];
+    const across = run.classList.contains('across');
+    const key = across ? 'ArrowDown' : 'ArrowRight';
+    const coord = (h: HTMLElement) => (across ? at(h).clientY : at(h).clientX);
+    const start = coord(run);
+    run.focus();
+    fireEvent.keyDown(run, { key });
+    fireEvent.keyDown(document.activeElement!, { key });
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.classList.contains('route-segment')).toBe(true);
+    expect(coord(focused) - start).toBeCloseTo(16 * camera().k, 0);
+  });
+
   // Excalidraw's three arrow types, each with its own points to drag.
   const types: { style: EdgeStyle; check: () => void }[] = [
     { style: 'straight', check: () => {

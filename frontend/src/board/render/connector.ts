@@ -72,14 +72,23 @@ export const STUB = 16;
  * the run goes wherever it is dragged.
  */
 export function dragSegment(controls: readonly Point[], i: number, d: Point, a: Rect, b: Rect): Point[] {
+  return dragRun(controls, i, d, a, b).controls;
+}
+
+/**
+ * dragSegment, and the index the moved run has in the new path: a detour or
+ * a stub adds points before it, so it is not always i. The keyboard needs it
+ * to keep focus on the run it is moving.
+ */
+export function dragRun(controls: readonly Point[], i: number, d: Point, a: Rect, b: Rect): { controls: Point[]; run: number } {
   const n = controls.length;
-  if (i < 0 || i >= n - 1) return [...controls];
+  if (i < 0 || i >= n - 1) return { controls: [...controls], run: i };
   const across = isHorizontal(controls, i) ? { x: 0, y: d.y } : { x: d.x, y: 0 };
   const add = (p: Point, q: Point) => ({ x: p.x + q.x, y: p.y + q.y });
   if (n === 2) {
     const [p, q] = controls;
     const s = lerpPoint(p, q, 0.25), t = lerpPoint(p, q, 0.75);
-    return [p, s, add(s, across), add(t, across), t, q];
+    return { controls: [p, s, add(s, across), add(t, across), t, q], run: 2 };
   }
   const path = controls.map((p) => ({ ...p }));
   // Give an end run a stub to stay on its box by, if it is square to the
@@ -107,7 +116,7 @@ export function dragSegment(controls: readonly Point[], i: number, d: Point, a: 
   const out = path.map((p) => ({ ...p }));
   if (j > 0) out[j] = add(path[j], across);
   if (j + 1 < out.length - 1) out[j + 1] = add(path[j + 1], across);
-  return out;
+  return { controls: out, run: j };
 }
 
 /** Moves corner i (not an end) to p. */

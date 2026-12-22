@@ -8,14 +8,14 @@
 // Delete takes a corner away. The lists are <Index>, not <For>: each edit
 // makes new points, and a recreated handle would drop the focus after one
 // key.
-import { For, Index, Show } from 'solid-js';
+import { createSignal, For, Index, Show } from 'solid-js';
 import type { Camera } from '../render/camera';
 import {
   dragSegment, insertCorner, isHorizontal, moveCorner, moveEnd, removeCorner, routeOf, spanMidpoints,
   type EdgeEdit, type Pins,
 } from '../render/connector';
 import type { Point } from '../render/geometry';
-import { routeKey, type RouteHandle } from '../render/routeKeys';
+import { handleId, routeKey, type RouteHandle } from '../render/routeKeys';
 import { useBoard } from './context';
 
 /** Turns how far the pointer moved (and where it is) into the arrow's new controls. */
@@ -63,21 +63,39 @@ export default function RouteHandles(p: {
     if (!next) return;
     e.preventDefault();
     e.stopPropagation();
+    setKept(next.focus ?? null);
     s.edit({ type: 'setRoute', id: ed.relationId, route: routeOf(next.controls, ed.a, ed.b, next.pins, ed.ports) });
+    // <Index> keeps focus on the same slot, but an edit can renumber the
+    // handles (a stub before a moved run, a new corner): follow the one the
+    // key acted on, or the next key would move whatever took its slot.
+    if (next.focus) root?.querySelector<HTMLElement>(`[data-handle="${handleId(next.focus)}"]`)?.focus();
   };
+
+  // The run the keyboard is moving keeps its handle even when the move
+  // makes it too short to carry one, so focus always has somewhere to be.
+  const [kept, setKept] = createSignal<RouteHandle | null>(null);
+  const isKept = (k: number) => {
+    const h = kept();
+    return h?.kind === 'segment' && h.i === k;
+  };
+  const onFocusOut = (e: FocusEvent) => {
+    if (!root?.contains(e.relatedTarget as Node | null)) setKept(null);
+  };
+
+  let root: HTMLDivElement | undefined;
 
   /** A world point on screen, inside the canvas. */
   const screen = (q: Point) => ({ left: `${q.x * p.camera.k + p.camera.tx}px`, top: `${q.y * p.camera.k + p.camera.ty}px` });
   /** Runs long enough on screen to carry a handle. */
   const runs = (ed: EdgeEdit) => ed.controls.slice(1).flatMap((q, k) => {
     const a = ed.controls[k];
-    return Math.hypot(q.x - a.x, q.y - a.y) * p.camera.k >= 18
+    return Math.hypot(q.x - a.x, q.y - a.y) * p.camera.k >= 18 || isKept(k)
       ? [{ i: k, at: { x: (a.x + q.x) / 2, y: (a.y + q.y) / 2 }, horizontal: isHorizontal(ed.controls, k) }]
       : [];
   });
 
   return (
-    <div class="route-handles">
+    <div class="route-handles" ref={root} onFocusOut={onFocusOut}>
       <Show
         when={p.edit.style === 'orthogonal'}
         fallback={
@@ -86,6 +104,7 @@ export default function RouteHandles(p: {
               {(at, i) => (
                 <div
                   class="route-handle route-insert"
+                  data-handle={handleId({ kind: 'insert', i })}
                   role="button"
                   tabindex="0"
                   aria-label="Add a corner here: drag, or press Enter"
@@ -100,6 +119,7 @@ export default function RouteHandles(p: {
               {(at, i) => (
                 <div
                   class="route-handle route-corner"
+                  data-handle={handleId({ kind: 'corner', i: i + 1 })}
                   role="button"
                   tabindex="0"
                   aria-label="Corner: drag or press the arrow keys to move it; double-click or Delete removes it"
@@ -118,6 +138,7 @@ export default function RouteHandles(p: {
           {(r) => (
             <div
               class="route-handle route-segment"
+              data-handle={handleId({ kind: 'segment', i: r().i })}
               classList={{ across: r().horizontal }}
               role="button"
               tabindex="0"
@@ -134,6 +155,7 @@ export default function RouteHandles(p: {
         {(end) => (
           <div
             class="route-handle route-end"
+            data-handle={handleId({ kind: 'end', end })}
             classList={{ pinned: p.edit.pins[end] }}
             role="button"
             tabindex="0"
