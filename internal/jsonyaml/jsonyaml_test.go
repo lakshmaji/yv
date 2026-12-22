@@ -98,3 +98,36 @@ func TestRoundTrip(t *testing.T) {
 		t.Errorf("round trip: got %+v, want %+v", got, in)
 	}
 }
+
+func TestUnmarshalStrict(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      string
+		want    sample
+		wantErr string // "" means no error
+	}{
+		{name: "known keys", in: "workingDir: /a\n", want: sample{WorkingDir: "/a"}},
+		{name: "keys still match ignoring case", in: "workingdir: /b\n", want: sample{WorkingDir: "/b"}},
+		{name: "a map's own keys are data, not fields", in: "props: {anything: v}\n", want: sample{Props: map[string]string{"anything": "v"}}},
+		{name: "an unknown key is named", in: "workingDir: /c\nroute: x\n", wantErr: `unknown field "route"`},
+		{name: "malformed", in: "workingDir: [unclosed", wantErr: "yaml"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var got sample
+			err := UnmarshalStrict([]byte(tc.in), &got)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}

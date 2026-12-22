@@ -9,6 +9,7 @@
 package jsonyaml
 
 import (
+	"bytes"
 	"encoding/json"
 
 	"gopkg.in/yaml.v3"
@@ -36,13 +37,29 @@ func Marshal(v any) ([]byte, error) {
 // struct fields ignoring case, preferring an exact match. Decoding into the
 // struct with yaml.v3 directly would match exactly and silently drop them.
 func Unmarshal(data []byte, out any) error {
-	var tree any
-	if err := yaml.Unmarshal(data, &tree); err != nil {
-		return err
-	}
-	j, err := json.Marshal(tree)
+	j, err := toJSON(data)
 	if err != nil {
 		return err
 	}
 	return json.Unmarshal(j, out)
+}
+
+// UnmarshalStrict is Unmarshal, except that a key out has no field for is an
+// error naming it rather than being dropped. Keys still match ignoring case.
+func UnmarshalStrict(data []byte, out any) error {
+	j, err := toJSON(data)
+	if err != nil {
+		return err
+	}
+	d := json.NewDecoder(bytes.NewReader(j))
+	d.DisallowUnknownFields()
+	return d.Decode(out)
+}
+
+func toJSON(data []byte) ([]byte, error) {
+	var tree any
+	if err := yaml.Unmarshal(data, &tree); err != nil {
+		return nil, err
+	}
+	return json.Marshal(tree)
 }

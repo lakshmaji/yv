@@ -114,6 +114,11 @@ func TestImportBoardOutcomes(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("id: x\nname: X\nversion: 1\nelements: [{id: a, level: nope, name: A}]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A file from a newer build: a key this one has no field for.
+	newer := filepath.Join(dir, "newer.yaml")
+	if err := os.WriteFile(newer, []byte("id: x\nname: X\nversion: 1\nshadows: true\nelements: [{id: a, level: context, name: A}]\nrelations: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name      string
 		d         fakeDialogs
@@ -123,6 +128,7 @@ func TestImportBoardOutcomes(t *testing.T) {
 		{name: "cancelled", d: fakeDialogs{}},
 		{name: "dialog failed", d: fakeDialogs{err: errors.New("boom")}, wantErr: "boom"},
 		{name: "invalid file", d: fakeDialogs{open: bad}, wantErr: `level "nope"`},
+		{name: "unknown key refused, not dropped", d: fakeDialogs{open: newer}, wantErr: `unknown field "shadows"`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -27,6 +27,11 @@ relations: []
 			wantBoard: true,
 		},
 		{name: "not yaml", in: "id: [", wantErr: "parse:"},
+		{
+			name:    "a key this build does not know is refused, not dropped",
+			in:      "id: b\nname: B\nversion: 1\nelements:\n  - {id: a, level: context, name: A, shadow: true}\nrelations: []\n",
+			wantErr: `parse: json: unknown field "shadow"`,
+		},
 		{name: "valid yaml, invalid board", in: "id: b\nname: B\nversion: 1\nelements: [{id: a, level: x, name: A}]\n", wantErr: `level "x"`},
 		{name: "oversized", in: strings.Repeat("#", MaxFileBytes+1), wantErr: "limit"},
 	}

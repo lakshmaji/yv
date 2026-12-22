@@ -332,8 +332,16 @@ neither ops nor a script, a malformed relation `group` or `color`, a `strokeWidt
 `fill` or `stroke` that is not `#rgb`/`#rrggbb`, an unknown
 `layout`, `edgeStyle` or `edgeColors`, a `birdsEye` position below 0 or above
 1,000,000, a `route` with an unknown side, an `at` outside 0..1, more than 64
-corners or a corner more than 1,000,000 from the middle, and a `version` this
-build does not read.
+corners or a corner more than 1,000,000 from the middle, a `version` this
+build does not read, and a key this build does not know.
+
+That last rule is what keeps an import faithful. Keys match ignoring case, but
+one with no meaning here — a typo, or a field a newer yv added — is refused by
+name rather than dropped, because a board imported without it would say less
+than its file does, and exporting it again would write the reduced board as if
+it were the whole one. So adding a field never needs a new `version`: a build
+that predates the field refuses the file instead of losing it. `version` goes
+up only when an existing key changes what it means.
 
 ## Storage
 
