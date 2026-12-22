@@ -3,6 +3,7 @@
 import { Show } from 'solid-js';
 import type { NodeStyle } from '../../types';
 import type { SceneNode } from '../render/scene';
+import { boxStyle } from '../render/boxColors';
 import Glyph from './Glyph';
 
 export interface NodeCardProps {
@@ -43,6 +44,7 @@ function GroupFrame(p: NodeCardProps & { depth: number }) {
       data-kind={n().entry?.kind ?? 'service'}
       data-level={n().el.level}
       data-depth={Math.min(p.depth, 5)}
+      style={boxStyle(n().colors ?? {}, true)}
       classList={{ selected: p.selected, 'packet-here': n().packet === 'here', error: n().error }}
     >
       <div
@@ -85,6 +87,7 @@ function Card(p: NodeCardProps) {
       tabindex={0}
       aria-label={`${n().el.name}${n().hasChildren ? ', has components inside' : ''}`}
       title={`${n().el.name} · ${n().el.level}`}
+      style={boxStyle(n().colors ?? {})}
       data-style={p.style}
       classList={{
         ghost: n().ghost,

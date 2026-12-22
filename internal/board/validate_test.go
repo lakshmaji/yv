@@ -17,7 +17,7 @@ func validBoard() models.Board {
 		Layout: "layered-lr", EdgeStyle: "orthogonal", EdgeColors: "plain",
 		Elements: []models.BoardElement{
 			{ID: "sys", Level: "context", Name: "Shop"},
-			{ID: "api", ParentID: "sys", Level: "container", Name: "API", CatalogID: "aws.alb", BirdsEye: &models.BoardPoint{X: 12, Y: 0}},
+			{ID: "api", ParentID: "sys", Level: "container", Name: "API", CatalogID: "aws.alb", BirdsEye: &models.BoardPoint{X: 12, Y: 0}, Fill: "#1f6feb", Stroke: "#fff"},
 			{ID: "db", ParentID: "sys", Level: "container", Name: "DB",
 				Transforms: []models.Transform{{ID: "t-db", Ops: []models.TransformOp{op("log")}}}},
 		},
@@ -50,6 +50,8 @@ func TestValidateRejects(t *testing.T) {
 		{"element without name", func(b *models.Board) { b.Elements[0].Name = "" }, `element "sys": name is required`},
 		{"unknown level", func(b *models.Board) { b.Elements[0].Level = "galaxy" }, `level "galaxy"`},
 		{"bad catalog id", func(b *models.Board) { b.Elements[1].CatalogID = "ALB" }, `catalogId "ALB"`},
+		{"element fill not a colour", func(b *models.Board) { b.Elements[1].Fill = "red" }, `element "api": fill "red"`},
+		{"element stroke injecting css", func(b *models.Board) { b.Elements[1].Stroke = "#fff;background:url(x)" }, `stroke "#fff;background:url(x)"`},
 		{"negative size", func(b *models.Board) { b.Elements[1].W = -1 }, "size must not be negative"},
 		{"dangling parent", func(b *models.Board) { b.Elements[1].ParentID = "ghost" }, `parentId "ghost"`},
 		{"level shallower than parent", func(b *models.Board) { b.Elements[0].Level, b.Elements[1].Level = "container", "context" }, "a context cannot sit inside a container"},

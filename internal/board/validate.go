@@ -97,6 +97,14 @@ func (v *validator) text(where, field, s string) {
 	}
 }
 
+// color checks a colour that will be written into an inline style: only
+// #rgb or #rrggbb, so nothing else can reach the CSS.
+func (v *validator) color(where, field, c string) {
+	if c != "" && !colorRe.MatchString(c) {
+		v.add("%s: %s %q must be #rgb or #rrggbb", where, field, c)
+	}
+}
+
 func (v *validator) board(b *models.Board) {
 	if b.Version != models.BoardFormatVersion {
 		v.add("board: version is %d, this build reads version %d", b.Version, models.BoardFormatVersion)
@@ -174,6 +182,8 @@ func (v *validator) board(b *models.Board) {
 		if p := e.BirdsEye; p != nil && (p.X < 0 || p.Y < 0 || p.X > MaxCoord || p.Y > MaxCoord) {
 			v.add("%s: birdsEye must be between 0 and %d", where, MaxCoord)
 		}
+		v.color(where, "fill", e.Fill)
+		v.color(where, "stroke", e.Stroke)
 		v.transforms(where, e.Transforms, transformIDs)
 	}
 	v.hierarchy(elems)

@@ -171,14 +171,15 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
   box-sizing: border-box; width: 100%; height: 100%;
   display: flex; flex-direction: column; gap: 3px;
   padding: 8px 10px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-top: 3px solid var(--kind);
+  /* A box's own colours (or its component's, when filled) come in as --node-fill / --node-stroke / --node-ink. */
+  background: var(--node-fill, var(--surface));
+  border: 1px solid var(--node-stroke, var(--border));
+  border-top: 3px solid var(--node-stroke, var(--kind));
   border-radius: var(--radius);
-  color: var(--text);
+  color: var(--node-ink, var(--text));
   cursor: pointer; user-select: none; position: relative; overflow: hidden;
 }
-.node-card:hover { border-color: var(--kind); }
+.node-card:hover { border-color: var(--node-stroke, var(--kind)); }
 .node-card.selected { box-shadow: 0 0 0 2px var(--accent); }
 .node-card.ghost { opacity: .55; border-style: dashed; }
 .node-card.editing { cursor: move; }
@@ -205,7 +206,14 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
   align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center;
 }
 .node-card[data-style='icon'] .node-icon-wrap { position: relative; border-radius: 10px; padding: 2px; }
-.node-card[data-style='icon'] .badge-lg { min-width: 56px; height: 56px; font-size: 14px; border-radius: 10px; background: var(--kind); }
+.node-card .node-top, .node-card .node-tech { color: var(--node-muted, var(--muted)); }
+/* The inline ink is for text on the fill; under an icon the name is on the canvas. */
+.node-card[data-style='icon'], .node-card[data-style='icon'] .node-tech { color: var(--text); }
+.node-card[data-style='icon'] .node-tech { color: var(--muted); }
+/* Icons take no fill (the board's or a box's own): a logo reads best on the
+   canvas. Only a box's own stroke shows, as a ring round the icon. */
+.node-card[data-style='icon'] .node-icon-wrap { box-shadow: 0 0 0 1px var(--node-stroke, transparent); }
+.node-card[data-style='icon'] .badge-lg { min-width: 56px; height: 56px; font-size: 14px; border-radius: 10px; background: var(--kind); color: #fff; }
 .node-card[data-style='icon'] .node-chip { position: absolute; right: -16px; top: -4px; }
 .node-card[data-style='icon'] .node-name { font-size: 12px; max-width: 100%; }
 .node-card[data-style='icon'] .node-tech { font-size: 10px; }
@@ -385,8 +393,8 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .node-card.node-group {
   --frame: #58a6ff;
   /* Plain first: an older WebKitGTK without color-mix() keeps this one. */
-  background: transparent;
-  background: color-mix(in srgb, var(--frame) 5%, transparent);
+  background: var(--group-bg, transparent);
+  background: var(--group-bg, color-mix(in srgb, var(--frame) 5%, transparent));
   border: 2px dashed var(--frame);
   border-radius: 12px;
   box-shadow: none;
@@ -462,3 +470,32 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .route-insert:hover { opacity: 1; }
 .route-end { border-radius: 2px; border-color: var(--muted); }
 .route-end.pinned { border-color: var(--accent); background: var(--accent); }
+
+/* Floating colour panel (Excalidraw style), at the canvas's left edge. */
+.style-panel {
+  position: absolute; top: 12px; left: 12px; z-index: 6; width: 262px;
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
+}
+.style-row { display: flex; flex-direction: column; gap: 6px; }
+.style-label { font-size: 11px; color: var(--muted); }
+.style-note { font-size: 12px; color: var(--muted); }
+.style-swatches { display: flex; gap: 5px; align-items: center; }
+.swatch {
+  width: 22px; height: 22px; border-radius: 5px; padding: 0; cursor: pointer; position: relative;
+  border: 1px solid rgba(255, 255, 255, .18);
+}
+.swatch[aria-checked='true'] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+/* The default: checkered, like Excalidraw's transparent. */
+.swatch-default {
+  background: repeating-conic-gradient(#30363d 0 25%, #161b22 0 50%) 50% / 10px 10px;
+}
+.swatch-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+.swatch-custom { overflow: hidden; outline: 1px dashed var(--muted); outline-offset: 1px; }
+.swatch-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+.style-reset { align-self: flex-start; font-size: 12px; }
+
+/* The toolbar's "Use fill colour" switch. */
+.fill-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; cursor: pointer; user-select: none; color: var(--fg, inherit); }
+.fill-check input { margin: 0; width: auto; accent-color: var(--accent); }

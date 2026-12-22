@@ -182,6 +182,36 @@ export const migrations: Migration[] = [
       ALTER TABLE relations DROP COLUMN bend_y;
     `,
   },
+  {
+    version: 8,
+    name: 'box colours',
+    sql: `
+      -- A box's own fill and border, and the board's default per C4 level.
+      ALTER TABLE elements ADD COLUMN fill text;
+      ALTER TABLE elements ADD COLUMN stroke text;
+      ALTER TABLE boards ADD COLUMN level_colors jsonb;
+    `,
+  },
+  {
+    version: 9,
+    name: 'filled boxes',
+    sql: `
+      -- A box filled with its component's own colour. Per-level colours
+      -- (version 8) were dropped before release.
+      ALTER TABLE elements ADD COLUMN filled boolean NOT NULL DEFAULT false;
+      ALTER TABLE boards DROP COLUMN level_colors;
+    `,
+  },
+  {
+    version: 10,
+    name: 'fill components board-wide',
+    sql: `
+      -- Filling with the component's colour became one board-wide switch;
+      -- the per-box flag (version 9) was dropped before release.
+      ALTER TABLE boards ADD COLUMN fill_components boolean NOT NULL DEFAULT false;
+      ALTER TABLE elements DROP COLUMN filled;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

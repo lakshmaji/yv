@@ -10,6 +10,7 @@ version: 1
 nodeStyle: icon
 layout: layered-lr
 edgeStyle: orthogonal
+fillComponents: true
 elements:
   - id: customer
     level: context
@@ -37,6 +38,7 @@ elements:
     name: Orders API
     technology: Go
     props: { replicas: 3 }
+    fill: "#ffec99"
   - id: handler
     parentId: api
     level: component

@@ -5,6 +5,7 @@ import { fixtureBoard } from '../model/fixtures';
 import type { Frame, FrameKind } from '../sim/trace';
 import type { Board, BoardRoute, EdgeStyle } from '../../types';
 import { protocolColor } from './colors';
+import { KIND_COLORS } from './boxColors';
 import { pointAlong, viaOf } from './route';
 import { center } from './geometry';
 
@@ -361,3 +362,36 @@ describe('arrow handles', () => {
 });
 
 const routeEdgeOf = (e: SceneEdge) => ({ a: e.edit!.a, b: e.edit!.b, route: { via: [{ x: 30, y: -50 }] } });
+
+describe('box colours', () => {
+  // The board fills components; repo also has its own colours. api holds boxes.
+  const catalog: Record<string, string> = { api: 'generic.http-service', ctrl: 'generic.http-service', db: 'generic.postgres', repo: 'generic.redis' };
+  const coloured: Board = {
+    ...b,
+    fillComponents: true,
+    elements: b.elements.map((e) => ({ ...e, catalogId: catalog[e.id] ?? e.catalogId, ...(e.id === 'repo' ? { fill: '#a5d8ff', stroke: '#1971c2' } : {}) })),
+  };
+  const builds: { name: string; build: (bd: Board) => ReturnType<typeof buildScene> }[] = [
+    { name: 'at a level', build: (bd) => buildScene(bd, buildHierarchy(bd.elements), 'api') },
+    { name: "in bird's-eye", build: (bd) => buildBirdsEyeScene(bd, buildHierarchy(bd.elements)) },
+  ];
+  it.each(builds)("$name: its own colours, else its component's when it holds no boxes", ({ build }) => {
+    const s = build(coloured);
+    let filled = 0;
+    for (const n of s.nodes) {
+      if (n.id === 'repo') expect(n.colors).toEqual({ fill: '#a5d8ff', stroke: '#1971c2' });
+      else if (n.hasChildren || !n.entry) expect(n.colors).toBeUndefined();
+      else {
+        expect(n.colors).toEqual({ fill: KIND_COLORS[n.entry.kind] });
+        filled++;
+      }
+    }
+    expect(filled).toBeGreaterThan(0);
+  });
+  it("bird's-eye: api holds boxes, so its frame is not filled", () => {
+    const api = buildBirdsEyeScene(coloured, buildHierarchy(coloured.elements)).nodes.find((n) => n.id === 'api')!;
+    expect(api.hasChildren).toBe(true);
+    expect(api.entry).toBeDefined();
+    expect(api.colors).toBeUndefined();
+  });
+});

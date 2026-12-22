@@ -29,9 +29,12 @@ type Board struct {
 	EdgeStyle string `json:"edgeStyle,omitempty"`
 	// EdgeColors is "" or "protocol" (each protocol its own colour, unless a
 	// relation sets one) or "plain" (only relations that set a colour).
-	EdgeColors string          `json:"edgeColors,omitempty"`
-	Elements   []BoardElement  `json:"elements"`
-	Relations  []BoardRelation `json:"relations"`
+	EdgeColors string `json:"edgeColors,omitempty"`
+	// FillComponents fills every box that holds no other boxes with its
+	// component's own colour (its badge's). Containers are never filled.
+	FillComponents bool            `json:"fillComponents,omitempty"`
+	Elements       []BoardElement  `json:"elements"`
+	Relations      []BoardRelation `json:"relations"`
 	// Transforms here apply to every hop of every workflow on the board.
 	Transforms []Transform `json:"transforms,omitempty"`
 	Workflows  []Workflow  `json:"workflows,omitempty"`
@@ -55,7 +58,11 @@ type BoardElement struct {
 	// BirdsEye is where the user moved this box in the bird's-eye view,
 	// relative to the top-left of its parent frame's contents (or of the
 	// board, at the top level). Nil means the layout places it.
-	BirdsEye   *BoardPoint `json:"birdsEye,omitempty"`
+	BirdsEye *BoardPoint `json:"birdsEye,omitempty"`
+	// Fill and Stroke colour this box, #rgb or #rrggbb; empty uses the
+	// board's FillComponents colour, or the theme's.
+	Fill       string      `json:"fill,omitempty"`
+	Stroke     string      `json:"stroke,omitempty"`
 	Transforms []Transform `json:"transforms,omitempty"`
 }
 

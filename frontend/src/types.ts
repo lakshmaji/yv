@@ -433,7 +433,16 @@ export interface BoardElement {
    * top-left of its parent frame's contents. Absent: the layout places it.
    */
   birdsEye?: { x: number; y: number };
+  /** This box's own colours, #rgb or #rrggbb; absent uses the board's fill, then the theme's. */
+  fill?: string;
+  stroke?: string;
   transforms?: Transform[];
+}
+
+/** A box's fill and border colour, each #rgb or #rrggbb. */
+export interface BoxColors {
+  fill?: string;
+  stroke?: string;
 }
 
 export interface BoardRelation {
@@ -511,6 +520,8 @@ export interface Board {
   layout?: BoardLayout;
   edgeStyle?: EdgeStyle;
   edgeColors?: EdgeColors;
+  /** Fill every box that holds no other boxes with its component's own colour. */
+  fillComponents?: boolean;
   elements: BoardElement[];
   relations: BoardRelation[];
   /** Apply to every hop of every workflow on the board. */
