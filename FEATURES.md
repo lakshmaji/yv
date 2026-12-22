@@ -65,6 +65,12 @@ breadcrumbs and `Esc` go back up.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
   the rest; select a box to light every arrow in and out of it. `Esc` or a
   click on empty canvas lets go.
+- **Arrow style.** Select an arrow and a floating panel opens at the canvas's
+  left, Excalidraw style: its colour (the protocol's, a swatch, or any
+  colour), stroke width (thin, bold, extra bold), stroke style (solid,
+  dashed, dotted — async arrows start dashed), its own shape (straight,
+  curved or elbow, whatever the board uses) and the head at each end (none,
+  arrow, triangle, dot or bar). Saved with the board and in its YAML.
 - **Connections** between the two things that actually talk, however deep; at
   higher levels they roll up to the boxes you can see.
 - **Transforms anywhere** — on the board, any box at any level, any connection

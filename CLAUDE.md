@@ -291,7 +291,8 @@ namespace. A new bound type needs an alias there and a mirror in
   `SceneEdge.points`, never the a→b chord. Routing is cached by geometry
   because the scene rebuilds every animation frame — keep anything
   per-frame (progress, lit lanes, selection) out of the routing inputs or
-  the cache never hits. A relation's `color` lands in an inline style (the
+  the cache never hits — but an arrow's own `edgeStyle` *is* a routing
+  input and is in the key, or a reshaped arrow keeps its old path. A relation's `color` lands in an inline style (the
   legend), so it is validated as #rgb/#rrggbb in Go and in `updateRelation`.
   Box colours (`fill`/`stroke`, and `fillComponents`' kind colours) are inline styles too: validated
   in Go, in the edit ops, and again in `render/boxColors.ts`, the only place
