@@ -254,6 +254,15 @@ namespace. A new bound type needs an alias there and a mirror in
   macOS/Linux app while working in Chrome), and an unprevented press on text
   starts a selection that cancels the pointer. Chrome hides both bugs, so the
   `.int.test` files assert the press is prevented.
+  The canvas also cancels every `dragstart` and `selectstart` inside it
+  (inputs excepted): a webview's own drag of a selection is a picture of
+  everything selected, which reads as the whole level sliding.
+- **One way to make a connection, two ways in.** A box's dot (levels view,
+  Edit mode) and the canvas's Line tool (Edit mode, both views — bird's-eye
+  has no dots) both go through `onConnectStart` in `BoardCanvas.tsx`, so a
+  rule about what may connect lives there once. `tool` is store state and
+  `setMode('view')` puts Line down: a tool held in View mode would turn a
+  click into a line.
 - **PGlite runs in memory; durability is the Go snapshot**, not IndexedDB.
   IndexedDB is tied to the page origin, which differs between `wails dev` and the
   packaged app, and WebKit may evict it. Every change schedules a debounced
@@ -292,6 +301,10 @@ namespace. A new bound type needs an alias there and a mirror in
   `birdsEye`, relative to its parent frame's *content* (`NestedBox.offset`
   is exactly what a drag stores). Writing a bird's-eye drag into x/y would
   scramble the Levels view; the two arrangements must stay independent.
+  The same holds for a component dropped from the palette in bird's-eye:
+  the canvas hands the store a `Drop` naming the innermost frame and the
+  point inside its content (that is the new box's `birdsEye`), and its x/y
+  are a free spot on its level (`freeSpot`), never derived from that point.
 - **Arrows are polylines in every style** (`render/route.ts`): painting, the
   arrowhead, labels, hit-testing and a packet in flight all walk
   `SceneEdge.points`, never the a→b chord. Routing is cached by geometry
