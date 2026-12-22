@@ -422,11 +422,13 @@ export function assignPorts(edges: readonly RouteEdge[]): Map<string, { as: Side
 function routeUncached(board: EdgeStyle, edges: readonly RouteEdge[], obstacles: readonly Obstacle[]): Map<string, Point[]> {
   const out = new Map<string, Point[]>();
   const ports = assignPorts(edges);
-  // Only orthogonal runs are spread apart; every other arrow stays put.
+  // Only automatic orthogonal runs are spread apart; every other arrow stays
+  // put. An arrow with a pinned end was drawn by the user even without
+  // corners: its path is still found round the boxes, but never spread.
   const fixed = new Set<string>();
   for (const e of edges) {
     const style = e.style ?? board;
-    if (style !== 'orthogonal') fixed.add(e.key);
+    if (style !== 'orthogonal' || e.route?.from || e.route?.to) fixed.add(e.key);
     const p = ports.get(e.key)!;
     const via = viaOf(e);
     if (via.length) {

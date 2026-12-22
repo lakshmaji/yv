@@ -364,6 +364,41 @@ describe('hand-drawn arrows', () => {
     for (const k of ['e', 'f']) for (const c of corners) expect(onPath(routes.get(k)!, c), k).toBe(true);
   });
 
+  // Pins and no corners: the path is still found round the boxes, but the
+  // user drew it, so two such arrows on one line are not spread apart.
+  const diagonal = box(400, 300);
+  const twins: { name: string; route: RouteEdge['route']; want: Record<'e' | 'f', Point[]> }[] = [
+    {
+      name: 'both ends pinned',
+      route: { from: { side: 'right', at: 0.5 }, to: { side: 'left', at: 0.5 } },
+      want: {
+        e: [{ x: 100, y: 30 }, { x: 384, y: 30 }, { x: 384, y: 330 }, { x: 400, y: 330 }],
+        f: [{ x: 100, y: 30 }, { x: 384, y: 30 }, { x: 384, y: 330 }, { x: 400, y: 330 }],
+      },
+    },
+    {
+      name: 'only the start pinned',
+      route: { from: { side: 'right', at: 0.5 } },
+      want: {
+        e: [{ x: 100, y: 30 }, { x: 384, y: 30 }, { x: 384, y: 320 }, { x: 400, y: 320 }],
+        f: [{ x: 100, y: 30 }, { x: 384, y: 30 }, { x: 384, y: 340 }, { x: 400, y: 340 }],
+      },
+    },
+    {
+      name: 'only the end pinned',
+      route: { to: { side: 'left', at: 0.5 } },
+      want: {
+        e: [{ x: 100, y: 20 }, { x: 384, y: 20 }, { x: 384, y: 330 }, { x: 400, y: 330 }],
+        f: [{ x: 100, y: 40 }, { x: 384, y: 40 }, { x: 384, y: 330 }, { x: 400, y: 330 }],
+      },
+    },
+  ];
+  it.each(twins)('pinned without corners ($name): never nudged', ({ route, want }) => {
+    const routes = routeAll('orthogonal', ['e', 'f'].map((key) => ({ key, from: 'a', to: 'b', a, b: diagonal, route })), []);
+    expect(routes.get('e')).toEqual(want.e);
+    expect(routes.get('f')).toEqual(want.f);
+  });
+
   it('changing the route routes again', () => {
     const first = routeAll('straight', [edge], []);
     const moved = routeAll('straight', [{ ...edge, route: { via: [{ x: 0, y: 140 }] } }], []);
