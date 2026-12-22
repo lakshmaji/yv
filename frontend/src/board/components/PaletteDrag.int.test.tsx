@@ -57,8 +57,9 @@ function drag(name: string, path: [number, number][]) {
   for (const [x, y] of path) fireEvent.pointerMove(window, { clientX: x, clientY: y });
   const [x, y] = path[path.length - 1] ?? [20, 300];
   fireEvent.pointerUp(window, { clientX: x, clientY: y });
-  // The click a browser sends when the release is back over the button.
-  if (path.length === 0 || (x < 100 && y < 400)) fireEvent.click(el);
+  // The click a browser sends when the release is back over the button
+  // (a pointer's click counts presses in `detail`; a key's is 0).
+  if (path.length === 0 || (x < 100 && y < 400)) fireEvent.click(el, { detail: 1 });
   return notPrevented;
 }
 
@@ -87,6 +88,17 @@ describe('dragging from the palette', () => {
     expect(dy).toBeGreaterThan(0);
     // The same 200 × 200 screen step, so the same world step on both axes.
     expect(dx).toBeCloseTo(dy, 5);
+  });
+
+  // Enter or Space on a focused button is a click with no pointer behind it.
+  const keyed: { name: string; path: [number, number][]; added: number }[] = [
+    { name: 'after a drop on the canvas', path: [[100, 300], [500, 300]], added: 2 },
+    { name: 'after a drag back onto the palette', path: [[90, 300], [30, 300]], added: 1 },
+  ];
+  it.each(keyed)('the keyboard still adds one $name', ({ path, added }) => {
+    drag('Redis', path);
+    fireEvent.click(item('Redis'), { detail: 0 });
+    expect(redises()).toHaveLength(added);
   });
 
   it('prevents the press, so WebKit starts no selection or native drag', () => {
