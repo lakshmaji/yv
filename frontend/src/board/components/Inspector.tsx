@@ -54,6 +54,7 @@ function ElementInspector(p: { id: string }) {
         <div class="inspector-body">
           <div class="inspector-kicker">
             <span class="inspector-glyph" data-kind={getEntry(e().catalogId)?.kind}><Glyph entry={getEntry(e().catalogId)} fallback="—" /></span>
+            <span class="inspector-level" data-level={e().level}>{e().level}</span>
             {getEntry(e().catalogId)?.label ?? 'Custom element'} · {pathTo(s.hierarchy(), p.id).map((x) => x.name).join(' › ')}
           </div>
           <label class="field"><span class="field-label">Name</span>

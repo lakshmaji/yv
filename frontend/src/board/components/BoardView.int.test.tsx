@@ -249,6 +249,21 @@ describe('board list', () => {
   });
 });
 
+describe('a box\'s C4 level', () => {
+  const styles: ('card' | 'icon')[] = ['card', 'icon'];
+  it.each(styles)('is not printed on a %s, only in its tooltip and the inspector', async (style) => {
+    await openSample();
+    store.edit({ type: 'setNodeStyle', style });
+    const card = document.querySelector<HTMLElement>('.node-card:not(.node-group)')!;
+    const el = store.hierarchy().byId.get(card.dataset.nodeId!)!;
+    expect(card.querySelector('.node-level')).toBeNull();
+    expect(card.title).toBe(`${el.name} · ${el.level}`);
+    fireEvent.click(card);
+    store.setSelection({ kind: 'element', id: el.id });
+    await waitFor(() => expect(document.querySelector('.inspector-level')?.textContent).toBe(el.level));
+  });
+});
+
 describe('icons and palette groups', () => {
   it('boxes with a catalog icon draw it as an <img>, others keep their badge', async () => {
     await openSample();

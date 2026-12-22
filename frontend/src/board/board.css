@@ -242,6 +242,7 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 /* Inspector */
 .inspector-body { padding: 10px 12px 24px; display: flex; flex-direction: column; gap: 8px; }
 .inspector-kicker { font-size: 11px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.inspector-level { text-transform: uppercase; letter-spacing: .6px; font-size: 10px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); }
 .inspector-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .field { display: flex; flex-direction: column; gap: 3px; }
 .field-label { font-size: 11px; color: var(--muted); }
