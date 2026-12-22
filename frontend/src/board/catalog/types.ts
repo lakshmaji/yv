@@ -15,7 +15,7 @@ export const COMPONENT_KINDS = [
 const allKindsListed: [Exclude<ComponentKind, (typeof COMPONENT_KINDS)[number]>] extends [never] ? true : false = true;
 void allKindsListed;
 
-export type ProviderId = 'aws' | 'generic' | 'custom';
+export type ProviderId = 'aws' | 'k8s' | 'generic' | 'tech' | 'custom';
 
 export interface CatalogEntry {
   /** provider.name — stored on the element as catalogId. */

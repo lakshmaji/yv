@@ -16,7 +16,10 @@ const byId = new Map(
 );
 
 /** Icons drawn in dark ink, which vanish on the dark theme without a light plate behind them. */
-const PLATED = new Set(['generic.kafka', 'generic.traefik']);
+const PLATED = new Set([
+  'generic.kafka', 'generic.traefik',
+  'tech.express', 'tech.flask', 'tech.rust', 'tech.nextjs', 'tech.sqlite', 'tech.elixir', 'tech.dotnet',
+]);
 
 export interface IconRef {
   url: string;

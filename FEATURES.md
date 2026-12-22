@@ -17,7 +17,13 @@ breadcrumbs and `Esc` go back up.
   (Traefik, Nginx, HTTP/gRPC services, WebSocket gateways, workers, cron jobs,
   Kafka, RabbitMQ, Redis, Postgres, OIDC), plus the clients a request starts
   from — a user, desktop, web browser, Android phone, tablet, iPad and payment
-  terminal, drawn as line art. Drag one onto the board; it arrives
+  terminal, drawn as line art. Kubernetes has one component per object —
+  pod, deployment, statefulset, service, ingress, configmap, secret, volume
+  claim, namespace, node, RBAC and more — so a pod and the secret it mounts
+  are told apart at a glance; and a **Tech stack** group carries languages
+  (Go, HTML, CSS, JavaScript, TypeScript, Python, Java, PHP, Rust, C#…),
+  runtimes and frameworks (Node.js, .NET, React, Vue, Django, Spring,
+  Laravel…) and databases with their logos. Drag one onto the board; it arrives
   with sensible behaviour — a cache looks up, a queue enqueues, Cognito checks
   the token. Components carry their real icons, grouped by provider and
   category; each board can be drawn as **cards** or as **icons only**, like an

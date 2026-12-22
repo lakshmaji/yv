@@ -73,11 +73,11 @@ describe('in the registry', () => {
     const groups = paletteGroups(allEntries());
     expect(groups[0].provider.label).toBe('My components');
     expect(groups[0].categories.map((c) => c.name)).toEqual(['Components', 'Edge']);
-    expect(groups.map((g) => g.provider.id)).toEqual(['custom', 'aws', 'generic']);
+    expect(groups.map((g) => g.provider.id)).toEqual(['custom', 'aws', 'k8s', 'generic', 'tech']);
   });
 
   it('is left out of the palette when there are none', () => {
-    expect(paletteGroups(allEntries()).map((g) => g.provider.id)).toEqual(['aws', 'generic']);
+    expect(paletteGroups(allEntries()).map((g) => g.provider.id)).toEqual(['aws', 'k8s', 'generic', 'tech']);
   });
 
   it('places like a built-in: defaults copied with fresh ids', () => {
