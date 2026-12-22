@@ -5,7 +5,7 @@ import { HEX_COLOR } from '../model/edits';
 // @ts-expect-error: the frontend has no Node types; vitest runs on Node, and
 // a ?raw import of a .css file comes back empty under vitest.
 import { readFileSync } from 'node:fs';
-import { boxColors, boxStyle, inkOn, KIND_COLORS, longHex, luminance } from './boxColors';
+import { boxColors, boxStyle, contrast, inkOn, KIND_COLORS, longHex, luminance } from './boxColors';
 
 const el = (x: Partial<BoardElement> = {}): BoardElement => ({ id: 'a', level: 'container', name: 'A', ...x });
 
@@ -55,6 +55,22 @@ describe('ink on a fill', () => {
     { fill: '#9c36b5', ink: '#e6edf3' },
   ];
   it.each(cases)('$fill → $ink', ({ fill, ink }) => expect(inkOn(fill).ink).toBe(ink));
+  // The muted grey paints 11px text, so it must reach 4.5:1 on the fill or give way to the ink.
+  const muted: { name: string; fill: string; muted: string }[] = [
+    { name: 'a pastel keeps the dark grey', fill: '#ffec99', muted: '#424a53' },
+    { name: 'a dark fill keeps the light grey', fill: '#1c2a3a', muted: '#9198a1' },
+    { name: 'the DNS kind colour is too mid for grey', fill: '#a371f7', muted: '#0d1117' },
+    { name: 'the database kind colour is too mid for grey', fill: '#db61a2', muted: '#0d1117' },
+    { name: 'the cluster kind colour is too mid for grey', fill: '#39c5cf', muted: '#0d1117' },
+    { name: 'black keeps the light grey', fill: '#000000', muted: '#9198a1' },
+  ];
+  it.each(muted)('$name', ({ fill, muted: want }) => expect(inkOn(fill).muted).toBe(want));
+  const ratios: { a: string; b: string; want: number }[] = [
+    { a: '#000', b: '#fff', want: 21 },
+    { a: '#fff', b: '#000', want: 21 },
+    { a: '#abc', b: '#abc', want: 1 },
+  ];
+  it.each(ratios)('contrast($a, $b) = $want', ({ a, b, want }) => expect(contrast(a, b)).toBeCloseTo(want));
   it('luminance runs black to white', () => {
     expect(luminance('#000')).toBe(0);
     expect(luminance('#fff')).toBeCloseTo(1);

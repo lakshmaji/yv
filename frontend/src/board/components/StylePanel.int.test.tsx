@@ -99,6 +99,18 @@ describe('the colour panel', () => {
     expect(store.board()!.fillComponents).toBe(true);
   });
 
+  // The muted line is 11px text: it keeps its grey only where the grey reads on the fill.
+  const muted: { fill: string; ink: string; muted: string }[] = [
+    { fill: '#a371f7', ink: '#0d1117', muted: '#0d1117' },
+    { fill: '#ffec99', ink: '#0d1117', muted: '#424a53' },
+  ];
+  it.each(muted)('on a $fill fill the secondary text is $muted', ({ fill, ink, muted: want }) => {
+    const { first } = boxes();
+    store.edit({ type: 'setBoxColors', ids: [first], fill });
+    expect(card(first).style.getPropertyValue('--node-ink')).toBe(ink);
+    expect(card(first).style.getPropertyValue('--node-muted')).toBe(want);
+  });
+
   it("is in the toolbar, so it needs no selection", () => {
     expect(panel()).toBeNull();
     expect(fillBox().closest('.board-toolbar')).not.toBeNull();
