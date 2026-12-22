@@ -2,6 +2,7 @@
 // HTML-in-Canvas renderer calls it before drawing node elements into the same
 // canvas; the overlay renderer calls it on the canvas under the node layer.
 import type { Camera } from './camera';
+import type { Point } from './geometry';
 import { pointAlong } from './route';
 import type { Scene, SceneEdge, ScenePacket } from './scene';
 
@@ -50,6 +51,19 @@ export function applyCamera(ctx: Paintable, cam: Camera, dpr: number) {
   ctx.setTransform(cam.k * dpr, 0, 0, cam.k * dpr, cam.tx * dpr, cam.ty * dpr);
 }
 
+/**
+ * Where the last run of a path starts: the latest point before the tip that
+ * is not the tip itself. A hand-drawn corner on a pinned end repeats the
+ * tip, and a zero-length run has no direction to point the head along.
+ */
+export function runInto(pts: readonly Point[]): Point {
+  const tip = pts[pts.length - 1];
+  for (let i = pts.length - 2; i >= 0; i--) {
+    if (pts[i].x !== tip.x || pts[i].y !== tip.y) return pts[i];
+  }
+  return pts[0];
+}
+
 function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
   const pts = e.points.length >= 2 ? e.points : [e.a, e.b];
   ctx.save();
@@ -69,7 +83,7 @@ function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
 
   // Arrowhead at the end, along the last run.
   const tip = pts[pts.length - 1];
-  const from = pts[pts.length - 2];
+  const from = runInto(pts);
   const ang = Math.atan2(tip.y - from.y, tip.x - from.x);
   const size = 9;
   ctx.setLineDash([]);
