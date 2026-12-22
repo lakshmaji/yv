@@ -57,12 +57,12 @@ breadcrumbs and `Esc` go back up.
   the inspector, or **Reset drawn arrows** in Arrange, hands it back to
   automatic. All of it is saved with the board and exported in its YAML.
 - **Box colours.** Select a box and a floating panel opens at the canvas's
-  left, Excalidraw style: stroke and background swatches, the theme's
-  default, and a picker for any colour. **This box** colours just that box;
-  **Every container** (or context, component, code) sets the board's default
-  for its level, which every box there takes unless it has its own. Text on a
-  light fill turns dark so it stays readable; in bird's-eye a group's colour
-  is its frame and a light wash. Saved with the board and in its YAML.
+  left, Excalidraw style. **Use fill colour** fills a component with its own
+  colour (the one its badge has); a box that holds other boxes is never
+  filled, so it doesn't offer the checkbox. Below it, stroke and background
+  swatches, the theme's default, and a picker for any colour override that
+  one box. Text on a light fill turns dark so it stays readable. Saved with
+  the board and in its YAML.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
   the rest; select a box to light every arrow in and out of it. `Esc` or a
   click on empty canvas lets go.
