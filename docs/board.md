@@ -178,6 +178,12 @@ children, and arranges them itself:
   they read in on their level. The `layered` layouts put a box after the boxes
   that call it — in columns (`layered-lr`) or rows (`layered-tb`) — ordered to
   cross as few connections as they can, so a request reads in one direction.
+- **Arrange → Auto arrange** lays out what is on screen with ELK, the Eclipse
+  Layout Kernel, following the connections in the direction `layout` gives
+  (`layered-tb` top to bottom, anything else left to right). It writes the
+  same fields a drag does, as one undoable edit: `x`/`y` for the open level
+  and for the level inside each box expanded in place, or `birdsEye` for
+  every element in the bird's-eye view.
 - **Drag a box in the bird's-eye view** (Edit mode) and its position is kept as
   `birdsEye`: `x`/`y` from the top-left of its parent frame's contents, or of
   the board at the top level, never negative. Its frame grows to hold it.

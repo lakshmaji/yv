@@ -20,6 +20,7 @@ import { getEntry, instantiate } from './catalog/registry';
 import type { Point } from './render/geometry';
 import { newId } from './model/ids';
 import type { Scope } from './model/scope';
+import { autoArrangeOps } from './autoArrange';
 import { createOpenBoxes } from './openBoxes';
 import { anchorBirdsEye, contentPoint } from './render/anchor';
 import type { Drop } from './render/drop';
@@ -545,6 +546,27 @@ export function createBoardStore(deps: BoardStoreDeps) {
       });
     };
 
+    /**
+     * Lays out what the view shows with ELK (autoArrange.ts), as one undoable
+     * step. An edit made while ELK was working wins: a layout of the board as
+     * it was is dropped, with a notice, rather than undoing that edit.
+     */
+    const autoArrange = async () => {
+      const b = board();
+      if (!b) return;
+      let ops: EditOp[];
+      try {
+        ops = await autoArrangeOps(b, hierarchy(), view(), focus(), openBoxes.open());
+      } catch (e) {
+        return fail(e, 'could not arrange the board: ');
+      }
+      if (board() !== b) return setNotice({ kind: 'info', text: 'The board changed while it was being arranged; nothing was moved.' });
+      const key = `auto-arrange:${Date.now()}`;
+      batch(() => {
+        for (const op of ops) if (!edit(op, key)) return;
+      });
+    };
+
     const openFromBirdseye = (id: string) => {
       const h = hierarchy();
       if (!h.byId.has(id)) return;
@@ -675,7 +697,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       // actions
       refresh, open, close, create, createSample, rename, remove, importFile, exportCurrent,
       edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, transformIds,
-      drill, up, focusTo, arrangeOpenLevel, expanded: openBoxes.open, toggleExpanded: openBoxes.toggle,
+      drill, up, focusTo, arrangeOpenLevel, autoArrange, expanded: openBoxes.open, toggleExpanded: openBoxes.toggle,
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
       canEditComponents: !!components,
       loadComponents, saveComponent, deleteComponent, pickComponentIcon, componentUsage,
