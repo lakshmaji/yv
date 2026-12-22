@@ -91,6 +91,16 @@ describe('clicking an arrow', () => {
     expect(document.querySelectorAll('.node-group.dim').length).toBe(0);
   });
 
+  it("in bird's-eye, a frame at one end is ringed, not dimmed", () => {
+    store.setView('birdseye');
+    store.edit({ type: 'addRelation', relation: { id: 'r-customer-shop', from: 'customer', to: 'shop' } });
+    clickArrow('r-customer-shop');
+    expect(store.selection()).toEqual({ kind: 'relation', id: 'r-customer-shop' });
+    expect(card('shop').classList.contains('node-group')).toBe(true);
+    expect(linked()).toEqual(['customer', 'shop']);
+    expect(document.querySelectorAll('.node-group.dim').length).toBe(0);
+  });
+
   it('a click on empty background clears it', () => {
     clickArrow('r-customer-dns');
     const surface = document.querySelector<HTMLElement>('.board-surface')!;

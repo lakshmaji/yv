@@ -45,7 +45,7 @@ function GroupFrame(p: NodeCardProps & { depth: number }) {
       data-level={n().el.level}
       data-depth={Math.min(p.depth, 5)}
       style={boxStyle(n().colors ?? {}, true)}
-      classList={{ selected: p.selected, 'packet-here': n().packet === 'here', error: n().error }}
+      classList={{ selected: p.selected, 'packet-here': n().packet === 'here', error: n().error, linked: !!n().linked }}
     >
       <div
         class="group-head"
