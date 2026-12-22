@@ -9,7 +9,7 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Guides',
-      items: ['docs/yv-yaml', 'docs/environments'],
+      items: ['docs/yv-yaml', 'docs/environments', 'docs/board'],
     },
     {type: 'category', label: 'Releasing', items: ['RELEASING']},
   ],

@@ -51,6 +51,7 @@ const config: Config = {
             'RELEASING.md',
             'docs/yv-yaml.md',
             'docs/environments.md',
+            'docs/board.md',
           ],
           sidebarPath: './sidebars.ts',
           editUrl: 'https://github.com/lakshmaji/yv/edit/main/',
