@@ -1,7 +1,7 @@
 // Everything one zoom level draws, as plain data: boxes, edges and where the
 // packet is. Both renderers consume this, so what is on screen is decided
 // once and tested without a DOM.
-import type { ArrowHead, Board, BoardElement, BoardRelation, BoxColors, NodeStyle, StrokeStyle, StrokeWidth } from '../../types';
+import type { ArrowHead, Board, BoardElement, BoardRelation, BoxColors, EdgeStyle, NodeStyle, StrokeStyle, StrokeWidth } from '../../types';
 import { boxColors } from './boxColors';
 import { getEntry } from '../catalog/registry';
 import type { CatalogEntry } from '../catalog/types';
@@ -72,6 +72,8 @@ export interface EdgeLook {
   dash: StrokeStyle;
   start: ArrowHead;
   end: ArrowHead;
+  /** An elbow's corners are drawn round; a straight arrow's stay sharp. */
+  round: boolean;
 }
 
 /** The one value every relation agrees on, else undefined. */
@@ -85,12 +87,13 @@ function common<K extends keyof BoardRelation>(rels: readonly BoardRelation[], k
  * rolled-up arrow stands for several), else the defaults — thin, dashed
  * when async, no start head and a triangle at the end.
  */
-export function edgeLook(rels: readonly BoardRelation[], async: boolean): EdgeLook {
+export function edgeLook(rels: readonly BoardRelation[], async: boolean, shape?: EdgeStyle): EdgeLook {
   return {
     width: common(rels, 'strokeWidth') ?? 'thin',
     dash: common(rels, 'strokeStyle') ?? (async ? 'dashed' : 'solid'),
     start: common(rels, 'startHead') ?? 'none',
     end: common(rels, 'endHead') ?? 'triangle',
+    round: shape === 'orthogonal',
   };
 }
 
@@ -219,7 +222,7 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
       points,
       label: edgeLabel(e),
       async: e.async,
-      look: edgeLook(e.relationIds.flatMap((id) => relById.get(id) ?? []), e.async),
+      look: edgeLook(e.relationIds.flatMap((id) => relById.get(id) ?? []), e.async, routeByKey.get(e.key)!.style ?? board.edgeStyle),
       external: e.external,
       relationIds: e.relationIds,
       active: e.relationIds.some((id) => lit.has(id)),
@@ -313,7 +316,7 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
       points,
       label: r.label || r.protocol || '',
       async: r.mode === 'async',
-      look: edgeLook([r], r.mode === 'async'),
+      look: edgeLook([r], r.mode === 'async', r.edgeStyle ?? board.edgeStyle),
       external: false,
       relationIds: [r.id],
       active: lit.has(r.id),

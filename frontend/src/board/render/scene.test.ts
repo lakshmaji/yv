@@ -381,10 +381,12 @@ describe('an arrow with its own look', () => {
     { name: "in bird's-eye", build: () => buildBirdsEyeScene(styled, buildHierarchy(styled.elements)) },
   ])('$name: drawn and edited in its own shape', ({ build }) => {
     const e = build().edges.find((x) => x.relationIds.length === 1 && x.relationIds[0] === 'r-ctrl-repo')!;
-    expect(e.look).toMatchObject({ width: 'bold', end: 'dot' });
+    expect(e.look).toMatchObject({ width: 'bold', end: 'dot', round: false });
     expect(e.edit!.style).toBe('curved');
     const other = build().edges.find((x) => x.edit && x.relationIds[0] !== 'r-ctrl-repo')!;
     expect(other.edit!.style).toBe('orthogonal');
+    // An elbow's corners are drawn round.
+    expect(other.look.round).toBe(true);
   });
 });
 

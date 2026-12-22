@@ -37,7 +37,7 @@ export const defaultTheme: PaintTheme = {
 export type Paintable = Pick<
   CanvasRenderingContext2D,
   'save' | 'restore' | 'setTransform' | 'beginPath' | 'moveTo' | 'lineTo' | 'stroke' | 'fill' | 'arc' |
-  'setLineDash' | 'fillText' | 'fillRect' | 'closePath' | 'measureText'
+  'setLineDash' | 'fillText' | 'fillRect' | 'closePath' | 'measureText' | 'arcTo'
 > & {
   strokeStyle: CanvasRenderingContext2D['strokeStyle'];
   fillStyle: CanvasRenderingContext2D['fillStyle'];
@@ -99,6 +99,25 @@ function drawHead(ctx: Paintable, kind: ArrowHead, tip: Point, from: Point, size
   }
 }
 
+/** How round an elbow's corners are, at most. */
+export const CORNER = 8;
+
+/**
+ * The line through pts, each corner rounded by up to r — never more than
+ * half of either run beside it, so a short run between two corners still
+ * reads as a run and the line still reaches every point it bends at.
+ */
+export function tracePath(ctx: Pick<Paintable, 'moveTo' | 'lineTo' | 'arcTo'>, pts: readonly Point[], r: number) {
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i + 1 < pts.length; i++) {
+    const p = pts[i - 1], q = pts[i], n = pts[i + 1];
+    const k = Math.min(r, Math.hypot(q.x - p.x, q.y - p.y) / 2, Math.hypot(n.x - q.x, n.y - q.y) / 2);
+    if (k > 0.5) ctx.arcTo(q.x, q.y, n.x, n.y, k);
+    else ctx.lineTo(q.x, q.y);
+  }
+  ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+}
+
 function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
   const pts = e.points.length >= 2 ? e.points : [e.a, e.b];
   ctx.save();
@@ -114,8 +133,7 @@ function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
   ctx.lineCap = e.look.dash === 'dotted' ? 'round' : 'butt';
   ctx.setLineDash(dashFor(e.look.dash, ctx.lineWidth));
   ctx.beginPath();
-  ctx.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  tracePath(ctx, pts, e.look.round ? CORNER : 0);
   ctx.stroke();
 
   // The heads, along the first and the last run; they grow with the line.

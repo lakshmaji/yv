@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCamera, dashFor, defaultTheme, paintEdges, paintPacket, type Paintable } from './paint';
+import { applyCamera, CORNER, dashFor, defaultTheme, paintEdges, paintPacket, tracePath, type Paintable } from './paint';
 import type { Scene, ScenePacket, SceneEdge } from './scene';
 
 function recorder() {
@@ -21,7 +21,7 @@ function recorder() {
 const edge = (p: Partial<SceneEdge>): SceneEdge => ({
   key: 'a->b', from: 'a', to: 'b', a: { x: 0, y: 0 }, b: { x: 100, y: 0 }, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }],
   label: '', async: false, external: false, relationIds: ['r'], active: false,
-  look: { width: 'thin', dash: p.async ? 'dashed' : 'solid', start: 'none', end: 'triangle' }, ...p,
+  look: { width: 'thin', dash: p.async ? 'dashed' : 'solid', start: 'none', end: 'triangle', round: false }, ...p,
 });
 const scene = (edges: SceneEdge[], packet: Scene['packet'] = null, others: Scene['others'] = []): Scene => ({
   focus: null, nodes: [], edges, packet, others, offscreen: null, bounds: { x: 0, y: 0, w: 0, h: 0 },
@@ -129,7 +129,7 @@ describe('applyCamera', () => {
 });
 
 describe('arrow look', () => {
-  const look = (x: Partial<SceneEdge['look']>): SceneEdge['look'] => ({ width: 'thin', dash: 'solid', start: 'none', end: 'triangle', ...x });
+  const look = (x: Partial<SceneEdge['look']>): SceneEdge['look'] => ({ width: 'thin', dash: 'solid', start: 'none', end: 'triangle', round: false, ...x });
   const widths: { width: SceneEdge['look']['width']; want: number }[] = [
     { width: 'thin', want: 1.5 }, { width: 'bold', want: 3 }, { width: 'extra', want: 5 },
   ];
@@ -173,5 +173,35 @@ describe('arrow look', () => {
     const { ctx, calls } = recorder();
     paintEdges(ctx, scene([edge({ look: look({ start: 'dot', end: 'none' }) })]));
     expect(calls.find((c) => c.fn === 'arc')!.args.slice(0, 2)).toEqual([0, 0]);
+  });
+});
+
+describe('rounded corners', () => {
+  const trace = (pts: { x: number; y: number }[], r: number) => {
+    const calls: { fn: string; args: number[] }[] = [];
+    const rec = (fn: string) => (...args: number[]) => { calls.push({ fn, args }); };
+    tracePath({ moveTo: rec('moveTo'), lineTo: rec('lineTo'), arcTo: rec('arcTo') } as never, pts, r);
+    return calls;
+  };
+  const elbow = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 200, y: 100 }];
+  const cases: { name: string; pts: { x: number; y: number }[]; r: number; arcs: number[] }[] = [
+    { name: 'an elbow: every corner round', pts: elbow, r: CORNER, arcs: [CORNER, CORNER] },
+    { name: 'sharp: no arcs', pts: elbow, r: 0, arcs: [] },
+    { name: 'a short run caps the radius at half of it', pts: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 6 }, { x: 200, y: 6 }], r: CORNER, arcs: [3, 3] },
+    { name: 'a straight line has no corner', pts: [{ x: 0, y: 0 }, { x: 100, y: 0 }], r: CORNER, arcs: [] },
+  ];
+  it.each(cases)('$name', ({ pts, r, arcs }) => {
+    const calls = trace(pts, r);
+    expect(calls.filter((c) => c.fn === 'arcTo').map((c) => c.args[4])).toEqual(arcs);
+    // It still starts and ends where the line does.
+    expect(calls[0]).toEqual({ fn: 'moveTo', args: [pts[0].x, pts[0].y] });
+    expect(calls[calls.length - 1]).toEqual({ fn: 'lineTo', args: [pts[pts.length - 1].x, pts[pts.length - 1].y] });
+  });
+  it('an elbow edge is painted with arcs, a straight one without', () => {
+    for (const round of [true, false]) {
+      const { ctx, calls } = recorder();
+      paintEdges(ctx, scene([edge({ points: elbow, look: { width: 'thin', dash: 'solid', start: 'none', end: 'triangle', round } })]));
+      expect(calls.some((c) => c.fn === 'arcTo')).toBe(round);
+    }
   });
 });
