@@ -28,8 +28,8 @@ func TestDocumentedExample(t *testing.T) {
 	if b.ID != "orders" || b.Name != "Orders" || b.Version != 1 || b.Description == "" || b.NodeStyle != "icon" {
 		t.Errorf("board header: got %q %q v%d %q style %q", b.ID, b.Name, b.Version, b.Description, b.NodeStyle)
 	}
-	if b.Layout != "layered-lr" || b.EdgeStyle != "orthogonal" || b.EdgeColors != "" {
-		t.Errorf("look: layout %q edgeStyle %q edgeColors %q", b.Layout, b.EdgeStyle, b.EdgeColors)
+	if b.Layout != "layered-lr" || b.EdgeStyle != "orthogonal" || b.EdgeColors != "" || !b.FillComponents {
+		t.Errorf("look: layout %q edgeStyle %q edgeColors %q fillComponents %v", b.Layout, b.EdgeStyle, b.EdgeColors, b.FillComponents)
 	}
 	if len(b.Elements) != 12 || len(b.Relations) != 9 || len(b.Workflows) != 1 || len(b.Transforms) != 1 {
 		t.Fatalf("counts: %d elements, %d relations, %d workflows, %d transforms",
@@ -63,11 +63,8 @@ func TestDocumentedExample(t *testing.T) {
 	if api.Technology != "Go" || api.Props["replicas"] != float64(3) { // numbers decode as JSON numbers
 		t.Errorf("api: technology %q props %v", api.Technology, api.Props)
 	}
-	if api.Fill != "#ffec99" || api.Stroke != "" || api.Filled {
-		t.Errorf("api colours: fill %q stroke %q filled %v", api.Fill, api.Stroke, api.Filled)
-	}
-	if !b.Elements[el["cache"]].Filled {
-		t.Errorf("cache: filled is false, want true")
+	if api.Fill != "#ffec99" || api.Stroke != "" {
+		t.Errorf("api colours: fill %q stroke %q", api.Fill, api.Stroke)
 	}
 
 	gw := b.Elements[el["gateway"]].Transforms

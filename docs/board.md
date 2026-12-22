@@ -40,6 +40,7 @@ relations: []
 | `layout` | | How the bird's-eye view arranges each group's children: `grid` (the default — reading order, packed into rows), `layered-lr` (columns that follow the connections, left to right) or `layered-tb` (rows, top to bottom). See [Arrangement](#arrangement-and-arrows). |
 | `edgeStyle` | | How connections are drawn: `straight` (the default), `orthogonal` (right-angle bends routed around boxes) or `curved`. |
 | `edgeColors` | | `protocol` (the default — each protocol its own colour, with a legend) or `plain` (grey, except relations that set a `color`). |
+| `fillComponents` | | `true` fills every box that holds no other boxes with its component's own colour (its badge's). Containers are never filled; a box's own `fill` wins. |
 | `elements` | yes | The boxes, at every level. |
 | `relations` | yes | Who calls whom. |
 | `transforms` | | Board-wide transforms: they run at every element, first. |
@@ -63,10 +64,8 @@ Keys are the JSON field names, matched case-insensitively.
   w: 200
   h: 96
   birdsEye: { x: 260, y: 0 }   # where you moved it in the bird's-eye view; optional
-  filled: true                 # optional: fill it with its component's own colour
-                               # (its badge's); ignored on a box with children
   fill: "#ffec99"              # optional: its own background, #rgb or #rrggbb (quote it);
-                               # wins over filled
+                               # wins over the board's fillComponents
   stroke: "#e03131"            # optional: its own border
   transforms: [...]
 ```
