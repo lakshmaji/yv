@@ -100,6 +100,9 @@ export function levelEdges(h: Hierarchy, relations: Arrangement['relations'], pa
 }
 
 function placeLevel(h: Hierarchy, parent: FocusId, level: readonly BoardElement[], boxes: readonly Sized[], board: Arrangement) {
+  // Every leaf has an empty level inside it; rolling every relation up to
+  // nothing, once per leaf, is most of a layered layout's time.
+  if (!level.length) return new Map<string, { x: number; y: number }>();
   const size = new Map(boxes.map((b) => [b.id, b] as const));
   let at: Map<string, { x: number; y: number }>;
   if (board.layout === 'layered-lr' || board.layout === 'layered-tb') {
