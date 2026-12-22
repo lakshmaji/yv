@@ -20,6 +20,7 @@ import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
 import { createReducedMotion } from './motion';
 import Legend from './Legend';
+import ArrowPanel from './ArrowPanel';
 import StylePanel from './StylePanel';
 import NodeCard from './NodeCard';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
@@ -506,6 +507,7 @@ export default function BoardCanvas() {
       </Show>
       <Legend />
       <StylePanel />
+      <ArrowPanel />
       <div class="board-hud">
         <span class="hud-renderer" title={renderMode === 'html-in-canvas'
           ? 'Drawn with HTML-in-Canvas'

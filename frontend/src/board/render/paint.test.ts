@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCamera, defaultTheme, paintEdges, paintPacket, type Paintable } from './paint';
+import { applyCamera, dashFor, defaultTheme, paintEdges, paintPacket, type Paintable } from './paint';
 import type { Scene, ScenePacket, SceneEdge } from './scene';
 
 function recorder() {
@@ -20,7 +20,8 @@ function recorder() {
 
 const edge = (p: Partial<SceneEdge>): SceneEdge => ({
   key: 'a->b', from: 'a', to: 'b', a: { x: 0, y: 0 }, b: { x: 100, y: 0 }, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }],
-  label: '', async: false, external: false, relationIds: ['r'], active: false, ...p,
+  label: '', async: false, external: false, relationIds: ['r'], active: false,
+  look: { width: 'thin', dash: p.async ? 'dashed' : 'solid', start: 'none', end: 'triangle' }, ...p,
 });
 const scene = (edges: SceneEdge[], packet: Scene['packet'] = null, others: Scene['others'] = []): Scene => ({
   focus: null, nodes: [], edges, packet, others, offscreen: null, bounds: { x: 0, y: 0, w: 0, h: 0 },
@@ -124,5 +125,53 @@ describe('applyCamera', () => {
     const { ctx, calls } = recorder();
     applyCamera(ctx, { tx: 10, ty: 20, k: 2 }, 2);
     expect(calls[0]).toMatchObject({ fn: 'setTransform', args: [4, 0, 0, 4, 20, 40] });
+  });
+});
+
+describe('arrow look', () => {
+  const look = (x: Partial<SceneEdge['look']>): SceneEdge['look'] => ({ width: 'thin', dash: 'solid', start: 'none', end: 'triangle', ...x });
+  const widths: { width: SceneEdge['look']['width']; want: number }[] = [
+    { width: 'thin', want: 1.5 }, { width: 'bold', want: 3 }, { width: 'extra', want: 5 },
+  ];
+  it.each(widths)('$width is $want wide', ({ width, want }) => {
+    const { ctx } = recorder();
+    let seen = 0;
+    const spy = new Proxy(ctx, {
+      get(t, k: string) { if (k === 'stroke' && !seen) seen = (t as unknown as { lineWidth: number }).lineWidth; return (t as unknown as Record<string, unknown>)[k]; },
+      set(t, k: string, v) { (t as unknown as Record<string, unknown>)[k] = v; return true; },
+    });
+    paintEdges(spy, scene([edge({ look: look({ width }) })]));
+    expect(seen).toBe(want);
+  });
+  const dashes: { dash: SceneEdge['look']['dash']; want: number[] }[] = [
+    { dash: 'solid', want: [] }, { dash: 'dashed', want: [6, 5] }, { dash: 'dotted', want: [0.1, 4] },
+  ];
+  it.each(dashes)('$dash', ({ dash, want }) => {
+    const { ctx, calls } = recorder();
+    paintEdges(ctx, scene([edge({ look: look({ dash }) })]));
+    expect(calls.find((c) => c.fn === 'stroke')!.dash).toEqual(want);
+  });
+  it('a dash grows with a bold line', () => expect(dashFor('dashed', 3)).toEqual([12, 10]));
+
+  // What each head adds after the line itself: closePath+fill, a stroke, an arc, a stroke, nothing.
+  const heads: { name: string; l: Partial<SceneEdge['look']>; fills: number; arcs: number; strokes: number }[] = [
+    { name: 'triangle at the end (the default)', l: {}, fills: 1, arcs: 0, strokes: 1 },
+    { name: 'no heads at all', l: { end: 'none' }, fills: 0, arcs: 0, strokes: 1 },
+    { name: 'an open arrow is stroked', l: { end: 'arrow' }, fills: 0, arcs: 0, strokes: 2 },
+    { name: 'a dot is a filled arc', l: { end: 'dot' }, fills: 1, arcs: 1, strokes: 1 },
+    { name: 'a bar is stroked', l: { end: 'bar' }, fills: 0, arcs: 0, strokes: 2 },
+    { name: 'both ends', l: { start: 'dot', end: 'triangle' }, fills: 2, arcs: 1, strokes: 1 },
+  ];
+  it.each(heads)('$name', ({ l, fills, arcs, strokes }) => {
+    const { ctx, calls } = recorder();
+    paintEdges(ctx, scene([edge({ look: look(l) })]));
+    expect(calls.filter((c) => c.fn === 'fill').length).toBe(fills);
+    expect(calls.filter((c) => c.fn === 'arc').length).toBe(arcs);
+    expect(calls.filter((c) => c.fn === 'stroke').length).toBe(strokes);
+  });
+  it('a start head sits on the first point', () => {
+    const { ctx, calls } = recorder();
+    paintEdges(ctx, scene([edge({ look: look({ start: 'dot', end: 'none' }) })]));
+    expect(calls.find((c) => c.fn === 'arc')!.args.slice(0, 2)).toEqual([0, 0]);
   });
 });

@@ -199,6 +199,35 @@ describe('routeAll', () => {
   });
 });
 
+describe('an arrow with its own shape', () => {
+  const a = box(0, 0), b = box(500, 200), mid = box(250, 80, 100, 100);
+  const obstacles: Obstacle[] = [{ id: 'a', rect: a }, { id: 'b', rect: b }, { id: 'm', rect: mid }];
+  const cases: { name: string; board: EdgeStyle; own?: EdgeStyle; check: (ps: Point[]) => void }[] = [
+    { name: 'curved on an orthogonal board', board: 'orthogonal', own: 'curved', check: (ps) => { expect(ps.length).toBeGreaterThan(2); expect(axisAligned(ps)).toBe(false); } },
+    { name: 'orthogonal on a straight board', board: 'straight', own: 'orthogonal', check: (ps) => { expect(axisAligned(ps)).toBe(true); expect(crosses(ps, mid)).toBe(false); } },
+    { name: 'straight on a curved board', board: 'curved', own: 'straight', check: (ps) => expect(ps).toHaveLength(2) },
+    { name: 'none: the board\'s', board: 'curved', check: (ps) => expect(ps.length).toBeGreaterThan(2) },
+  ];
+  it.each(cases)('$name', ({ board, own, check }) => {
+    const e: RouteEdge = { key: 'e', from: 'a', to: 'b', a, b, ...(own ? { style: own } : {}) };
+    // A plain neighbour keeps the board's shape.
+    const plain: RouteEdge = { key: 'p', from: 'a', to: 'b', a: box(0, 400), b: box(500, 400) };
+    const routes = routeAll(board, [e, plain], obstacles);
+    check(routes.get('e')!);
+    const p = routes.get('p')!;
+    if (board === 'straight') expect(p).toHaveLength(2);
+    else if (board === 'curved') expect(p.length).toBeGreaterThan(2);
+    else expect(axisAligned(p)).toBe(true);
+  });
+  it('the cache tells two shapes apart', () => {
+    const e: RouteEdge = { key: 'e', from: 'a', to: 'b', a, b };
+    const plain = routeAll('straight', [e], obstacles).get('e')!;
+    const curvy = routeAll('straight', [{ ...e, style: 'curved' }], obstacles).get('e')!;
+    expect(plain).toHaveLength(2);
+    expect(curvy.length).toBeGreaterThan(2);
+  });
+});
+
 describe('nudge', () => {
   const P = (...xy: number[]) => {
     const out: Point[] = [];

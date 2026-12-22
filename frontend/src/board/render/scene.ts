@@ -1,7 +1,7 @@
 // Everything one zoom level draws, as plain data: boxes, edges and where the
 // packet is. Both renderers consume this, so what is on screen is decided
 // once and tested without a DOM.
-import type { Board, BoardElement, BoxColors, NodeStyle } from '../../types';
+import type { ArrowHead, Board, BoardElement, BoardRelation, BoxColors, NodeStyle, StrokeStyle, StrokeWidth } from '../../types';
 import { boxColors } from './boxColors';
 import { getEntry } from '../catalog/registry';
 import type { CatalogEntry } from '../catalog/types';
@@ -60,9 +60,38 @@ export interface SceneEdge {
   edit?: EdgeEdit;
   label: string;
   async: boolean;
+  /** How the line and its ends are drawn. */
+  look: EdgeLook;
   external: boolean;
   relationIds: string[];
   active: boolean;
+}
+
+export interface EdgeLook {
+  width: 'thin' | StrokeWidth;
+  dash: StrokeStyle;
+  start: ArrowHead;
+  end: ArrowHead;
+}
+
+/** The one value every relation agrees on, else undefined. */
+function common<K extends keyof BoardRelation>(rels: readonly BoardRelation[], k: K): BoardRelation[K] | undefined {
+  const v = rels[0]?.[k];
+  return rels.every((r) => r[k] === v) ? v : undefined;
+}
+
+/**
+ * How an arrow is drawn: its relations' choices, where they agree (a
+ * rolled-up arrow stands for several), else the defaults — thin, dashed
+ * when async, no start head and a triangle at the end.
+ */
+export function edgeLook(rels: readonly BoardRelation[], async: boolean): EdgeLook {
+  return {
+    width: common(rels, 'strokeWidth') ?? 'thin',
+    dash: common(rels, 'strokeStyle') ?? (async ? 'dashed' : 'solid'),
+    start: common(rels, 'startHead') ?? 'none',
+    end: common(rels, 'endHead') ?? 'triangle',
+  };
 }
 
 export interface ScenePacket {
@@ -127,7 +156,7 @@ function travel(edges: readonly SceneEdge[], from: string, to: string, relationI
  * ones through their ends and the user's corners.
  */
 function editOf(board: Board, r: RouteEdge, relationId: string, points: Point[]): EdgeEdit {
-  const style = board.edgeStyle ?? 'straight';
+  const style = r.style ?? board.edgeStyle ?? 'straight';
   const ends = [points[0], points[points.length - 1]];
   return {
     relationId, style, a: r.a, b: r.b,
@@ -173,6 +202,8 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
     const r: RouteEdge = { key: e.key, from: e.from, to: e.to, a: anchor(rects.get(e.from)!), b: anchor(rects.get(e.to)!) };
     const route = e.relationIds.length === 1 ? relById.get(e.relationIds[0])?.route : undefined;
     if (route) r.route = route;
+    const style = common(e.relationIds.flatMap((id) => relById.get(id) ?? []), 'edgeStyle');
+    if (style) r.style = style;
     return r;
   });
   const paths = routed(board, toRoute, [...rects].map(([id, rect]) => ({ id, rect })));
@@ -187,6 +218,7 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
       points,
       label: edgeLabel(e),
       async: e.async,
+      look: edgeLook(e.relationIds.flatMap((id) => relById.get(id) ?? []), e.async),
       external: e.external,
       relationIds: e.relationIds,
       active: e.relationIds.some((id) => lit.has(id)),
@@ -265,6 +297,7 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
   const toRoute: RouteEdge[] = drawn.map((r) => {
     const x: RouteEdge = { key: r.id, from: r.from, to: r.to, a: anchor(r.from), b: anchor(r.to) };
     if (r.route) x.route = r.route;
+    if (r.edgeStyle) x.style = r.edgeStyle;
     return x;
   });
   const paths = routed(board, toRoute, boxes.filter((b) => !b.group).map((b) => ({ id: b.id, rect: b.rect })));
@@ -279,6 +312,7 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
       points,
       label: r.label || r.protocol || '',
       async: r.mode === 'async',
+      look: edgeLook([r], r.mode === 'async'),
       external: false,
       relationIds: [r.id],
       active: lit.has(r.id),

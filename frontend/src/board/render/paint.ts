@@ -3,7 +3,9 @@
 // canvas; the overlay renderer calls it on the canvas under the node layer.
 import type { Camera } from './camera';
 import { pointAlong } from './route';
-import type { Scene, SceneEdge, ScenePacket } from './scene';
+import type { ArrowHead } from '../../types';
+import type { Point } from './geometry';
+import type { EdgeLook, Scene, SceneEdge, ScenePacket } from './scene';
 
 export interface PaintTheme {
   edge: string;
@@ -40,6 +42,7 @@ export type Paintable = Pick<
   strokeStyle: CanvasRenderingContext2D['strokeStyle'];
   fillStyle: CanvasRenderingContext2D['fillStyle'];
   lineWidth: number;
+  lineCap: CanvasLineCap;
   font: string;
   textAlign: CanvasTextAlign;
   textBaseline: CanvasTextBaseline;
@@ -48,6 +51,52 @@ export type Paintable = Pick<
 
 export function applyCamera(ctx: Paintable, cam: Camera, dpr: number) {
   ctx.setTransform(cam.k * dpr, 0, 0, cam.k * dpr, cam.tx * dpr, cam.ty * dpr);
+}
+
+/** Line widths, Excalidraw's three. */
+export const WIDTHS: Record<EdgeLook['width'], number> = { thin: 1.5, bold: 3, extra: 5 };
+
+/** The dash pattern for a style, scaled with the line so dots stay dots. */
+export function dashFor(style: EdgeLook['dash'], width: number): number[] {
+  const k = Math.max(1, width / 1.5);
+  if (style === 'dashed') return [6 * k, 5 * k];
+  if (style === 'dotted') return [0.1, 4 * k];
+  return [];
+}
+
+/**
+ * One end of an arrow: tip is where the line meets the box, from the point
+ * before it, so the head points along the last run.
+ */
+function drawHead(ctx: Paintable, kind: ArrowHead, tip: Point, from: Point, size: number) {
+  if (kind === 'none') return;
+  const ang = Math.atan2(tip.y - from.y, tip.x - from.x);
+  const wing = (s: number) => ({ x: tip.x - size * Math.cos(ang + s), y: tip.y - size * Math.sin(ang + s) });
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  if (kind === 'triangle') {
+    const l = wing(-0.4), r = wing(0.4);
+    ctx.moveTo(tip.x, tip.y);
+    ctx.lineTo(l.x, l.y);
+    ctx.lineTo(r.x, r.y);
+    ctx.closePath();
+    ctx.fill();
+  } else if (kind === 'arrow') {
+    const l = wing(-0.5), r = wing(0.5);
+    ctx.moveTo(l.x, l.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.lineTo(r.x, r.y);
+    ctx.stroke();
+  } else if (kind === 'dot') {
+    ctx.arc(tip.x, tip.y, size * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // A bar square to the line, across its end.
+    const h = size * 0.6, px = -Math.sin(ang) * h, py = Math.cos(ang) * h;
+    ctx.moveTo(tip.x + px, tip.y + py);
+    ctx.lineTo(tip.x - px, tip.y - py);
+    ctx.stroke();
+  }
 }
 
 function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
@@ -60,25 +109,20 @@ function drawEdge(ctx: Paintable, e: SceneEdge, theme: PaintTheme) {
   const focus = e.emphasis === 'focus';
   ctx.globalAlpha = e.emphasis === 'dim' ? 0.1 : focus ? 1 : e.color && !e.active ? (e.external ? 0.45 : 0.75) : 1;
   if (focus && !e.color) ctx.strokeStyle = ctx.fillStyle = theme.edgeActive;
-  ctx.lineWidth = focus ? 3.5 : e.active ? (e.color ? 3 : 2.5) : 1.5;
-  ctx.setLineDash(e.async ? [6, 5] : []);
+  const base = WIDTHS[e.look.width];
+  ctx.lineWidth = focus ? base + 2 : e.active ? base + (e.color ? 1.5 : 1) : base;
+  ctx.lineCap = e.look.dash === 'dotted' ? 'round' : 'butt';
+  ctx.setLineDash(dashFor(e.look.dash, ctx.lineWidth));
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
   ctx.stroke();
 
-  // Arrowhead at the end, along the last run.
-  const tip = pts[pts.length - 1];
-  const from = pts[pts.length - 2];
-  const ang = Math.atan2(tip.y - from.y, tip.x - from.x);
-  const size = 9;
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.moveTo(tip.x, tip.y);
-  ctx.lineTo(tip.x - size * Math.cos(ang - 0.4), tip.y - size * Math.sin(ang - 0.4));
-  ctx.lineTo(tip.x - size * Math.cos(ang + 0.4), tip.y - size * Math.sin(ang + 0.4));
-  ctx.closePath();
-  ctx.fill();
+  // The heads, along the first and the last run; they grow with the line.
+  ctx.lineCap = 'round';
+  const size = 6 + 2 * base;
+  drawHead(ctx, e.look.end, pts[pts.length - 1], pts[pts.length - 2], size);
+  drawHead(ctx, e.look.start, pts[0], pts[1], size);
 
   // A faded arrow's label would only add to the clutter the fading removes.
   if (e.label && e.emphasis !== 'dim') {
