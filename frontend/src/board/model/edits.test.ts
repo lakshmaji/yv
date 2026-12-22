@@ -4,7 +4,7 @@ import { fixtureBoard } from './fixtures';
 import type { Board } from '../../types';
 
 describe('applyEdit succeeds', () => {
-  const cases: { name: string; op: EditOp; check: (b: Board) => unknown }[] = [
+  const cases: { name: string; prep?: EditOp; op: EditOp; check: (b: Board) => unknown }[] = [
     { name: 'renameBoard', op: { type: 'renameBoard', name: 'New' }, check: (b) => expect(b.name).toBe('New') },
     { name: 'setNodeStyle icon', op: { type: 'setNodeStyle', style: 'icon' }, check: (b) => expect(b.nodeStyle).toBe('icon') },
     // 'card' is the default and is stored as the field's absence.
@@ -51,6 +51,31 @@ describe('applyEdit succeeds', () => {
       name: 'setBoxColors null clears one colour and keeps the other',
       op: { type: 'setBoxColors', ids: ['repo'], fill: null },
       check: (b) => expect('fill' in b.elements.find((e) => e.id === 'repo')!).toBe(false),
+    },
+    {
+      name: 'setArrowStyle styles several arrows, colour lower-cased',
+      op: { type: 'setArrowStyle', ids: ['r-repo-db', 'r-web-ctrl'], look: { color: '#E03131', strokeWidth: 'bold', strokeStyle: 'dotted', edgeStyle: 'curved', startHead: 'dot', endHead: 'arrow' } },
+      check: (b) => {
+        for (const id of ['r-repo-db', 'r-web-ctrl']) {
+          expect(b.relations.find((r) => r.id === id)).toMatchObject({ color: '#e03131', strokeWidth: 'bold', strokeStyle: 'dotted', edgeStyle: 'curved', startHead: 'dot', endHead: 'arrow' });
+        }
+        expect(b.relations.find((r) => r.id === 'r-ctrl-idp')!.strokeWidth).toBeUndefined();
+      },
+    },
+    {
+      name: 'setArrowStyle defaults and nulls are stored as absences',
+      prep: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { color: '#abc', strokeWidth: 'extra', strokeStyle: 'dashed', edgeStyle: 'orthogonal', startHead: 'bar', endHead: 'dot' } },
+      op: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { color: null, strokeWidth: 'thin', strokeStyle: null, edgeStyle: null, startHead: 'none', endHead: 'triangle' } },
+      check: (b) => {
+        const r = b.relations.find((x) => x.id === 'r-repo-db')!;
+        for (const k of ['color', 'strokeWidth', 'strokeStyle', 'edgeStyle', 'startHead', 'endHead']) expect(k in r, k).toBe(false);
+      },
+    },
+    {
+      name: 'setArrowStyle leaves out what it is not given',
+      prep: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { strokeWidth: 'bold', endHead: 'dot' } },
+      op: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { startHead: 'arrow' } },
+      check: (b) => expect(b.relations.find((x) => x.id === 'r-repo-db')).toMatchObject({ strokeWidth: 'bold', endHead: 'dot', startHead: 'arrow' }),
     },
     {
       name: 'setLook fillComponents turns the board fill on',
@@ -179,8 +204,8 @@ describe('applyEdit succeeds', () => {
       check: (b) => expect(b.workflows).toBeUndefined(),
     },
   ];
-  it.each(cases)('$name', ({ op, check }) => {
-    const before = fixtureBoard();
+  it.each(cases)('$name', ({ prep, op, check }) => {
+    const before = prep ? applyEdit(fixtureBoard(), prep) : fixtureBoard();
     const snapshot = structuredClone(before);
     check(applyEdit(before, op));
     expect(before, 'input must not be mutated').toEqual(snapshot);
@@ -194,6 +219,15 @@ describe('applyEdit rejects', () => {
     { name: 'unknown layout', op: { type: 'setLook', layout: 'radial' as never }, want: /unknown layout/ },
     { name: 'unknown edge style', op: { type: 'setLook', edgeStyle: 'wavy' as never }, want: /unknown edge style/ },
     { name: 'unknown edge colours', op: { type: 'setLook', edgeColors: 'rainbow' as never }, want: /unknown edge colours/ },
+    { name: 'style no arrow', op: { type: 'setArrowStyle', ids: [], look: { strokeWidth: 'bold' } }, want: /no arrow/ },
+    { name: 'style a ghost arrow', op: { type: 'setArrowStyle', ids: ['ghost'], look: { strokeWidth: 'bold' } }, want: /no ghost/ },
+    { name: 'arrow width unknown', op: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { strokeWidth: '9px' as never } }, want: /unknown stroke width/ },
+    { name: 'arrow dashes unknown', op: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { strokeStyle: 'wavy' as never } }, want: /unknown stroke style/ },
+    { name: 'arrow shape unknown', op: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { edgeStyle: 'zigzag' as never } }, want: /unknown edge style/ },
+    { name: 'arrow start head unknown', op: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { startHead: 'diamond' as never } }, want: /unknown arrowhead/ },
+    { name: 'arrow end head unknown', op: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { endHead: 'x' as never } }, want: /unknown arrowhead/ },
+    { name: 'arrow colour injecting css', op: { type: 'setArrowStyle', ids: ['r-repo-db'], look: { color: '#fff;x:y' } }, want: /#rgb or #rrggbb/ },
+    { name: 'updateRelation with an unknown head', op: { type: 'updateRelation', id: 'r-repo-db', patch: { endHead: 'x' as never } }, want: /unknown arrowhead/ },
     { name: 'birds-eye on a ghost', op: { type: 'setBirdsEye', id: 'ghost', at: { x: 1, y: 1 } }, want: /no ghost/ },
     { name: 'birds-eye not finite', op: { type: 'setBirdsEye', id: 'api', at: { x: NaN, y: 1 } }, want: /finite/ },
     { name: 'reset with nothing moved', op: { type: 'resetBirdsEye' }, want: /nothing has been moved/ },

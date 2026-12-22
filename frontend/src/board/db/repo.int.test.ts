@@ -29,7 +29,7 @@ function board(): Board {
     relations: [
       { id: 'r1', from: 'pod', to: 'db', protocol: 'sql', label: 'reads', group: 'db.readers', color: '#d29922', route: { from: { side: 'right', at: 0.25 }, via: [{ x: -35, y: 20 }, { x: 10, y: 20 }] },
         transforms: [{ id: 'r1t', when: 'meta.cacheHit', ops: [{ op: 'skip' }] }] },
-      { id: 'r2', from: 'sys', to: 'db', mode: 'async' },
+      { id: 'r2', from: 'sys', to: 'db', mode: 'async', strokeWidth: 'extra', strokeStyle: 'dotted', edgeStyle: 'curved', startHead: 'bar', endHead: 'arrow' },
     ],
     transforms: [{ id: 'b1', disabled: true, script: 'return packet' }],
     workflows: [{

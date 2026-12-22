@@ -462,8 +462,22 @@ export interface BoardRelation {
   route?: BoardRoute;
   /** The arrow's colour, #rgb or #rrggbb; overrides the protocol colour. */
   color?: string;
+  /** Absent is thin. */
+  strokeWidth?: StrokeWidth;
+  /** Absent is dashed when async, else solid. */
+  strokeStyle?: StrokeStyle;
+  /** This arrow's shape; absent is the board's. */
+  edgeStyle?: EdgeStyle;
+  /** Absent is none. */
+  startHead?: ArrowHead;
+  /** Absent is a triangle. */
+  endHead?: ArrowHead;
   transforms?: Transform[];
 }
+
+export type StrokeWidth = 'bold' | 'extra';
+export type StrokeStyle = 'solid' | 'dashed' | 'dotted';
+export type ArrowHead = 'none' | 'arrow' | 'triangle' | 'dot' | 'bar';
 
 export interface Packet {
   kind?: 'request' | 'response' | 'message' | 'event';

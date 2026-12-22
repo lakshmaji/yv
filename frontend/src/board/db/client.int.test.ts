@@ -123,6 +123,21 @@ describe('migrations', () => {
     await db.close();
   });
 
+  it('upgrades a v10 database: arrows start with no look of their own', async () => {
+    const db = new PGlite();
+    await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
+    for (const m of migrations.filter((m) => m.version <= 10)) await db.exec(m.sql);
+    await db.query(`INSERT INTO schema_version (version) SELECT generate_series(1, 10)`);
+    await db.query(`INSERT INTO boards (id, name) VALUES ('b', 'B')`);
+    await db.query(`INSERT INTO elements (board_id, id, level, name, ord) VALUES ('b', 'x', 'context', 'X', 0), ('b', 'y', 'context', 'Y', 1)`);
+    await db.query(`INSERT INTO relations (board_id, id, from_id, to_id, color, ord) VALUES ('b', 'r', 'x', 'y', '#abc', 0)`);
+
+    await expect(migrate(db)).resolves.toBe(latestVersion);
+    const rows = await db.query(`SELECT id, color, stroke_width, stroke_style, edge_style, start_head, end_head FROM relations`);
+    expect(rows.rows).toEqual([{ id: 'r', color: '#abc', stroke_width: null, stroke_style: null, edge_style: null, start_head: null, end_head: null }]);
+    await db.close();
+  });
+
   it('versions are 1..n with no gaps', () => {
     expect(migrations.map((m) => m.version)).toEqual(migrations.map((_, i) => i + 1));
   });
