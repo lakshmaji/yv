@@ -135,6 +135,24 @@ function editOf(board: Board, r: RouteEdge, relationId: string, points: Point[])
   };
 }
 
+/**
+ * The boxes' bounds grown to take in every arrow: a hand-drawn corner can
+ * sit far outside the boxes, and Fit should still show it. A loop, not
+ * Math.min(...), since a big board has more points than a call takes.
+ */
+function spanning(r: Rect, edges: readonly SceneEdge[]): Rect {
+  let x0 = r.x, y0 = r.y, x1 = r.x + r.w, y1 = r.y + r.h;
+  for (const e of edges) {
+    for (const p of e.points) {
+      if (p.x < x0) x0 = p.x;
+      if (p.y < y0) y0 = p.y;
+      if (p.x > x1) x1 = p.x;
+      if (p.y > y1) y1 = p.y;
+    }
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
 /** Every drawn arrow's path, in the style the board chose. */
 function routed(board: Board, list: readonly RouteEdge[], obstacles: readonly Obstacle[]) {
   return routeAll(board.edgeStyle ?? 'straight', list, obstacles);
@@ -240,7 +258,7 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
     };
   });
 
-  return { focus, nodes, edges, packet, others, offscreen, bounds: union([...rects.values()]) };
+  return { focus, nodes, edges, packet, others, offscreen, bounds: spanning(union([...rects.values()]), edges) };
 }
 
 /**
@@ -317,7 +335,7 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
     return node;
   });
 
-  return { focus: null, nodes, edges, packet, others, offscreen: null, bounds: union(boxes.map((b) => b.rect)) };
+  return { focus: null, nodes, edges, packet, others, offscreen: null, bounds: spanning(union(boxes.map((b) => b.rect)), edges) };
 }
 
 /** The focus that shows elementId as a box: its parent. */
