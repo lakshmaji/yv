@@ -530,6 +530,25 @@ describe('collapsible panels', () => {
     expect(document.querySelector('.inspector .field-error')).not.toBeNull();
   });
 
+  // The inspector stays mounted, so its fields must belong to one element:
+  // a draft left on Customer must not show up on — or be committed to — the
+  // next element picked, even one whose props are just as empty.
+  it('a JSON draft and its error stay with their element', async () => {
+    await openSample();
+    store.setSelection({ kind: 'element', id: 'customer' });
+    const field = () => document.querySelector<HTMLTextAreaElement>('.inspector .json-field')!;
+    fireEvent.focus(field());
+    fireEvent.input(field(), { target: { value: '{"tier": ' } });
+    fireEvent.blur(field());
+    expect(document.querySelector('.inspector .field-error')).not.toBeNull();
+    store.setSelection({ kind: 'element', id: 'shop' });
+    expect(field().value).toBe('');
+    expect(document.querySelector('.inspector .field-error')).toBeNull();
+    fireEvent.focus(field());
+    fireEvent.blur(field());
+    expect(store.board()!.elements.find((e) => e.id === 'shop')!.props).toBeUndefined();
+  });
+
   it('a replay panel unfolded after a jump scrolls to the current frame', async () => {
     await openSample();
     await store.runWorkflow(store.activeWorkflow()!);

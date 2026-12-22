@@ -72,8 +72,12 @@ function ElementInspector(p: { id: string }) {
               <For each={LEVELS}>{(l) => <option value={l}>{l}</option>}</For>
             </select>
           </label>
-          <JsonField label="Properties (JSON)" rows={2} value={e().props}
-            onCommit={(v) => s.edit({ type: 'updateElement', id: p.id, patch: { props: v as Record<string, unknown> | undefined } })} />
+          {/* Keyed to the element: the inspector stays mounted, and a draft or
+              error left on one element must not carry over to the next. */}
+          <Show when={p.id} keyed>{(id) =>
+            <JsonField label="Properties (JSON)" rows={2} value={e().props}
+              onCommit={(v) => s.edit({ type: 'updateElement', id, patch: { props: v as Record<string, unknown> | undefined } })} />
+          }</Show>
           <div class="inspector-actions">
             <Show when={hasChildren(s.hierarchy(), p.id)}>
               <button class="text-btn" onClick={() => s.drill(p.id)}>Open inside ⤵</button>
@@ -234,8 +238,10 @@ function WorkflowInspector(p: { id: string }) {
             <input type="number" value={wf().seed ?? 1}
               onInput={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { seed: Number(e.currentTarget.value) || 1 } }, key('seed'))} />
           </label>
-          <JsonField label="Request packet" rows={8} value={wf().request}
-            onCommit={(v) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { request: (v ?? {}) as Workflow['request'] } })} />
+          <Show when={p.id} keyed>{(id) =>
+            <JsonField label="Request packet" rows={8} value={wf().request}
+              onCommit={(v) => s.edit({ type: 'updateWorkflow', id, patch: { request: (v ?? {}) as Workflow['request'] } })} />
+          }</Show>
           <div class="inspector-actions">
             <button class="primary-btn" disabled={s.running()} onClick={() => void s.runWorkflow(p.id)}>▶ Run</button>
           </div>
