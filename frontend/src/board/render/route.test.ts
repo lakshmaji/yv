@@ -285,12 +285,20 @@ describe('nudge', () => {
     expect((ya + yb) / 2).toBe(50);
   });
 
-  it('many shared runs stay within the margin', () => {
+  // A* keeps a path MARGIN / 2 (8) clear of every box and no closer, so
+  // that is as far as any run may move or it could enter the box.
+  const crowds: { n: number; furthest: number }[] = [
+    { n: 2, furthest: 2.5 },
+    { n: 4, furthest: 7.5 },
+    { n: 12, furthest: 8 },
+    { n: 40, furthest: 8 },
+  ];
+  it.each(crowds)('$n shared runs move at most $furthest, all apart', ({ n, furthest }) => {
     const many: Record<string, Point[]> = {};
-    for (let i = 0; i < 12; i++) many[`e${i}`] = P(0, i * 10, 100, i * 10, 100, 500, 300, 500, 300, 600 + i, 400, 600 + i);
+    for (let i = 0; i < n; i++) many[`e${i}`] = P(0, i * 10, 100, i * 10, 100, 500, 300, 500, 300, 600 + i, 400, 600 + i);
     const ys = [...nudge(new Map(Object.entries(many))).values()].map((ps) => ps[2].y);
-    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(1.5 * 16 + 1e-9);
-    expect(new Set(ys).size).toBe(12);
+    expect(Math.max(...ys.map((y) => Math.abs(y - 500)))).toBeCloseTo(furthest, 9);
+    expect(new Set(ys).size).toBe(n);
   });
 
   it('does not change what it was given', () => {

@@ -478,8 +478,10 @@ export const LANE = 5;
  * This spreads such runs side by side. Only inner runs move — never the
  * first or last, which meet a box at a port — and moving a run sideways
  * just stretches the runs either side of it, which are square to it, so
- * every path stays horizontal and vertical. The spread is capped below the
- * margin, so a nudged run cannot reach into the box it was going round.
+ * every path stays horizontal and vertical. No run moves further than
+ * MARGIN / 2, the clearance search() keeps from every box (a run may lie on
+ * a box inflated by that much), so a nudged run cannot reach into the box
+ * it was going round.
  */
 export function nudge(routes: Map<string, Point[]>, fixed: ReadonlySet<string> = new Set()): Map<string, Point[]> {
   type Run = { key: string; i: number; lo: number; hi: number };
@@ -512,7 +514,7 @@ export function nudge(routes: Map<string, Point[]>, fixed: ReadonlySet<string> =
     for (const c of clusters) {
       if (c.length < 2) continue;
       c.sort((p, q) => (p.key < q.key ? -1 : p.key > q.key ? 1 : p.i - q.i));
-      const gap = Math.min(LANE, (1.5 * MARGIN) / (c.length - 1));
+      const gap = Math.min(LANE, MARGIN / (c.length - 1));
       c.forEach((r, j) => {
         const d = (j - (c.length - 1) / 2) * gap;
         const ps = out.get(r.key)!;
