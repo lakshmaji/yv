@@ -479,8 +479,6 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
 }
-.style-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; user-select: none; }
-.style-check input { margin: 0; accent-color: var(--accent); }
 .style-row { display: flex; flex-direction: column; gap: 6px; }
 .style-label { font-size: 11px; color: var(--muted); }
 .style-swatches { display: flex; gap: 5px; align-items: center; }
@@ -497,3 +495,7 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .swatch-custom { overflow: hidden; outline: 1px dashed var(--muted); outline-offset: 1px; }
 .swatch-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
 .style-reset { align-self: flex-start; font-size: 12px; }
+
+/* The toolbar's "Use fill colour" switch. */
+.fill-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; cursor: pointer; user-select: none; color: var(--fg, inherit); }
+.fill-check input { margin: 0; width: auto; accent-color: var(--accent); }

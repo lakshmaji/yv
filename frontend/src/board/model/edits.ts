@@ -15,7 +15,7 @@ export type EditOp =
   | { type: 'renameBoard'; name: string; description?: string }
   | { type: 'setNodeStyle'; style: NodeStyle }
   /** Board-wide drawing choices; each one given replaces the current. */
-  | { type: 'setLook'; layout?: BoardLayout; edgeStyle?: EdgeStyle; edgeColors?: EdgeColors }
+  | { type: 'setLook'; layout?: BoardLayout; edgeStyle?: EdgeStyle; edgeColors?: EdgeColors; fillComponents?: boolean }
   /** A box moved in the bird's-eye view, inside its parent; null hands it back to the layout. */
   | { type: 'setBirdsEye'; id: string; at: { x: number; y: number } | null }
   /** Every box back to where the layout puts it. */
@@ -26,10 +26,9 @@ export type EditOp =
   | { type: 'resetRoutes' }
   /**
    * Colours some boxes: each colour given replaces theirs, null hands it
-   * back to the theme's, and a colour left out is kept. `filled` fills them
-   * with their component's own colour, or stops.
+   * back to the board's fill (or the theme's), and a colour left out is kept.
    */
-  | { type: 'setBoxColors'; ids: string[]; fill?: string | null; stroke?: string | null; filled?: boolean }
+  | { type: 'setBoxColors'; ids: string[]; fill?: string | null; stroke?: string | null }
   | { type: 'addElement'; element: BoardElement }
   | { type: 'updateElement'; id: string; patch: ElementPatch }
   | { type: 'moveElement'; id: string; x: number; y: number }
@@ -158,6 +157,8 @@ export function applyEdit(b: Board, op: EditOp): Board {
         if (op.edgeColors === 'protocol') delete next.edgeColors;
         else next.edgeColors = op.edgeColors;
       }
+      if (op.fillComponents === true) next.fillComponents = true;
+      else if (op.fillComponents === false) delete next.fillComponents;
       return next;
     }
 
@@ -221,16 +222,7 @@ export function applyEdit(b: Board, op: EditOp): Board {
       must(op.ids.length > 0, 'no box to colour');
       const ids = new Set(op.ids);
       for (const id of ids) must(b.elements.some((e) => e.id === id), `no ${id} on this board`);
-      return {
-        ...b,
-        elements: b.elements.map((e) => {
-          if (!ids.has(e.id)) return e;
-          const out = recolor(e, op);
-          if (op.filled === true) out.filled = true;
-          else if (op.filled === false) delete out.filled;
-          return out;
-        }),
-      };
+      return { ...b, elements: b.elements.map((e) => (ids.has(e.id) ? recolor(e, op) : e)) };
     }
 
     case 'updateElement': {

@@ -202,6 +202,16 @@ export const migrations: Migration[] = [
       ALTER TABLE boards DROP COLUMN level_colors;
     `,
   },
+  {
+    version: 10,
+    name: 'fill components board-wide',
+    sql: `
+      -- Filling with the component's colour became one board-wide switch;
+      -- the per-box flag (version 9) was dropped before release.
+      ALTER TABLE boards ADD COLUMN fill_components boolean NOT NULL DEFAULT false;
+      ALTER TABLE elements DROP COLUMN filled;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

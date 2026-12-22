@@ -1,5 +1,5 @@
-// A box's colours: its own, else (when it is filled) its component's, else
-// the theme's. Colours are written into inline styles, so only #rgb /
+// A box's colours: its own, else (when the board fills components) its
+// component's, else the theme's. Colours are written into inline styles, so only #rgb /
 // #rrggbb ever leaves this module — whatever the board file or database held.
 import type { BoardElement, BoxColors } from '../../types';
 import type { ComponentKind } from '../catalog/types';
@@ -29,10 +29,12 @@ const valid = (c: string | undefined) => (c && HEX_COLOR.test(c) ? c : undefined
  * with children (a container, a frame) is never filled with its kind's
  * colour: it holds other boxes, and a solid one would bury them.
  */
-export function boxColors(el: BoardElement, kind: ComponentKind | undefined, hasChildren: boolean): BoxColors {
+export function boxColors(
+  el: BoardElement, kind: ComponentKind | undefined, hasChildren: boolean, fillComponents = false,
+): BoxColors {
   const out: BoxColors = {};
-  const own = el.filled && !hasChildren && kind ? KIND_COLORS[kind] : undefined;
-  const fill = valid(el.fill) ?? own;
+  const byKind = fillComponents && !hasChildren && kind ? KIND_COLORS[kind] : undefined;
+  const fill = valid(el.fill) ?? byKind;
   const stroke = valid(el.stroke);
   if (fill) out.fill = fill;
   if (stroke) out.stroke = stroke;

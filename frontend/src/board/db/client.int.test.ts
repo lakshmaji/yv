@@ -75,7 +75,7 @@ describe('migrations', () => {
     await db.close();
   });
 
-  it('upgrades a v7 database: boxes start with no colours and unfilled', async () => {
+  it('upgrades a v7 database: boxes start with no colours, boards unfilled', async () => {
     const db = new PGlite();
     await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
     for (const m of migrations.filter((m) => m.version <= 7)) await db.exec(m.sql);
@@ -84,8 +84,10 @@ describe('migrations', () => {
     await db.query(`INSERT INTO elements (board_id, id, level, name, ord) VALUES ('b', 'x', 'context', 'X', 0)`);
 
     await expect(migrate(db)).resolves.toBe(latestVersion);
-    const els = await db.query(`SELECT id, fill, stroke, filled FROM elements`);
-    expect(els.rows).toEqual([{ id: 'x', fill: null, stroke: null, filled: false }]);
+    const els = await db.query(`SELECT id, fill, stroke FROM elements`);
+    expect(els.rows).toEqual([{ id: 'x', fill: null, stroke: null }]);
+    const boards = await db.query(`SELECT fill_components FROM boards`);
+    expect(boards.rows).toEqual([{ fill_components: false }]);
     await db.close();
   });
 
@@ -98,9 +100,25 @@ describe('migrations', () => {
     await db.query(`INSERT INTO elements (board_id, id, level, name, fill, ord) VALUES ('b', 'x', 'context', 'X', '#ffec99', 0)`);
 
     await expect(migrate(db)).resolves.toBe(latestVersion);
-    const els = await db.query(`SELECT id, fill, filled FROM elements`);
-    expect(els.rows).toEqual([{ id: 'x', fill: '#ffec99', filled: false }]);
+    const els = await db.query(`SELECT id, fill FROM elements`);
+    expect(els.rows).toEqual([{ id: 'x', fill: '#ffec99' }]);
     const cols = await db.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'boards' AND column_name = 'level_colors'`);
+    expect(cols.rows).toEqual([]);
+    await db.close();
+  });
+
+  it('upgrades a v9 database: the per-box flag goes, the board switch starts off', async () => {
+    const db = new PGlite();
+    await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
+    for (const m of migrations.filter((m) => m.version <= 9)) await db.exec(m.sql);
+    await db.query(`INSERT INTO schema_version (version) VALUES (1), (2), (3), (4), (5), (6), (7), (8), (9)`);
+    await db.query(`INSERT INTO boards (id, name) VALUES ('b', 'B')`);
+    await db.query(`INSERT INTO elements (board_id, id, level, name, filled, fill, ord) VALUES ('b', 'x', 'context', 'X', true, '#abc', 0)`);
+
+    await expect(migrate(db)).resolves.toBe(latestVersion);
+    expect((await db.query(`SELECT id, fill FROM elements`)).rows).toEqual([{ id: 'x', fill: '#abc' }]);
+    expect((await db.query(`SELECT fill_components FROM boards`)).rows).toEqual([{ fill_components: false }]);
+    const cols = await db.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'elements' AND column_name = 'filled'`);
     expect(cols.rows).toEqual([]);
     await db.close();
   });

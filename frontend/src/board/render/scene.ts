@@ -240,7 +240,7 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
       packet: here === id ? 'here' : inside === id ? 'inside' : null,
       error: !!frame?.error && (here === id || inside === id),
     };
-    const colors = boxColors(el, node.entry?.kind, node.hasChildren);
+    const colors = boxColors(el, node.entry?.kind, node.hasChildren, !!board.fillComponents);
     if (colors.fill || colors.stroke) node.colors = colors;
     return node;
   });
@@ -319,7 +319,7 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
       offset: b.offset,
     };
     if (b.group) node.frame = { depth: b.depth };
-    const colors = boxColors(el, node.entry?.kind, b.group);
+    const colors = boxColors(el, node.entry?.kind, b.group, !!board.fillComponents);
     if (colors.fill || colors.stroke) node.colors = colors;
     return node;
   });

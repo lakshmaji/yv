@@ -53,14 +53,14 @@ describe('applyEdit succeeds', () => {
       check: (b) => expect('fill' in b.elements.find((e) => e.id === 'repo')!).toBe(false),
     },
     {
-      name: 'setBoxColors filled fills a box and keeps its colours',
-      op: { type: 'setBoxColors', ids: ['repo'], filled: true },
-      check: (b) => expect(b.elements.find((e) => e.id === 'repo')!.filled).toBe(true),
+      name: 'setLook fillComponents turns the board fill on',
+      op: { type: 'setLook', fillComponents: true },
+      check: (b) => expect(b.fillComponents).toBe(true),
     },
     {
-      name: 'setBoxColors filled false leaves no filled field',
-      op: { type: 'setBoxColors', ids: ['repo'], filled: false },
-      check: (b) => expect('filled' in b.elements.find((e) => e.id === 'repo')!).toBe(false),
+      name: 'setLook fillComponents false leaves no field',
+      op: { type: 'setLook', fillComponents: false },
+      check: (b) => expect('fillComponents' in b).toBe(false),
     },
     {
       name: 'setRoute rounds corners and clamps ports to their side',
@@ -201,7 +201,6 @@ describe('applyEdit rejects', () => {
     { name: 'box colour injecting css', op: { type: 'setBoxColors', ids: ['repo'], stroke: '#fff;background:url(x)' }, want: /#rgb or #rrggbb/ },
     { name: 'colour a ghost box', op: { type: 'setBoxColors', ids: ['ghost'], fill: '#fff' }, want: /no ghost/ },
     { name: 'colour no box', op: { type: 'setBoxColors', ids: [], fill: '#fff' }, want: /no box/ },
-    { name: 'fill a ghost box', op: { type: 'setBoxColors', ids: ['ghost'], filled: true }, want: /no ghost/ },
     { name: 'updateElement with a bad fill', op: { type: 'updateElement', id: 'repo', patch: { fill: 'blue' } }, want: /#rgb or #rrggbb/ },
     { name: 'route on a ghost', op: { type: 'setRoute', id: 'ghost', route: { via: [{ x: 1, y: 1 }] } }, want: /no ghost/ },
     { name: 'route corner not finite', op: { type: 'setRoute', id: 'r-repo-db', route: { via: [{ x: 1, y: Infinity }] } }, want: /finite/ },

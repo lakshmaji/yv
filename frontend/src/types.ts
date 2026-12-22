@@ -433,12 +433,7 @@ export interface BoardElement {
    * top-left of its parent frame's contents. Absent: the layout places it.
    */
   birdsEye?: { x: number; y: number };
-  /**
-   * Fill the box with its component's own colour (its badge's). A box with
-   * children ignores it, and an own fill wins over it.
-   */
-  filled?: boolean;
-  /** This box's own colours, #rgb or #rrggbb; absent uses the theme's. */
+  /** This box's own colours, #rgb or #rrggbb; absent uses the board's fill, then the theme's. */
   fill?: string;
   stroke?: string;
   transforms?: Transform[];
@@ -525,6 +520,8 @@ export interface Board {
   layout?: BoardLayout;
   edgeStyle?: EdgeStyle;
   edgeColors?: EdgeColors;
+  /** Fill every box that holds no other boxes with its component's own colour. */
+  fillComponents?: boolean;
   elements: BoardElement[];
   relations: BoardRelation[];
   /** Apply to every hop of every workflow on the board. */

@@ -1,8 +1,7 @@
 // The floating colour panel, Excalidraw style: it appears at the canvas's
-// left edge while a box is selected. "Use fill colour" fills a component
-// with its own colour (its badge's); a box with children is never filled, so
-// the box does not offer it. Stroke and background each offer a row of
-// swatches, the theme's default and a picker for any colour.
+// left edge while a box is selected and colours that one box. Stroke and
+// background each offer a row of swatches, the default (the toolbar's
+// "Fill" colour, or the theme's) and a picker for any colour.
 import { createMemo, For, Show } from 'solid-js';
 import type { BoxColors } from '../../types';
 import { getEntry } from '../catalog/registry';
@@ -25,7 +24,7 @@ export default function StylePanel() {
   const group = () => hasChildren(s.hierarchy(), el()!.id);
   const kind = () => getEntry(el()!.catalogId)?.kind;
   /** What is drawn now: its own colour, or its component's when filled. */
-  const shown = (): BoxColors => boxColors(el()!, kind(), group());
+  const shown = (): BoxColors => boxColors(el()!, kind(), group(), !!s.board()?.fillComponents);
 
   const set = (key: Key, value: string | null, coalesce?: string) => {
     const e = el();
@@ -42,7 +41,7 @@ export default function StylePanel() {
             class="swatch swatch-default"
             role="radio"
             aria-checked={!current()}
-            title={key === 'fill' && el()!.filled && !group() ? "Default: the component's colour" : "Default: the theme's"}
+            title={key === 'fill' && s.board()?.fillComponents && !group() ? "Default: the component's colour" : "Default: the theme's"}
             aria-label={`${label}: default`}
             onClick={() => set(key, null)}
           />
@@ -84,21 +83,11 @@ export default function StylePanel() {
         onPointerDown={(e) => e.stopPropagation()}
         onWheel={(e) => e.stopPropagation()}
       >
-        <Show when={!group()}>
-          <label class="style-check" title="Fill this box with its component's colour">
-            <input
-              type="checkbox"
-              checked={!!el()!.filled}
-              onChange={(e) => s.edit({ type: 'setBoxColors', ids: [el()!.id], filled: e.currentTarget.checked })}
-            />
-            Use fill colour
-          </label>
-        </Show>
         {row('stroke', 'Stroke', STROKES)}
         {row('fill', 'Background', FILLS)}
         <Show when={el()!.fill || el()!.stroke}>
           <button class="link style-reset" onClick={() => s.edit({ type: 'setBoxColors', ids: [el()!.id], fill: null, stroke: null })}
-            title="Back to the theme's colours, or the component's when filled">Clear my colours</button>
+            title="Back to the default colours">Clear my colours</button>
         </Show>
       </div>
     </Show>

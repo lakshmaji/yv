@@ -10,18 +10,18 @@ import { boxColors, boxStyle, inkOn, KIND_COLORS, longHex, luminance } from './b
 const el = (x: Partial<BoardElement> = {}): BoardElement => ({ id: 'a', level: 'container', name: 'A', ...x });
 
 describe('boxColors', () => {
-  const cases: { name: string; el: BoardElement; kind?: ComponentKind; group?: boolean; want: object }[] = [
+  const cases: { name: string; el: BoardElement; kind?: ComponentKind; group?: boolean; fill?: boolean; want: object }[] = [
     { name: 'nothing set: the theme', el: el(), kind: 'cache', want: {} },
-    { name: 'filled: its component\'s colour', el: el({ filled: true }), kind: 'cache', want: { fill: '#f0883e' } },
-    { name: 'filled with its own fill: its own wins', el: el({ filled: true, fill: '#ffc9c9' }), kind: 'cache', want: { fill: '#ffc9c9' } },
-    { name: 'filled, but it holds boxes: never filled', el: el({ filled: true }), kind: 'cluster', group: true, want: {} },
+    { name: 'board fills components: its component\'s colour', el: el(), kind: 'cache', fill: true, want: { fill: '#f0883e' } },
+    { name: 'its own fill wins over the board fill', el: el({ fill: '#ffc9c9' }), kind: 'cache', fill: true, want: { fill: '#ffc9c9' } },
+    { name: 'a box holding boxes is never filled', el: el(), kind: 'cluster', group: true, fill: true, want: {} },
     { name: 'a box with children keeps its own colours', el: el({ fill: '#abc', stroke: '#def' }), group: true, want: { fill: '#abc', stroke: '#def' } },
-    { name: 'filled with no catalog entry: the theme', el: el({ filled: true }), want: {} },
-    { name: 'its own stroke beside the kind fill', el: el({ filled: true, stroke: '#e03131' }), kind: 'db', want: { fill: '#db61a2', stroke: '#e03131' } },
-    { name: 'a bad own fill falls back to the kind', el: el({ filled: true, fill: 'red;x:y' }), kind: 'queue', want: { fill: '#d29922' } },
+    { name: 'no catalog entry: the theme', el: el(), fill: true, want: {} },
+    { name: 'its own stroke beside the kind fill', el: el({ stroke: '#e03131' }), kind: 'db', fill: true, want: { fill: '#db61a2', stroke: '#e03131' } },
+    { name: 'a bad own fill falls back to the kind', el: el({ fill: 'red;x:y' }), kind: 'queue', fill: true, want: { fill: '#d29922' } },
     { name: 'a bad own stroke is dropped', el: el({ stroke: 'url(x)' }), kind: 'queue', want: {} },
   ];
-  it.each(cases)('$name', ({ el: e, kind, group, want }) => expect(boxColors(e, kind, !!group)).toEqual(want));
+  it.each(cases)('$name', ({ el: e, kind, group, fill, want }) => expect(boxColors(e, kind, !!group, !!fill)).toEqual(want));
 });
 
 describe('kind colours', () => {

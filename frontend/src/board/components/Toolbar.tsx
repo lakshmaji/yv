@@ -48,6 +48,14 @@ export default function Toolbar() {
           title="Icons only, named underneath — like an AWS architecture diagram"
         >◈ Icons</button>
       </div>
+      <label class="fill-check" title="Fill every component with its own colour (containers stay unfilled); a box's own colour still wins">
+        <input
+          type="checkbox"
+          checked={!!s.board()?.fillComponents}
+          onChange={(e) => s.edit({ type: 'setLook', fillComponents: e.currentTarget.checked })}
+        />
+        Use fill colour
+      </label>
       <ArrangeMenu />
       <button class="icon-btn" disabled={!s.focus() || s.view() === 'birdseye'} onClick={() => s.up()} title="Up a level (Esc)">↑</button>
       <button class="icon-btn" disabled={!s.canUndo()} onClick={() => s.undo()} title={`Undo (${mod}Z)`}>↶</button>

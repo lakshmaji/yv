@@ -358,11 +358,12 @@ describe('arrow handles', () => {
 const routeEdgeOf = (e: SceneEdge) => ({ a: e.edit!.a, b: e.edit!.b, route: { via: [{ x: 30, y: -50 }] } });
 
 describe('box colours', () => {
-  // Every box asks to be filled; repo also has its own colours. api holds boxes.
+  // The board fills components; repo also has its own colours. api holds boxes.
   const catalog: Record<string, string> = { api: 'generic.http-service', ctrl: 'generic.http-service', db: 'generic.postgres', repo: 'generic.redis' };
   const coloured: Board = {
     ...b,
-    elements: b.elements.map((e) => ({ ...e, filled: true, catalogId: catalog[e.id] ?? e.catalogId, ...(e.id === 'repo' ? { fill: '#a5d8ff', stroke: '#1971c2' } : {}) })),
+    fillComponents: true,
+    elements: b.elements.map((e) => ({ ...e, catalogId: catalog[e.id] ?? e.catalogId, ...(e.id === 'repo' ? { fill: '#a5d8ff', stroke: '#1971c2' } : {}) })),
   };
   const builds: { name: string; build: (bd: Board) => ReturnType<typeof buildScene> }[] = [
     { name: 'at a level', build: (bd) => buildScene(bd, buildHierarchy(bd.elements), 'api') },
