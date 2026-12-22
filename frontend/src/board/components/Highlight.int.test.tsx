@@ -293,6 +293,24 @@ describe('drawing an arrow by hand', () => {
     expect(store.board()!.relations.some((r) => r.route)).toBe(false);
   });
 
+  // A line standing for several connections has nothing to drag: the inspector says where one can be drawn.
+  const hints: { name: string; view: 'levels' | 'birdseye'; rolledUp: boolean; drag: boolean }[] = [
+    { name: 'a line of its own, in levels, can be dragged', view: 'levels', rolledUp: false, drag: true },
+    { name: 'a rolled-up line, in levels, cannot', view: 'levels', rolledUp: true, drag: false },
+    { name: 'the same connection, in bird\'s-eye, can', view: 'birdseye', rolledUp: true, drag: true },
+  ];
+  it.each(hints)('inspector hint: $name', ({ view, rolledUp, drag }) => {
+    // Customer → Route 53 is drawn alone at the top; a second line into the
+    // Shop Platform rolls both into one Customer → Shop Platform line.
+    if (rolledUp) store.edit({ type: 'addRelation', relation: { id: 'r-customer-cdn', from: 'customer', to: 'cloudfront' } });
+    expect(buildScene(store.board()!, store.hierarchy(), null).edges.find((e) => e.relationIds.includes('r-customer-dns'))!.relationIds.length)
+      .toBe(rolledUp ? 2 : 1);
+    store.setView(view);
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    expect(screen.queryByText(/drag this arrow's line/) !== null).toBe(drag);
+    expect(screen.queryByText(/open a box, or switch to Bird's-eye/) !== null).toBe(!drag);
+  });
+
   const edits: { name: string; view: 'levels' | 'birdseye'; run: () => void }[] = (['levels', 'birdseye'] as const).flatMap((view) => [
     { name: 'a route set', view, run: () => { store.edit({ type: 'setRoute', id: 'r-customer-dns', route: { via: [{ x: 0, y: 90 }] } }); } },
     { name: 'a line dragged', view, run: () => {

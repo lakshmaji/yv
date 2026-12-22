@@ -175,7 +175,13 @@ function RelationInspector(p: { id: string }) {
               </Show>
             </div>
           </div>
-          <Show when={rel().route} fallback={<p class="muted small">In Edit mode, drag this arrow's line, corners or ends to draw it your own way.</p>}>
+          <Show when={rel().route} fallback={
+            // A line that stands for several connections has no single route to drag (the scene gives it no edit).
+            <Show when={s.view() === 'birdseye' || !siblings().length}
+              fallback={<p class="muted small">This line stands for several connections here: open a box, or switch to Bird's-eye, to draw this one your own way.</p>}>
+              <p class="muted small">In Edit mode, drag this arrow's line, corners or ends to draw it your own way.</p>
+            </Show>
+          }>
             <p class="muted small">
               Drawn by hand.{' '}
               <button class="link" onClick={() => s.edit({ type: 'setRoute', id: p.id, route: null })}>Reset route</button>
