@@ -9,19 +9,90 @@ export const MARGIN = 16;
 export const BEND = 40;
 /**
  * The most grid points one search may cover. Its state is four directions
- * per point, 12 bytes each, allocated before the search starts: at this
- * cap about 12 MB. A level of a couple of hundred boxes stays well inside
+ * per point, 12 bytes each, plus 12 bytes of blocked flags, all allocated
+ * before the search starts: at this cap about 15 MB. A level of a couple of hundred boxes stays well inside
  * it; boxes strung out so that every one adds its own lines (thousands of
  * them, or an arrow spanning the whole board) would need gigabytes, so
  * past it there is no search and the caller draws its fallback.
  */
 export const MAX_CELLS = 1 << 18;
 
-/** Does the axis-aligned segment p→q pass through the inside of r? */
-function cuts(r: Rect, p: Point, q: Point): boolean {
-  const x0 = Math.min(p.x, q.x), x1 = Math.max(p.x, q.x);
-  const y0 = Math.min(p.y, q.y), y1 = Math.max(p.y, q.y);
-  return x0 < r.x + r.w && x1 > r.x && y0 < r.y + r.h && y1 > r.y;
+/** First index of sorted `a` holding a value above v (or a.length). */
+function above(a: readonly number[], v: number): number {
+  let lo = 0, hi = a.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (a[m] > v) hi = m;
+    else lo = m + 1;
+  }
+  return lo;
+}
+
+/** First index of sorted `a` holding v or more (or a.length). */
+function atLeast(a: readonly number[], v: number): number {
+  let lo = 0, hi = a.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (a[m] >= v) hi = m;
+    else lo = m + 1;
+  }
+  return lo;
+}
+
+/** What the boxes block on a grid, one flag per point (non-zero: blocked). */
+export interface Blocked {
+  /** The point lies inside a box. */
+  point: Int32Array;
+  /** The run from point (i, j) to (i + 1, j) passes through a box. */
+  across: Int32Array;
+  /** The run from point (i, j) to (i, j + 1) passes through a box. */
+  down: Int32Array;
+}
+
+/**
+ * Every point and every run between neighbouring points that the boxes
+ * block, worked out once per search so a step of A* is a lookup rather
+ * than a test against every box. Each box covers a block of grid indices,
+ * marked in a 2D difference array and summed once, so the cost is one
+ * pass over the grid plus a binary search per box, however big the boxes.
+ * The tests are those of a point strictly inside a box and of a run whose
+ * extent overlaps a box's inside: touching a border is not blocked.
+ */
+export function blockedGrid(xs: readonly number[], ys: readonly number[], boxes: readonly Rect[]): Blocked {
+  const W = xs.length, H = ys.length;
+  const stride = W + 1;
+  const point = new Int32Array(stride * (H + 1));
+  const across = new Int32Array(stride * (H + 1));
+  const down = new Int32Array(stride * (H + 1));
+  const mark = (m: Int32Array, i0: number, i1: number, j0: number, j1: number) => {
+    if (i0 > i1 || j0 > j1) return;
+    m[j0 * stride + i0]++;
+    m[j0 * stride + i1 + 1]--;
+    m[(j1 + 1) * stride + i0]--;
+    m[(j1 + 1) * stride + i1 + 1]++;
+  };
+  for (const r of boxes) {
+    // Grid lines strictly inside the box, each way.
+    const i0 = above(xs, r.x), i1 = atLeast(xs, r.x + r.w) - 1;
+    const j0 = above(ys, r.y), j1 = atLeast(ys, r.y + r.h) - 1;
+    mark(point, i0, i1, j0, j1);
+    // A run between two lines overlaps the box if it starts before its far
+    // side and ends after its near one.
+    mark(across, Math.max(0, i0 - 1), Math.min(W - 2, i1), j0, j1);
+    mark(down, i0, i1, Math.max(0, j0 - 1), Math.min(H - 2, j1));
+  }
+  // Sum the differences, leaving each flag at index j * W + i.
+  for (const m of [point, across, down]) {
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) {
+        const k = j * stride + i;
+        m[k] += (i ? m[k - 1] : 0) + (j ? m[k - stride] : 0) - (i && j ? m[k - stride - 1] : 0);
+      }
+    }
+    // Repack from stride W + 1 to W, in place: row j moves left by j.
+    for (let j = 0; j < H; j++) m.copyWithin(j * W, j * stride, j * stride + W);
+  }
+  return { point, across, down };
 }
 
 /** A small binary heap keyed by cost; A* needs nothing more. */
@@ -89,7 +160,11 @@ export function search(s: Point, sDir: number, t: Point, tDir: number, blocks: r
   if (si === undefined || sj === undefined || ti === undefined || tj === undefined) return null;
 
   const pt = (i: number, j: number): Point => ({ x: xs[i], y: ys[j] });
-  const inside = (p: Point) => near.some((r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h);
+  const blocked = blockedGrid(xs, ys, near);
+  // The run a step crosses: across from the left point, down from the upper.
+  const run = (i: number, j: number, nd: number) =>
+    nd === 0 ? blocked.across[j * W + i] : nd === 1 ? blocked.across[j * W + i - 1]
+      : nd === 2 ? blocked.down[j * W + i] : blocked.down[(j - 1) * W + i];
   // State: cell and the direction we arrived in, so a bend can be charged.
   const id = (i: number, j: number, d: number) => (j * W + i) * 4 + d;
   const cost = new Float64Array(W * H * 4).fill(Infinity);
@@ -121,10 +196,9 @@ export function search(s: Point, sDir: number, t: Point, tDir: number, blocks: r
       const ni: number = i + DIRS[nd].x;
       const nj: number = j + DIRS[nd].y;
       if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
-      const a = pt(i, j), b = pt(ni, nj);
-      if (!(ni === ti && nj === tj) && inside(b)) continue;
-      if (near.some((r) => cuts(r, a, b))) continue;
-      const nc = c + Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + (nd === d ? 0 : BEND);
+      if (!(ni === ti && nj === tj) && blocked.point[nj * W + ni]) continue;
+      if (run(i, j, nd)) continue;
+      const nc = c + Math.abs(xs[ni] - xs[i]) + Math.abs(ys[nj] - ys[j]) + (nd === d ? 0 : BEND);
       const n = id(ni, nj, nd);
       if (nc < cost[n]) {
         cost[n] = nc;
