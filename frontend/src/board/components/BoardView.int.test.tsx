@@ -511,6 +511,26 @@ describe('collapsible panels', () => {
     expect(document.querySelector('.inspector .field-error')).not.toBeNull();
   });
 
+  it('a replay panel unfolded after a jump scrolls to the current frame', async () => {
+    await openSample();
+    await store.runWorkflow(store.activeWorkflow()!);
+    const frames = store.trace()!.frames.length;
+    expect(frames).toBeGreaterThan(10);
+    toggle(/Hide the replay panel/);
+    store.replay({ type: 'jumpTo', index: frames - 1 });
+    // jsdom has no scrollIntoView; record what asks to be scrolled to.
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    try {
+      toggle(/Show the replay panel/);
+      const rows = document.querySelectorAll('.frame-log li');
+      expect(rows[frames - 1].classList.contains('current')).toBe(true);
+      expect(scrolled).toContain(rows[frames - 1]);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it('the boards list comes back when no board is open', async () => {
     await openSample();
     toggle(/Hide the boards and components/);
