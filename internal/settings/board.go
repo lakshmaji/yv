@@ -27,10 +27,18 @@ func NormalizeBoardCollapsed(sides []string) []string {
 // snapshot the webview held — before the first read landed, that is metrics
 // off and the default retention — over the user's real choices. Observers are
 // not notified; nothing they watch has changed.
+//
+// For the same reason it refuses to write when the stored file exists but
+// cannot be read or decoded: the base for the write would be the defaults,
+// and folding a panel would silently reset every other setting.
 func (s *Store) SaveBoardCollapsed(sides []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cur := Normalize(s.load())
+	stored, err := s.loadStrict()
+	if err != nil {
+		return err
+	}
+	cur := Normalize(stored)
 	cur.BoardCollapsed = NormalizeBoardCollapsed(sides)
 	return s.write(cur)
 }

@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -98,4 +100,77 @@ func TestSaveKeepsBoardCollapsed(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A panel toggle writes the stored settings back with one field changed. If
+// the stored file cannot be read, that base would be the defaults, so the
+// toggle must fail and leave the file alone rather than reset everything else.
+func TestSaveBoardCollapsedRefusesAnUnreadableFile(t *testing.T) {
+	tests := []struct {
+		name    string
+		prepare func(t *testing.T, path string)
+		stored  string // the file's body, which a refused save must leave as is
+		wantErr bool
+	}{
+		{
+			name:    "missing file is a first run",
+			prepare: func(t *testing.T, path string) {},
+		},
+		{
+			name: "invalid JSON",
+			prepare: func(t *testing.T, path string) {
+				writeRaw(t, path, `{"metricsEnabled": true, "retentionDays": 30,`, 0o600)
+			},
+			stored:  `{"metricsEnabled": true, "retentionDays": 30,`,
+			wantErr: true,
+		},
+		{
+			name: "unreadable file",
+			prepare: func(t *testing.T, path string) {
+				if os.Geteuid() == 0 {
+					t.Skip("root reads a 0000 file anyway")
+				}
+				writeRaw(t, path, `{"metricsEnabled": true, "retentionDays": 30}`, 0o000)
+			},
+			stored:  `{"metricsEnabled": true, "retentionDays": 30}`,
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateHome(t)
+			path, err := storePath()
+			if err != nil {
+				t.Fatalf("storePath: %v", err)
+			}
+			tt.prepare(t, path)
+
+			err = NewStore().SaveBoardCollapsed([]string{"left"})
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("SaveBoardCollapsed error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if !tt.wantErr {
+				return
+			}
+			_ = os.Chmod(path, 0o600)
+			after, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("read back: %v", err)
+			}
+			if string(after) != tt.stored {
+				t.Errorf("settings file was rewritten:\n got %s\nwant %s", after, tt.stored)
+			}
+		})
+	}
+}
+
+func writeRaw(t *testing.T, path, body string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(body), mode); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
 }

@@ -12,7 +12,9 @@ package settings
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -163,19 +165,31 @@ func (s *Store) notify(cur models.Settings) {
 // Normalize turns into the defaults — settings are a convenience, never a
 // hard dependency. Callers must hold s.mu.
 func (s *Store) load() models.Settings {
+	cur, _ := s.loadStrict()
+	return cur
+}
+
+// loadStrict reads the settings file for a read-modify-write. A missing file
+// is a first run and yields a zero Settings; any other read or decode failure
+// is returned, because writing back over a file that could not be read would
+// replace the user's settings with defaults. Callers must hold s.mu.
+func (s *Store) loadStrict() (models.Settings, error) {
 	path, err := storePath()
 	if err != nil {
-		return models.Settings{}
+		return models.Settings{}, err
 	}
 	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return models.Settings{}, nil
+	}
 	if err != nil {
-		return models.Settings{}
+		return models.Settings{}, fmt.Errorf("read settings: %w", err)
 	}
 	var cur models.Settings
 	if err := json.Unmarshal(raw, &cur); err != nil {
-		return models.Settings{}
+		return models.Settings{}, fmt.Errorf("decode settings: %w", err)
 	}
-	return cur
+	return cur, nil
 }
 
 // write persists the settings with owner-only permissions.
