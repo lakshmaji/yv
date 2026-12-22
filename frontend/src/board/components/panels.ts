@@ -47,3 +47,14 @@ export function settingsPanels(
     },
   };
 }
+
+/**
+ * Adapts a Go binding that answers "ok" or "error: …" into a save that
+ * rejects on anything but "ok".
+ */
+export function requireOk(call: (next: BoardSide[]) => Promise<string>): (next: BoardSide[]) => Promise<void> {
+  return async (next) => {
+    const res = await call(next);
+    if (res !== 'ok') throw new Error(res);
+  };
+}

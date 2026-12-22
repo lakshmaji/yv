@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
 import type { BoardSide } from '../../types';
-import { localPanels, settingsPanels, toggleSide } from './panels';
+import { localPanels, requireOk, settingsPanels, toggleSide } from './panels';
 
 describe('toggleSide', () => {
   const cases: { name: string; list: string[] | undefined; side: BoardSide; want: BoardSide[] }[] = [
@@ -41,5 +41,22 @@ describe('settingsPanels', () => {
   it('a failed save does not throw', async () => {
     const p = settingsPanels(() => [], () => {}, async () => { throw new Error('disk full'); });
     expect(() => p.toggle('left')).not.toThrow();
+  });
+});
+
+describe('requireOk', () => {
+  // App.SaveBoardCollapsed answers "ok" on success, so an empty or any other
+  // reply is a failure, never the other way round.
+  const cases: { name: string; reply: string; rejects: string | null }[] = [
+    { name: '"ok" is success', reply: 'ok', rejects: null },
+    { name: 'an error reply rejects with it', reply: 'error: disk full', rejects: 'error: disk full' },
+    { name: 'an empty reply is not success', reply: '', rejects: '' },
+  ];
+  it.each(cases)('$name', async ({ reply, rejects }) => {
+    const call = vi.fn(async () => reply);
+    const run = requireOk(call)(['left']);
+    if (rejects === null) await expect(run).resolves.toBeUndefined();
+    else await expect(run).rejects.toThrow(new Error(rejects));
+    expect(call).toHaveBeenCalledWith(['left']);
   });
 });

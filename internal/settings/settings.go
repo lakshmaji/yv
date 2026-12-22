@@ -102,7 +102,8 @@ func (s *Store) Get() models.Settings {
 	return Normalize(s.load())
 }
 
-// Save validates, normalises, and persists the settings, then updates the
+// Save validates, normalises, and persists the settings — every field but
+// BoardCollapsed, which keeps its stored value — then updates the
 // hot-path mirrors and notifies observers. The mirrors are updated before the
 // lock is released, so by the time Save returns a disabled collector has
 // already stopped.
@@ -114,6 +115,10 @@ func (s *Store) Save(in models.Settings) (models.Settings, error) {
 	next := Normalize(in)
 
 	s.mu.Lock()
+	// The folded Board panels are owned by SaveBoardCollapsed. The Settings
+	// dialog does not know them, so taking them from the payload would unfold
+	// every panel each time an unrelated setting is saved.
+	next.BoardCollapsed = NormalizeBoardCollapsed(s.load().BoardCollapsed)
 	if err := s.write(next); err != nil {
 		s.mu.Unlock()
 		return models.Settings{}, err

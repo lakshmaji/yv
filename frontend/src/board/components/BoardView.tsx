@@ -5,7 +5,7 @@ import { appSettings, setAppSettings } from '../../store';
 import { go } from '../../wails';
 import { bootBoard } from '../bootstrap';
 import BoardWorkspace from './BoardWorkspace';
-import { settingsPanels } from './panels';
+import { requireOk, settingsPanels } from './panels';
 import '../board.css';
 
 export default function BoardView(p: { active: () => boolean }) {
@@ -15,10 +15,9 @@ export default function BoardView(p: { active: () => boolean }) {
   const panels = settingsPanels(
     () => appSettings().boardCollapsed,
     (boardCollapsed) => setAppSettings({ ...appSettings(), boardCollapsed }),
-    async (boardCollapsed) => {
-      const err = await go.SaveSettings({ ...appSettings(), boardCollapsed });
-      if (err) throw new Error(err);
-    },
+    // Only the folded panels: a whole-settings write from here would replay
+    // this webview's snapshot over the user's metrics choice.
+    requireOk((sides) => go.SaveBoardCollapsed(sides)),
   );
   return (
     <Switch>

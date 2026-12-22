@@ -7,6 +7,7 @@ import type {
   ResourceStats,
   ProjectEnvs,
   AppSettings,
+  BoardSide,
   MetricsQuery,
   MetricsResult,
   FrequencyResult,
@@ -86,6 +87,8 @@ interface GoApp {
 
   GetSettings(): Promise<AppSettings>;
   SaveSettings(settings: AppSettings): Promise<string>;
+  /** Persists the Board's folded panels and nothing else. "ok" or "error: …". */
+  SaveBoardCollapsed(sides: BoardSide[]): Promise<string>;
   /** Native multi-select picker for sound files. Empty when cancelled. */
   PickAudioClips(): Promise<string[]>;
   /** A clip as a data URL the webview can play, or an "error: …" string. */

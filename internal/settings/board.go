@@ -19,3 +19,18 @@ func NormalizeBoardCollapsed(sides []string) []string {
 	}
 	return out
 }
+
+// SaveBoardCollapsed persists which Board panels are folded and nothing else.
+//
+// A panel toggle is a layout change, so it must never carry the rest of the
+// settings: a whole-object write from the board would replay whatever
+// snapshot the webview held — before the first read landed, that is metrics
+// off and the default retention — over the user's real choices. Observers are
+// not notified; nothing they watch has changed.
+func (s *Store) SaveBoardCollapsed(sides []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur := Normalize(s.load())
+	cur.BoardCollapsed = NormalizeBoardCollapsed(sides)
+	return s.write(cur)
+}
