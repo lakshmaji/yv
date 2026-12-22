@@ -267,6 +267,18 @@ describe("rearranging in bird's-eye", () => {
     expect(store.board()!.elements.find((e) => e.id === 'checkout-handler')!.birdsEye).toEqual(moved);
   });
 
+  it('a cancelled drag sends no click, so the next real click still selects', () => {
+    store.setMode('edit');
+    birdseye();
+    store.setSelection(null);
+    const card = leaf('checkout-handler')!;
+    fireEvent.pointerDown(card, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 160, clientY: 130 });
+    fireEvent.pointerCancel(window, { clientX: 160, clientY: 130 });
+    fireEvent.click(card);
+    expect(store.selection()).toEqual({ kind: 'element', id: 'checkout-handler' });
+  });
+
   it('Reset dragged boxes puts every box back, as one undo', () => {
     store.setMode('edit');
     birdseye();

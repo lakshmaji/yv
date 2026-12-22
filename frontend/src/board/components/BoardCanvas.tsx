@@ -287,8 +287,10 @@ export default function BoardCanvas() {
       const x = Math.round(origin.x + dx), y = Math.round(origin.y + dy);
       s.edit(birdseye ? { type: 'setBirdsEye', id, at: { x, y } } : { type: 'moveElement', id, x, y }, key);
     };
-    follow(e, move, () => {
-      if (moved) suppressClick = true;
+    // Only a release is followed by a click to swallow; a cancelled pointer
+    // sends none, and a flag left set would eat the next real click.
+    follow(e, move, (ev) => {
+      if (moved && ev) suppressClick = true;
     });
   };
 
