@@ -484,9 +484,12 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .route-insert:hover { background: color-mix(in srgb, var(--accent) 75%, transparent); }
 .route-end.pinned { background: color-mix(in srgb, var(--accent) 35%, var(--bg)); }
 
-/* Floating colour panel (Excalidraw style), at the canvas's left edge. */
+/* Floating colour panel (Excalidraw style), at the canvas's left edge. The
+   canvas clips what overflows it, so on a short canvas (a 600px window with
+   the replay dock open) the panel scrolls rather than losing its last rows. */
 .style-panel {
   position: absolute; top: 12px; left: 12px; z-index: 6; width: 262px;
+  max-height: calc(100% - 24px); overflow-y: auto;
   display: flex; flex-direction: column; gap: 10px; padding: 12px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .35);

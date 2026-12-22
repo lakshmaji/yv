@@ -28,6 +28,9 @@ describe('board.css', () => {
     // Inherited nowrap would also keep the Arrange menu's help text on one line.
     { name: 'the toolbar does not stop its text wrapping', selector: '.board-toolbar', property: 'white-space', want: undefined },
     { name: 'a toolbar button stays on one line', selector: '.board-toolbar button', property: 'white-space', want: 'nowrap' },
+    // The canvas clips: on a short one the arrow panel's last rows (the end heads) would be cut off.
+    { name: 'a floating panel fits the canvas', selector: '.style-panel', property: 'max-height', want: 'calc(100% - 24px)' },
+    { name: 'a floating panel scrolls when it does not', selector: '.style-panel', property: 'overflow-y', want: 'auto' },
   ];
   it.each(cases)('$name', ({ selector, property, want }) => {
     expect(rule(selector).get(property)).toBe(want);
