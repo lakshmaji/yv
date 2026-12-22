@@ -10,10 +10,8 @@ package board
 
 import (
 	"fmt"
-	"maps"
 	"math"
 	"regexp"
-	"slices"
 
 	"yv/internal/models"
 )
@@ -131,16 +129,6 @@ func (v *validator) board(b *models.Board) {
 	case "", "protocol", "plain":
 	default:
 		v.add("board: edgeColors %q must be protocol or plain", b.EdgeColors)
-	}
-	for _, level := range slices.Sorted(maps.Keys(b.LevelColors)) {
-		where := fmt.Sprintf("board: levelColors.%s", level)
-		if levelIndex(level) < 0 {
-			v.add("%s: level is not one of %v", where, Levels)
-			continue
-		}
-		c := b.LevelColors[level]
-		v.color(where, "fill", c.Fill)
-		v.color(where, "stroke", c.Stroke)
 	}
 	if b.Name == "" {
 		v.add("board: name is required")

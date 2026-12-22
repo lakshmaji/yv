@@ -29,13 +29,9 @@ type Board struct {
 	EdgeStyle string `json:"edgeStyle,omitempty"`
 	// EdgeColors is "" or "protocol" (each protocol its own colour, unless a
 	// relation sets one) or "plain" (only relations that set a colour).
-	EdgeColors string `json:"edgeColors,omitempty"`
-	// LevelColors are the default colours of every box at a C4 level
-	// ("context", "container", "component", "code"); a box's own Fill and
-	// Stroke win over them.
-	LevelColors map[string]BoardColors `json:"levelColors,omitempty"`
-	Elements    []BoardElement         `json:"elements"`
-	Relations   []BoardRelation        `json:"relations"`
+	EdgeColors string          `json:"edgeColors,omitempty"`
+	Elements   []BoardElement  `json:"elements"`
+	Relations  []BoardRelation `json:"relations"`
 	// Transforms here apply to every hop of every workflow on the board.
 	Transforms []Transform `json:"transforms,omitempty"`
 	Workflows  []Workflow  `json:"workflows,omitempty"`
@@ -60,17 +56,14 @@ type BoardElement struct {
 	// relative to the top-left of its parent frame's contents (or of the
 	// board, at the top level). Nil means the layout places it.
 	BirdsEye *BoardPoint `json:"birdsEye,omitempty"`
-	// Fill and Stroke colour this box, #rgb or #rrggbb; empty uses its
-	// level's colour from the board, or the theme's.
+	// Filled fills the box with its component's own colour (the one its
+	// icon badge has). A box with children is never filled.
+	Filled bool `json:"filled,omitempty"`
+	// Fill and Stroke colour this box, #rgb or #rrggbb; empty uses the
+	// theme's. Fill wins over Filled.
 	Fill       string      `json:"fill,omitempty"`
 	Stroke     string      `json:"stroke,omitempty"`
 	Transforms []Transform `json:"transforms,omitempty"`
-}
-
-// BoardColors is a box's fill and border, each #rgb or #rrggbb or empty.
-type BoardColors struct {
-	Fill   string `json:"fill,omitempty"`
-	Stroke string `json:"stroke,omitempty"`
 }
 
 // BoardPoint is a position on a board.

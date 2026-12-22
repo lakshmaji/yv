@@ -10,8 +10,6 @@ version: 1
 nodeStyle: icon
 layout: layered-lr
 edgeStyle: orthogonal
-levelColors:
-  container: { fill: "#a5d8ff", stroke: "#1971c2" }
 elements:
   - id: customer
     level: context
@@ -67,6 +65,7 @@ elements:
     level: container
     catalogId: generic.redis
     name: Cache
+    filled: true
     transforms:
       - id: lookup
         ops:

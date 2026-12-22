@@ -15,7 +15,6 @@ func validBoard() models.Board {
 	return models.Board{
 		ID: "shop", Name: "Shop", Version: models.BoardFormatVersion,
 		Layout: "layered-lr", EdgeStyle: "orthogonal", EdgeColors: "plain",
-		LevelColors: map[string]models.BoardColors{"container": {Fill: "#0d419d", Stroke: "#58a6ff"}, "component": {Fill: "#abc"}},
 		Elements: []models.BoardElement{
 			{ID: "sys", Level: "context", Name: "Shop"},
 			{ID: "api", ParentID: "sys", Level: "container", Name: "API", CatalogID: "aws.alb", BirdsEye: &models.BoardPoint{X: 12, Y: 0}, Fill: "#1f6feb", Stroke: "#fff"},
@@ -53,11 +52,6 @@ func TestValidateRejects(t *testing.T) {
 		{"bad catalog id", func(b *models.Board) { b.Elements[1].CatalogID = "ALB" }, `catalogId "ALB"`},
 		{"element fill not a colour", func(b *models.Board) { b.Elements[1].Fill = "red" }, `element "api": fill "red"`},
 		{"element stroke injecting css", func(b *models.Board) { b.Elements[1].Stroke = "#fff;background:url(x)" }, `stroke "#fff;background:url(x)"`},
-		{"level colours for an unknown level", func(b *models.Board) { b.LevelColors = map[string]models.BoardColors{"pod": {Fill: "#123"}} }, `levelColors.pod: level is not one of`},
-		{"level fill not a colour", func(b *models.Board) { b.LevelColors = map[string]models.BoardColors{"container": {Fill: "#12345"}} }, `levelColors.container: fill "#12345"`},
-		{"level stroke not a colour", func(b *models.Board) {
-			b.LevelColors = map[string]models.BoardColors{"component": {Stroke: "rgb(0,0,0)"}}
-		}, `levelColors.component: stroke "rgb(0,0,0)"`},
 		{"negative size", func(b *models.Board) { b.Elements[1].W = -1 }, "size must not be negative"},
 		{"dangling parent", func(b *models.Board) { b.Elements[1].ParentID = "ghost" }, `parentId "ghost"`},
 		{"level shallower than parent", func(b *models.Board) { b.Elements[0].Level, b.Elements[1].Level = "container", "context" }, "a context cannot sit inside a container"},
