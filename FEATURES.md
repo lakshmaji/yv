@@ -66,8 +66,9 @@ breadcrumbs and `Esc` go back up.
   default, and a picker for any colour override that one box. Text on a light
   fill turns dark so it stays readable. Saved with the board and in its YAML.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
-  the rest; select a box to light every arrow in and out of it. `Esc` or a
-  click on empty canvas lets go.
+  the rest; select a box to light every arrow in and out of it. A click on
+  empty canvas lets go of either; `Esc` lets go of an arrow (on a box it goes
+  up a level instead).
 - **Line tool.** In Edit mode a small toolbar at the top of the canvas holds
   Line (`L`): press on a box and drag to another to connect them — in the
   level view or in bird's-eye, where boxes have no connection dot, and onto a
