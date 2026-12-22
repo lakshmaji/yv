@@ -46,10 +46,10 @@ export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
       if (!hasTrace) return false;
       s.replay({ type: 'last' });
       return true;
-    case 'a':
-    case 'A':
+    case 'l':
+    case 'L':
       if (!s.board() || e.shiftKey) return false;
-      s.setTool('arrow');
+      s.setTool('line');
       return true;
     case 'v':
     case 'V':
@@ -57,8 +57,8 @@ export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
       s.setTool('select');
       return true;
     case 'Escape': {
-      // Put the arrow tool down first.
-      if (s.tool() === 'arrow') {
+      // Put the line tool down first.
+      if (s.tool() === 'line') {
         s.setTool('select');
         return true;
       }

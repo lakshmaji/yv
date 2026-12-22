@@ -245,8 +245,8 @@ export default function BoardCanvas() {
   const onDragStart = (id: string, e: PointerEvent) => {
     const n = nodeById().get(id);
     if (!n) return;
-    // With the arrow tool a press on any box, in either view, draws an arrow from it.
-    if (s.tool() === 'arrow') return onConnectStart(id, e);
+    // With the line tool a press on any box, in either view, draws an arrow from it.
+    if (s.tool() === 'line') return onConnectStart(id, e);
     // WebKit (the macOS and Linux webviews) otherwise starts a text selection
     // or a native drag on the box's name or badge, which cancels the pointer
     // events: the box never moves and the press ends as a click.
@@ -416,7 +416,7 @@ export default function BoardCanvas() {
   return (
     <div
       class="board-canvas"
-      classList={{ 'tool-arrow': s.tool() === 'arrow' }}
+      classList={{ 'tool-line': s.tool() === 'line' }}
       ref={host}
       onWheel={onWheel}
       // Every drag here is pointer events. A native drag (an image, or a text
@@ -539,7 +539,7 @@ export default function BoardCanvas() {
           </div>
         )}
       </Show>
-      <Show when={s.board()}>
+      <Show when={s.board() && s.mode() === 'edit'}>
         <ToolStrip />
       </Show>
       <Legend />

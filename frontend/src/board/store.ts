@@ -61,8 +61,8 @@ export interface Notice {
 }
 
 export type Mode = 'view' | 'edit';
-/** What a press on a box does in Edit mode: pick it up, or draw an arrow from it. */
-export type Tool = 'select' | 'arrow';
+/** What a press on a box does in Edit mode: pick it up, or draw a line (an arrow) from it. */
+export type Tool = 'select' | 'line';
 
 /** One level at a time, or every level at once as nested frames (rearrange only). */
 export type View = 'levels' | 'birdseye';
@@ -87,17 +87,17 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const [selection, setSelection] = createSignal<Scope | null>(null);
     const [mode, setModeSig] = createSignal<Mode>('view');
     const [tool, setToolSig] = createSignal<Tool>('select');
-    // Leaving Edit mode puts the arrow tool down: View mode draws nothing.
+    // Leaving Edit mode puts the line tool down: View mode draws nothing.
     const setMode = (m: Mode) => {
       batch(() => {
         setModeSig(m);
         if (m === 'view') setToolSig('select');
       });
     };
-    // Picking up the arrow tool is editing, so it switches to Edit mode.
+    // Picking up the line tool is editing, so it switches to Edit mode.
     const setTool = (t: Tool) => {
       batch(() => {
-        if (t === 'arrow') setModeSig('edit');
+        if (t === 'line') setModeSig('edit');
         setToolSig(t);
       });
     };

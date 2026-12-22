@@ -1,5 +1,5 @@
-// The canvas's tool strip: Select and Arrow. With Arrow, a press on one box
-// and a release on another draws an arrow between them, in the levels view
+// The canvas's tool strip, in Edit mode: Select and Line. With Line, a press
+// on one box and a release on another draws a connection between them, in the levels view
 // and in bird's-eye (where boxes have no connection dot), end to end under
 // jsdom with the real store and PGlite.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
@@ -44,7 +44,7 @@ afterEach(async () => {
 });
 
 const tools = () => screen.getByRole('toolbar', { name: 'Tools' });
-const tool = (name: 'Select' | 'Arrow') => within(tools()).getByRole('button', { name });
+const tool = (name: 'Line') => within(tools()).getByRole('button', { name });
 /** A box's own element: a leaf's card, or a frame's name strip in bird's-eye. */
 const box = (id: string) =>
   document.querySelector<HTMLElement>(`.node-group[data-node-id="${id}"] .group-head`) ??
@@ -61,7 +61,28 @@ function drawArrow(from: string, to: string | null) {
   return notPrevented;
 }
 
-describe('the arrow tool', () => {
+describe('the tool strip', () => {
+  const modes: { mode: 'view' | 'edit'; shown: boolean }[] = [
+    { mode: 'view', shown: false },
+    { mode: 'edit', shown: true },
+  ];
+  it.each(modes)('in $mode mode is shown=$shown, in either view', ({ mode, shown }) => {
+    for (const view of ['levels', 'birdseye'] as const) {
+      store.setView(view);
+      store.setMode(mode);
+      expect(!!screen.queryByRole('toolbar', { name: 'Tools' })).toBe(shown);
+    }
+  });
+
+  it('holds only Line: selecting is what a press does without it', () => {
+    store.setMode('edit');
+    expect(within(tools()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Line']);
+    expect(tool('Line').title).toMatch(/^Line \(L\)/);
+  });
+});
+
+describe('the line tool', () => {
+  beforeEach(() => store.setMode('edit'));
   const cases: { name: string; birdseye: boolean; focus?: string; from: string; to: string }[] = [
     { name: 'joins two boxes at a level', birdseye: false, from: 'customer', to: 'email' },
     { name: 'joins two boxes deeper in', birdseye: false, focus: 'shop', from: 'cognito', to: 'sqs' },
@@ -71,9 +92,9 @@ describe('the arrow tool', () => {
   it.each(cases)('$name, then puts itself down with the new arrow selected', ({ birdseye, focus, from, to }) => {
     if (focus) store.drill(focus);
     if (birdseye) store.setView('birdseye');
-    fireEvent.click(tool('Arrow'));
+    fireEvent.click(tool('Line'));
     expect(store.mode()).toBe('edit');
-    expect(tool('Arrow').getAttribute('aria-pressed')).toBe('true');
+    expect(tool('Line').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText(/drag to another to connect them/)).toBeTruthy();
     const before = store.board()!.elements.find((e) => e.id === from)!;
     // The press is prevented, as every drag on the board is (WebKit).
@@ -93,16 +114,14 @@ describe('the arrow tool', () => {
   ];
   it.each(misses)('draws nothing when $name, and still puts itself down', ({ to }) => {
     const n = store.board()!.relations.length;
-    fireEvent.click(tool('Arrow'));
+    fireEvent.click(tool('Line'));
     drawArrow('customer', to);
     expect(store.board()!.relations).toHaveLength(n);
     expect(store.tool()).toBe('select');
   });
 
-  it('with Select, the same press moves the box and draws nothing', () => {
-    store.setMode('edit');
+  it('without Line, the same press moves the box and draws nothing', () => {
     const n = store.board()!.relations.length;
-    fireEvent.click(tool('Select'));
     const x = store.board()!.elements.find((e) => e.id === 'customer')!.x;
     drawArrow('customer', 'email');
     expect(store.board()!.relations).toHaveLength(n);
@@ -111,7 +130,7 @@ describe('the arrow tool', () => {
 
   it('is undone in one step', () => {
     const n = store.board()!.relations.length;
-    fireEvent.click(tool('Arrow'));
+    fireEvent.click(tool('Line'));
     drawArrow('customer', 'email');
     store.undo();
     expect(store.board()!.relations).toHaveLength(n);
@@ -120,28 +139,31 @@ describe('the arrow tool', () => {
   const putDown: { name: string; act: () => void }[] = [
     { name: 'Escape', act: () => expect(boardKeydown(store, new KeyboardEvent('keydown', { key: 'Escape' }))).toBe(true) },
     { name: 'V', act: () => expect(boardKeydown(store, new KeyboardEvent('keydown', { key: 'v' }))).toBe(true) },
-    { name: 'the Select button', act: () => fireEvent.click(tool('Select')) },
+    { name: 'a second click on Line', act: () => fireEvent.click(tool('Line')) },
     { name: 'switching to View mode', act: () => store.setMode('view') },
   ];
   it.each(putDown)('$name puts it down without leaving the level', ({ act }) => {
     store.drill('shop');
-    fireEvent.click(tool('Arrow'));
+    fireEvent.click(tool('Line'));
     act();
     expect(store.tool()).toBe('select');
     expect(store.focus()).toBe('shop');
   });
 
-  it('A picks it up, from View mode too', () => {
+  it('L picks it up, from View mode too, and the strip appears', () => {
+    store.setMode('view');
+    expect(screen.queryByRole('toolbar', { name: 'Tools' })).toBeNull();
     expect(store.mode()).toBe('view');
-    expect(boardKeydown(store, new KeyboardEvent('keydown', { key: 'a' }))).toBe(true);
-    expect(store.tool()).toBe('arrow');
+    expect(boardKeydown(store, new KeyboardEvent('keydown', { key: 'l' }))).toBe(true);
+    expect(store.tool()).toBe('line');
     expect(store.mode()).toBe('edit');
+    expect(tools()).toBeTruthy();
   });
 
   it('shows a crosshair over the boxes while it is held', () => {
     const canvas = document.querySelector('.board-canvas')!;
-    expect(canvas.classList.contains('tool-arrow')).toBe(false);
-    fireEvent.click(tool('Arrow'));
-    expect(canvas.classList.contains('tool-arrow')).toBe(true);
+    expect(canvas.classList.contains('tool-line')).toBe(false);
+    fireEvent.click(tool('Line'));
+    expect(canvas.classList.contains('tool-line')).toBe(true);
   });
 });
