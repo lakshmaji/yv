@@ -1,5 +1,6 @@
 // The floating colour panel, end to end under jsdom with the real store and
-// PGlite: select a box, colour it or its whole level, undo, reset.
+// PGlite: select a box, fill it with its component's colour, colour it, undo,
+// reset.
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openBoardDb, type BoardDb } from '../db/client';
@@ -7,6 +8,9 @@ import { createPersister } from '../db/persist';
 import { simulate } from '../sim/engine';
 import { functionEvaluator } from '../sim/evaluator';
 import { createBoardStore, type BoardStore } from '../store';
+import { getEntry } from '../catalog/registry';
+import { hasChildren } from '../model/hierarchy';
+import { KIND_COLORS } from '../render/boxColors';
 import BoardWorkspace from './BoardWorkspace';
 
 let db: BoardDb;
@@ -38,14 +42,16 @@ afterEach(async () => {
 
 const panel = () => document.querySelector('.style-panel');
 const card = (id: string) => document.querySelector<HTMLElement>(`.node-card[data-node-id="${id}"]`)!;
-/** A box on the open level, and another at the same C4 level if there is one. */
+/** On the open level: a box holding none (with a component), another box, and one holding boxes. */
 function boxes() {
   const ids = [...document.querySelectorAll<HTMLElement>('.node-card:not(.node-group):not(.ghost)')].map((c) => c.dataset.nodeId!);
   const h = store.hierarchy();
-  const first = ids[0];
-  const twin = ids.find((id) => id !== first && h.byId.get(id)!.level === h.byId.get(first)!.level);
-  return { first, twin, level: h.byId.get(first)!.level };
+  const leaves = ids.filter((id) => !hasChildren(h, id) && getEntry(h.byId.get(id)!.catalogId));
+  const first = leaves[0];
+  return { first, twin: ids.find((id) => id !== first), parent: ids.find((id) => hasChildren(h, id)) };
 }
+const kindColor = (id: string) => KIND_COLORS[getEntry(el(id).catalogId)!.kind];
+const fillBox = () => screen.getByRole('checkbox', { name: 'Use fill colour' }) as HTMLInputElement;
 const el = (id: string) => store.board()!.elements.find((e) => e.id === id)!;
 const select = (id: string) => store.setSelection({ kind: 'element', id });
 
@@ -74,20 +80,40 @@ describe('the colour panel', () => {
     expect(el(first)[key]).toBeUndefined();
   });
 
-  it('"Every <level>" sets the board default, which a box\'s own colour beats', () => {
-    const { first, twin, level } = boxes();
+  it("'Use fill colour' fills the box with its component's colour, and undoes", () => {
+    const { first, twin } = boxes();
     select(first);
-    fireEvent.click(screen.getByRole('button', { name: `Every ${level}` }));
+    expect(fillBox().checked).toBe(false);
+    fireEvent.click(fillBox());
+    expect(el(first).filled).toBe(true);
+    expect(fillBox().checked).toBe(true);
+    expect(card(first).style.getPropertyValue('--node-fill')).toBe(kindColor(first));
+    expect(card(first).style.getPropertyValue('--node-ink')).not.toBe('');
+    if (twin) expect(card(twin).style.getPropertyValue('--node-fill')).toBe('');
+    fireEvent.click(fillBox());
+    expect('filled' in el(first)).toBe(false);
+    expect(card(first).style.getPropertyValue('--node-fill')).toBe('');
+    store.undo();
+    expect(el(first).filled).toBe(true);
+  });
+
+  it('a box that holds boxes is not offered the fill', () => {
+    const { parent } = boxes();
+    expect(parent).toBeDefined();
+    select(parent!);
+    expect(panel()).not.toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Use fill colour' })).toBeNull();
+  });
+
+  it("a box's own background beats the fill; default hands it back", () => {
+    const { first } = boxes();
+    select(first);
+    fireEvent.click(fillBox());
     fireEvent.click(screen.getByRole('radio', { name: 'Background: #ffec99' }));
-    expect(store.board()!.levelColors).toEqual({ [level]: { fill: '#ffec99' } });
-    expect(el(first).fill).toBeUndefined();
     expect(card(first).style.getPropertyValue('--node-fill')).toBe('#ffec99');
-    if (twin) {
-      store.edit({ type: 'setBoxColors', ids: [twin], fill: '#ffc9c9' });
-      expect(card(twin).style.getPropertyValue('--node-fill')).toBe('#ffc9c9');
-    }
     fireEvent.click(screen.getByRole('radio', { name: 'Background: default' }));
-    expect(store.board()!.levelColors).toBeUndefined();
+    expect(el(first).fill).toBeUndefined();
+    expect(card(first).style.getPropertyValue('--node-fill')).toBe(kindColor(first));
   });
 
   it('the picker takes any colour, as one undo step however long it is dragged', () => {
@@ -101,14 +127,16 @@ describe('the colour panel', () => {
     expect(store.board()).toEqual(before);
   });
 
-  it('"Use the <level> colours" drops the box\'s own', () => {
-    const { first, level } = boxes();
+  it('"Clear my colours" drops the box\'s own, and keeps the fill', () => {
+    const { first } = boxes();
     store.edit({ type: 'setBoxColors', ids: [first], fill: '#abc', stroke: '#def' });
     select(first);
-    fireEvent.click(screen.getByRole('button', { name: `Use the ${level} colours` }));
+    store.edit({ type: 'setBoxColors', ids: [first], filled: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear my colours' }));
     expect(el(first).fill).toBeUndefined();
     expect(el(first).stroke).toBeUndefined();
-    expect(screen.queryByRole('button', { name: `Use the ${level} colours` })).toBeNull();
+    expect(el(first).filled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Clear my colours' })).toBeNull();
   });
 
   it('a press on the panel does not pan or let go of the box', () => {

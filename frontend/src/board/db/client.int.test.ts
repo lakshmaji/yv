@@ -75,7 +75,7 @@ describe('migrations', () => {
     await db.close();
   });
 
-  it('upgrades a v7 database: boxes and boards start with no colours', async () => {
+  it('upgrades a v7 database: boxes start with no colours and unfilled', async () => {
     const db = new PGlite();
     await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
     for (const m of migrations.filter((m) => m.version <= 7)) await db.exec(m.sql);
@@ -84,10 +84,24 @@ describe('migrations', () => {
     await db.query(`INSERT INTO elements (board_id, id, level, name, ord) VALUES ('b', 'x', 'context', 'X', 0)`);
 
     await expect(migrate(db)).resolves.toBe(latestVersion);
-    const els = await db.query(`SELECT id, fill, stroke FROM elements`);
-    expect(els.rows).toEqual([{ id: 'x', fill: null, stroke: null }]);
-    const boards = await db.query(`SELECT level_colors FROM boards`);
-    expect(boards.rows).toEqual([{ level_colors: null }]);
+    const els = await db.query(`SELECT id, fill, stroke, filled FROM elements`);
+    expect(els.rows).toEqual([{ id: 'x', fill: null, stroke: null, filled: false }]);
+    await db.close();
+  });
+
+  it('upgrades a v8 database: per-level colours are dropped, boxes keep theirs', async () => {
+    const db = new PGlite();
+    await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
+    for (const m of migrations.filter((m) => m.version <= 8)) await db.exec(m.sql);
+    await db.query(`INSERT INTO schema_version (version) VALUES (1), (2), (3), (4), (5), (6), (7), (8)`);
+    await db.query(`INSERT INTO boards (id, name, level_colors) VALUES ('b', 'B', '{"container":{"fill":"#abc"}}')`);
+    await db.query(`INSERT INTO elements (board_id, id, level, name, fill, ord) VALUES ('b', 'x', 'context', 'X', '#ffec99', 0)`);
+
+    await expect(migrate(db)).resolves.toBe(latestVersion);
+    const els = await db.query(`SELECT id, fill, filled FROM elements`);
+    expect(els.rows).toEqual([{ id: 'x', fill: '#ffec99', filled: false }]);
+    const cols = await db.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'boards' AND column_name = 'level_colors'`);
+    expect(cols.rows).toEqual([]);
     await db.close();
   });
 

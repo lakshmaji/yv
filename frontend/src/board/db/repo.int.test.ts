@@ -17,14 +17,13 @@ function board(): Board {
     layout: 'layered-tb',
     edgeStyle: 'orthogonal',
     edgeColors: 'plain',
-    levelColors: { container: { fill: '#a5d8ff', stroke: '#1971c2' }, code: { stroke: '#abc' } },
     elements: [
       // Child listed before its parent on purpose: insert must reorder.
-      { id: 'pod', parentId: 'eks', level: 'component', name: 'Pod', catalogId: 'aws.eks-pod', x: 10, y: 20, w: 180, h: 90, birdsEye: { x: 40, y: 8 }, fill: '#ffec99', stroke: '#e03131' },
+      { id: 'pod', parentId: 'eks', level: 'component', name: 'Pod', catalogId: 'aws.eks-pod', x: 10, y: 20, w: 180, h: 90, birdsEye: { x: 40, y: 8 }, filled: true, fill: '#ffec99', stroke: '#e03131' },
       { id: 'eks', parentId: 'sys', level: 'container', name: 'EKS', catalogId: 'aws.eks',
         transforms: [{ id: 'e1', name: 'trace', ops: [{ op: 'setHeader', args: { name: 'x-trace', value: '1' } }] }] },
       { id: 'sys', level: 'context', name: 'Shop', props: { team: 'core' } },
-      { id: 'db', level: 'context', name: 'DB', catalogId: 'aws.rds', fill: '#1c2a3a' },
+      { id: 'db', level: 'context', name: 'DB', catalogId: 'aws.rds', filled: true },
     ],
     relations: [
       { id: 'r1', from: 'pod', to: 'db', protocol: 'sql', label: 'reads', group: 'db.readers', color: '#d29922', route: { from: { side: 'right', at: 0.25 }, via: [{ x: -35, y: 20 }, { x: 10, y: 20 }] },

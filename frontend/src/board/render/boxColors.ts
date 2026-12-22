@@ -1,17 +1,39 @@
-// A box's colours: its own, else its level's default on the board, else the
-// theme's. Colours are written into inline styles, so only #rgb / #rrggbb
-// ever leaves this module — whatever the board file or database held.
-import type { Board, BoardElement, BoxColors } from '../../types';
+// A box's colours: its own, else (when it is filled) its component's, else
+// the theme's. Colours are written into inline styles, so only #rgb /
+// #rrggbb ever leaves this module — whatever the board file or database held.
+import type { BoardElement, BoxColors } from '../../types';
+import type { ComponentKind } from '../catalog/types';
 import { HEX_COLOR } from '../model/edits';
+
+/**
+ * Each kind's colour: its badge's, and a filled box's background. board.css
+ * gives [data-kind] the same values as --kind; a test keeps the two equal.
+ */
+export const KIND_COLORS: Record<ComponentKind, string> = {
+  person: '#8b949e', external: '#8b949e', device: '#8b949e',
+  dns: '#a371f7', cdn: '#a371f7', waf: '#a371f7',
+  gateway: '#58a6ff', lb: '#58a6ff', ingress: '#58a6ff',
+  network: '#39c5cf', cluster: '#39c5cf',
+  service: '#3fb950', pod: '#3fb950', function: '#3fb950', vm: '#3fb950', ws: '#3fb950', orchestrator: '#3fb950',
+  worker: '#56d364', job: '#56d364',
+  queue: '#d29922', topic: '#d29922', stream: '#d29922',
+  cache: '#f0883e',
+  db: '#db61a2', store: '#db61a2',
+  identity: '#f85149',
+};
 
 const valid = (c: string | undefined) => (c && HEX_COLOR.test(c) ? c : undefined);
 
-/** The colours a box is drawn with; a missing one means the theme's. */
-export function boxColors(el: BoardElement, board: Pick<Board, 'levelColors'>): BoxColors {
-  const level = board.levelColors?.[el.level];
+/**
+ * The colours a box is drawn with; a missing one means the theme's. A box
+ * with children (a container, a frame) is never filled with its kind's
+ * colour: it holds other boxes, and a solid one would bury them.
+ */
+export function boxColors(el: BoardElement, kind: ComponentKind | undefined, hasChildren: boolean): BoxColors {
   const out: BoxColors = {};
-  const fill = valid(el.fill) ?? valid(level?.fill);
-  const stroke = valid(el.stroke) ?? valid(level?.stroke);
+  const own = el.filled && !hasChildren && kind ? KIND_COLORS[kind] : undefined;
+  const fill = valid(el.fill) ?? own;
+  const stroke = valid(el.stroke);
   if (fill) out.fill = fill;
   if (stroke) out.stroke = stroke;
   return out;

@@ -171,7 +171,7 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
   box-sizing: border-box; width: 100%; height: 100%;
   display: flex; flex-direction: column; gap: 3px;
   padding: 8px 10px;
-  /* A box's own or level colours come in as --node-fill / --node-stroke / --node-ink. */
+  /* A box's own colours (or its component's, when filled) come in as --node-fill / --node-stroke / --node-ink. */
   background: var(--node-fill, var(--surface));
   border: 1px solid var(--node-stroke, var(--border));
   border-top: 3px solid var(--node-stroke, var(--kind));
@@ -479,8 +479,8 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
 }
-.style-target { align-self: stretch; display: flex; margin-right: 0; }
-.style-target button { flex: 1; text-transform: none; white-space: nowrap; padding: 3px 6px; }
+.style-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; user-select: none; }
+.style-check input { margin: 0; accent-color: var(--accent); }
 .style-row { display: flex; flex-direction: column; gap: 6px; }
 .style-label { font-size: 11px; color: var(--muted); }
 .style-swatches { display: flex; gap: 5px; align-items: center; }

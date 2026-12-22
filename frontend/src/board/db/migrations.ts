@@ -192,6 +192,16 @@ export const migrations: Migration[] = [
       ALTER TABLE boards ADD COLUMN level_colors jsonb;
     `,
   },
+  {
+    version: 9,
+    name: 'filled boxes',
+    sql: `
+      -- A box filled with its component's own colour. Per-level colours
+      -- (version 8) were dropped before release.
+      ALTER TABLE elements ADD COLUMN filled boolean NOT NULL DEFAULT false;
+      ALTER TABLE boards DROP COLUMN level_colors;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

@@ -1,10 +1,12 @@
 // The floating colour panel, Excalidraw style: it appears at the canvas's
-// left edge while a box is selected. Stroke and background each offer a row
-// of swatches, the theme's default and a picker for any colour. "This box"
-// colours the selected box; "Every <level>" sets the board's default for its
-// C4 level, which every box at that level without its own colour takes.
-import { createMemo, createSignal, For, Show } from 'solid-js';
+// left edge while a box is selected. "Use fill colour" fills a component
+// with its own colour (its badge's); a box with children is never filled, so
+// the box does not offer it. Stroke and background each offer a row of
+// swatches, the theme's default and a picker for any colour.
+import { createMemo, For, Show } from 'solid-js';
 import type { BoxColors } from '../../types';
+import { getEntry } from '../catalog/registry';
+import { hasChildren } from '../model/hierarchy';
 import { boxColors, longHex } from '../render/boxColors';
 import { useBoard } from './context';
 
@@ -12,34 +14,26 @@ import { useBoard } from './context';
 export const FILLS = ['#ffc9c9', '#b2f2bb', '#a5d8ff', '#ffec99', '#d0bfff', '#1c2a3a'] as const;
 export const STROKES = ['#e03131', '#2f9e44', '#1971c2', '#f08c00', '#9c36b5', '#e6edf3'] as const;
 
-type Target = 'box' | 'level';
 type Key = keyof BoxColors;
 
 export default function StylePanel() {
   const s = useBoard();
-  const [target, setTarget] = createSignal<Target>('box');
   const el = createMemo(() => {
     const sel = s.selection();
     return sel?.kind === 'element' ? s.hierarchy().byId.get(sel.id) ?? null : null;
   });
-  const level = () => el()!.level;
-  /** What the selected target holds now (not what is drawn: a box may be showing its level's). */
-  const own = (): BoxColors => {
-    const e = el()!;
-    return target() === 'box' ? { fill: e.fill, stroke: e.stroke } : s.board()?.levelColors?.[e.level] ?? {};
-  };
-  const shown = (): BoxColors => boxColors(el()!, s.board() ?? {});
+  const group = () => hasChildren(s.hierarchy(), el()!.id);
+  const kind = () => getEntry(el()!.catalogId)?.kind;
+  /** What is drawn now: its own colour, or its component's when filled. */
+  const shown = (): BoxColors => boxColors(el()!, kind(), group());
 
   const set = (key: Key, value: string | null, coalesce?: string) => {
     const e = el();
-    if (!e) return;
-    if (target() === 'box') s.edit({ type: 'setBoxColors', ids: [e.id], [key]: value }, coalesce);
-    else s.edit({ type: 'setLevelColors', level: e.level, [key]: value }, coalesce);
+    if (e) s.edit({ type: 'setBoxColors', ids: [e.id], [key]: value }, coalesce);
   };
 
   const row = (key: Key, label: string, swatches: readonly string[]) => {
-    const current = () => own()[key];
-    const pickerKey = () => `color:${target()}:${key}:${el()?.id}`;
+    const current = () => el()![key];
     return (
       <div class="style-row">
         <div class="style-label">{label}</div>
@@ -48,7 +42,7 @@ export default function StylePanel() {
             class="swatch swatch-default"
             role="radio"
             aria-checked={!current()}
-            title={target() === 'box' ? `Default: the ${level()} colour, or the theme's` : "Default: the theme's"}
+            title={key === 'fill' && el()!.filled && !group() ? "Default: the component's colour" : "Default: the theme's"}
             aria-label={`${label}: default`}
             onClick={() => set(key, null)}
           />
@@ -72,7 +66,7 @@ export default function StylePanel() {
               aria-label={`${label}: any colour`}
               value={longHex(shown()[key] ?? (key === 'fill' ? '#161b22' : '#30363d'))}
               // One undo step for the whole time the picker is dragged.
-              onInput={(e) => set(key, e.currentTarget.value, pickerKey())}
+              onInput={(e) => set(key, e.currentTarget.value, `color:${key}:${el()?.id}`)}
             />
           </label>
         </div>
@@ -90,17 +84,21 @@ export default function StylePanel() {
         onPointerDown={(e) => e.stopPropagation()}
         onWheel={(e) => e.stopPropagation()}
       >
-        <div class="seg style-target" role="group" aria-label="Colour">
-          <button classList={{ on: target() === 'box' }} aria-pressed={target() === 'box'} onClick={() => setTarget('box')}
-            title="Colour only the selected box">This box</button>
-          <button classList={{ on: target() === 'level' }} aria-pressed={target() === 'level'} onClick={() => setTarget('level')}
-            title={`The board's default for every ${level()}; a box's own colour still wins`}>Every {level()}</button>
-        </div>
+        <Show when={!group()}>
+          <label class="style-check" title="Fill this box with its component's colour">
+            <input
+              type="checkbox"
+              checked={!!el()!.filled}
+              onChange={(e) => s.edit({ type: 'setBoxColors', ids: [el()!.id], filled: e.currentTarget.checked })}
+            />
+            Use fill colour
+          </label>
+        </Show>
         {row('stroke', 'Stroke', STROKES)}
         {row('fill', 'Background', FILLS)}
-        <Show when={target() === 'box' && (el()!.fill || el()!.stroke)}>
+        <Show when={el()!.fill || el()!.stroke}>
           <button class="link style-reset" onClick={() => s.edit({ type: 'setBoxColors', ids: [el()!.id], fill: null, stroke: null })}
-            title={`Use the ${level()} colours again`}>Use the {level()} colours</button>
+            title="Back to the theme's colours, or the component's when filled">Clear my colours</button>
         </Show>
       </div>
     </Show>

@@ -1,21 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import type { Board, BoardElement } from '../../types';
-import { boxColors, boxStyle, inkOn, longHex, luminance } from './boxColors';
+import type { BoardElement } from '../../types';
+import { COMPONENT_KINDS, type ComponentKind } from '../catalog/types';
+import { HEX_COLOR } from '../model/edits';
+// @ts-expect-error: the frontend has no Node types; vitest runs on Node, and
+// a ?raw import of a .css file comes back empty under vitest.
+import { readFileSync } from 'node:fs';
+import { boxColors, boxStyle, inkOn, KIND_COLORS, longHex, luminance } from './boxColors';
 
 const el = (x: Partial<BoardElement> = {}): BoardElement => ({ id: 'a', level: 'container', name: 'A', ...x });
 
 describe('boxColors', () => {
-  const board: Pick<Board, 'levelColors'> = { levelColors: { container: { fill: '#ffec99', stroke: '#1971c2' }, component: { fill: '#abc' } } };
-  const cases: { name: string; el: BoardElement; board: Pick<Board, 'levelColors'>; want: object }[] = [
-    { name: 'nothing set: the theme', el: el(), board: {}, want: {} },
-    { name: 'the level default', el: el(), board, want: { fill: '#ffec99', stroke: '#1971c2' } },
-    { name: 'its own fill wins, the level stroke stays', el: el({ fill: '#ffc9c9' }), board, want: { fill: '#ffc9c9', stroke: '#1971c2' } },
-    { name: 'another level\'s default does not apply', el: el({ level: 'code' }), board, want: {} },
-    { name: 'a component takes the component default', el: el({ level: 'component' }), board, want: { fill: '#abc' } },
-    { name: 'a bad own colour falls back to the level', el: el({ fill: 'red;x:y' }), board, want: { fill: '#ffec99', stroke: '#1971c2' } },
-    { name: 'a bad level colour is dropped', el: el(), board: { levelColors: { container: { fill: 'url(x)' } } }, want: {} },
+  const cases: { name: string; el: BoardElement; kind?: ComponentKind; group?: boolean; want: object }[] = [
+    { name: 'nothing set: the theme', el: el(), kind: 'cache', want: {} },
+    { name: 'filled: its component\'s colour', el: el({ filled: true }), kind: 'cache', want: { fill: '#f0883e' } },
+    { name: 'filled with its own fill: its own wins', el: el({ filled: true, fill: '#ffc9c9' }), kind: 'cache', want: { fill: '#ffc9c9' } },
+    { name: 'filled, but it holds boxes: never filled', el: el({ filled: true }), kind: 'cluster', group: true, want: {} },
+    { name: 'a box with children keeps its own colours', el: el({ fill: '#abc', stroke: '#def' }), group: true, want: { fill: '#abc', stroke: '#def' } },
+    { name: 'filled with no catalog entry: the theme', el: el({ filled: true }), want: {} },
+    { name: 'its own stroke beside the kind fill', el: el({ filled: true, stroke: '#e03131' }), kind: 'db', want: { fill: '#db61a2', stroke: '#e03131' } },
+    { name: 'a bad own fill falls back to the kind', el: el({ filled: true, fill: 'red;x:y' }), kind: 'queue', want: { fill: '#d29922' } },
+    { name: 'a bad own stroke is dropped', el: el({ stroke: 'url(x)' }), kind: 'queue', want: {} },
   ];
-  it.each(cases)('$name', ({ el: e, board: b, want }) => expect(boxColors(e, b)).toEqual(want));
+  it.each(cases)('$name', ({ el: e, kind, group, want }) => expect(boxColors(e, kind, !!group)).toEqual(want));
+});
+
+describe('kind colours', () => {
+  // board.css paints each [data-kind] badge; a filled box must be the same colour.
+  const css = readFileSync(new URL('../board.css', import.meta.url), 'utf8');
+  const rules = [...css.matchAll(/((?:\[data-kind='[a-z]+'\],?\s*)+)\{\s*--kind:\s*(#[0-9a-f]+);\s*\}/g)];
+  const inCss = new Map(rules.flatMap(([, sel, color]) => [...sel.matchAll(/'([a-z]+)'/g)].map(([, k]) => [k, color])));
+  it.each(COMPONENT_KINDS.map((k) => [k]))('%s matches board.css', (k) => {
+    expect(HEX_COLOR.test(KIND_COLORS[k])).toBe(true);
+    expect(inCss.get(k)).toBe(KIND_COLORS[k]);
+  });
 });
 
 describe('ink on a fill', () => {
