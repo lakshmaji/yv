@@ -13,6 +13,8 @@ optimising, recolouring, cropping — is a derivative. Re-run the script instead
   CC BY-ND 2.0 (https://creativecommons.org/licenses/by-nd/2.0/). See
   https://aws.amazon.com/architecture/icons/.
 - **Kubernetes icons** (`k8s-*`) from the Kubernetes community icon set, Apache-2.0.
+- **Device and user icons** marked "drawn for yv" are yv's own line art, from
+  `frontend/scripts/board-icons/`, MIT like the rest of yv.
 - Product logos are trademarks of their respective owners, used only to
   identify the component they name. Their use implies no endorsement.
 
@@ -53,3 +55,10 @@ optimising, recolouring, cropping — is a derivative. Re-run the script instead
 | `generic.redis.svg` | Redis (thesvg `redis`) | CC0-1.0 | https://redis.io/ |
 | `generic.postgres.svg` | PostgreSQL (thesvg `postgresql`) | CC0-1.0 | https://www.postgresql.org/ |
 | `generic.oidc.svg` | OpenID (thesvg `openid`) | CC0-1.0 | https://openid.net/add-openid/logos/ |
+| `generic.person.svg` | User (drawn for yv) | MIT | |
+| `generic.desktop.svg` | Desktop computer (drawn for yv) | MIT | |
+| `generic.browser.svg` | Web browser (drawn for yv) | MIT | |
+| `generic.android-phone.svg` | Android phone (drawn for yv) | MIT | |
+| `generic.tablet.svg` | Tablet (drawn for yv) | MIT | |
+| `generic.ipad.svg` | iPad (drawn for yv) | MIT | |
+| `generic.payment-terminal.svg` | Payment terminal (drawn for yv) | MIT | |

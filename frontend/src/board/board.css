@@ -227,7 +227,7 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .node-port { position: absolute; right: -1px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); cursor: crosshair; }
 
 /* Kind colours: one hue per family, shared by palette badges and node tops. */
-[data-kind='person'], [data-kind='external'] { --kind: #8b949e; }
+[data-kind='person'], [data-kind='external'], [data-kind='device'] { --kind: #8b949e; }
 [data-kind='dns'], [data-kind='cdn'], [data-kind='waf'] { --kind: #a371f7; }
 [data-kind='gateway'], [data-kind='lb'], [data-kind='ingress'] { --kind: #58a6ff; }
 [data-kind='network'], [data-kind='cluster'] { --kind: #39c5cf; }
@@ -262,8 +262,6 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 
 /* Replay dock */
 .replay-dock { border-top: 1px solid var(--border); background: var(--surface); display: grid; grid-template-rows: auto auto 200px; min-height: 0; }
-.replay-dock.collapsed { grid-template-rows: auto; }
-.replay-dock [hidden] { display: none; }
 .dock-bar { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px 4px; flex-wrap: wrap; }
 .dock-workflow, .dock-runs { display: flex; flex-direction: column; gap: 2px; min-width: 180px; }
 .dock-spacer { flex: 1; }
@@ -447,10 +445,19 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .node-card[data-style='icon'].linked:not(.selected) .node-icon-wrap { box-shadow: 0 0 0 2px var(--accent); border-radius: 8px; }
 
 /* The grip on a selected arrow (Edit mode): drag to bend, double-click to straighten. */
-.bend-handle {
-  position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; z-index: 5;
-  border-radius: 50%; background: var(--bg); border: 2px solid var(--accent);
-  cursor: grab; touch-action: none;
+/* A selected arrow's handles, in Edit mode: on screen, over the canvas. */
+.route-handles { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.route-handle {
+  position: absolute; pointer-events: auto; touch-action: none; box-sizing: border-box;
+  width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  background: var(--bg); border: 2px solid var(--accent); cursor: grab;
 }
-.bend-handle.bent { background: var(--accent); }
-.bend-handle:active { cursor: grabbing; }
+.route-handle:active { cursor: grabbing; }
+/* A run's handle is a bar along the run, moved square to it. */
+.route-segment { width: 8px; height: 18px; margin: -9px 0 0 -4px; border-radius: 3px; cursor: ew-resize; }
+.route-segment.across { width: 18px; height: 8px; margin: -4px 0 0 -9px; cursor: ns-resize; }
+.route-corner { border-radius: 50%; background: var(--accent); }
+.route-insert { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; opacity: 0.6; }
+.route-insert:hover { opacity: 1; }
+.route-end { border-radius: 2px; border-color: var(--muted); }
+.route-end.pinned { border-color: var(--accent); background: var(--accent); }

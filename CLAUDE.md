@@ -270,7 +270,10 @@ namespace. A new bound type needs an alias there and a mirror in
   gets a CSS plate (`PLATED` in `catalog/icons.ts`) instead of a recolour.
   `frontend/scripts/fetch-board-icons.mjs` is the only place that knows where
   icons come from; files are named by catalog id, so swapping the source is a
-  change to that script alone.
+  change to that script alone. yv's own line-art icons (devices, the user)
+  live in `frontend/scripts/board-icons/` and the script copies them — the
+  script empties `catalog/icons/` first, so a file added there by hand is
+  lost on the next run.
 - **Designs are referenced by id, never copied.** A component's `design`
   names a row in PGlite's `designs` table and the catalog draws it as it is
   now (`setDesignIcons`). Go cannot see that table, so it checks only the id's
@@ -290,6 +293,10 @@ namespace. A new bound type needs an alias there and a mirror in
   per-frame (progress, lit lanes, selection) out of the routing inputs or
   the cache never hits. A relation's `color` lands in an inline style (the
   legend), so it is validated as #rgb/#rrggbb in Go and in `updateRelation`.
+  A hand-drawn `route` is relative (pinned ends as side + fraction, corners
+  from the boxes' midpoint) so it survives the boxes moving; editing
+  (`render/connector.ts`) works on absolute controls and converts back with
+  `routeOf` on every pointer move, one coalesced undo per drag.
 - The simulation worker has its own copy of the registry and no list of the
   user's components; their latencies travel with each run
   (`SimOptions.latencies`).

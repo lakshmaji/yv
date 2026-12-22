@@ -48,7 +48,7 @@ const (
 var Kinds = []string{
 	"person", "external", "dns", "cdn", "waf", "gateway", "lb", "ingress",
 	"network", "cluster", "service", "pod", "function", "vm", "worker", "job",
-	"queue", "topic", "stream", "cache", "db", "store", "identity", "ws", "orchestrator",
+	"queue", "topic", "stream", "cache", "db", "store", "identity", "ws", "orchestrator", "device",
 }
 
 var (

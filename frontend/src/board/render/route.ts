@@ -9,6 +9,11 @@
 //   curved      a cubic Bézier leaving and entering square to the box sides,
 //               sampled into points.
 //
+// An arrow the user has drawn by hand (a relation's `route`) keeps the ends
+// they pinned and passes through their corners, in every style, and nothing
+// moves it out of the way of anything else: render/connector.ts is the
+// editing half.
+//
 // For the two bending styles an arrow leaves from the side that faces the
 // other box, and several arrows on one side are spread along it, so a box
 // with many neighbours does not grow a single fat bundle at its midpoint.
@@ -16,7 +21,7 @@
 // The scene is rebuilt every animation frame during a replay, and routing a
 // hundred arrows round a hundred boxes is not free, so routeAll caches by the
 // geometry it was given: same boxes, same arrows, same answer.
-import type { EdgeStyle } from '../../types';
+import type { BoardPort, BoardRoute, EdgeStyle } from '../../types';
 import { center, exitPoint, type Point, type Rect } from './geometry';
 
 /** Clearance kept between a path and any box it passes. */
@@ -32,51 +37,95 @@ export interface RouteEdge {
   to: string;
   a: Rect;
   b: Rect;
-  /** Where the user pulled the middle: an offset from midpointOf(a, b). */
-  bend?: Point;
+  /** How the user drew it: pinned ends and corners (offsets from midpointOf(a, b)). */
+  route?: BoardRoute;
 }
 
-/** What a bend is measured from: halfway between the two boxes' centres. */
+/** What a route's corners are measured from: halfway between the two boxes' centres. */
 export function midpointOf(a: Rect, b: Rect): Point {
   const p = center(a), q = center(b);
   return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
 }
 
-/** The point a bent arrow passes through. */
-export function viaOf(e: Pick<RouteEdge, 'a' | 'b' | 'bend'>): Point | null {
-  if (!e.bend) return null;
+/** The corners of a hand-drawn route, where they are on the board. */
+export function viaOf(e: Pick<RouteEdge, 'a' | 'b' | 'route'>): Point[] {
+  const via = e.route?.via;
+  if (!via?.length) return [];
   const m = midpointOf(e.a, e.b);
-  return { x: m.x + e.bend.x, y: m.y + e.bend.y };
+  return via.map((p) => ({ x: m.x + p.x, y: m.y + p.y }));
+}
+
+/** The side of r a point on (or near) its border belongs to, and how far along. */
+export function portAt(r: Rect, p: Point): BoardPort {
+  // Distance to each side as a segment, not a line: a point off to the
+  // right of the box, a little above its middle, belongs to the right side.
+  const cx = Math.min(Math.max(p.x, r.x), r.x + r.w), cy = Math.min(Math.max(p.y, r.y), r.y + r.h);
+  const d: [Side, number][] = [
+    ['left', Math.hypot(p.x - r.x, p.y - cy)], ['right', Math.hypot(p.x - (r.x + r.w), p.y - cy)],
+    ['top', Math.hypot(p.x - cx, p.y - r.y)], ['bottom', Math.hypot(p.x - cx, p.y - (r.y + r.h))],
+  ];
+  const side = d.reduce((m, x) => (x[1] < m[1] ? x : m))[0];
+  const along = side === 'left' || side === 'right' ? (r.h ? (p.y - r.y) / r.h : 0.5) : (r.w ? (p.x - r.x) / r.w : 0.5);
+  return { side, at: Math.round(Math.min(1, Math.max(0, along)) * 1000) / 1000 };
+}
+
+const horizontalSide = (s: Side) => s === 'left' || s === 'right';
+
+/**
+ * A hand-drawn orthogonal path through the user's corners. Corners that are
+ * not square to each other get an elbow between them, turning the other way
+ * from the run before, so the path leaves along its first side's axis and
+ * enters the last box square to its side. It ignores boxes in its way: the
+ * user put it there.
+ */
+export function throughOrthogonal(pa: Point, as: Side, via: readonly Point[], pb: Point, bs: Side): Point[] {
+  const pts = [...via, pb];
+  const out: Point[] = [pa];
+  // The axis the last run took; the first leaves along its side's axis.
+  let lastHorizontal = !horizontalSide(as);
+  pts.forEach((q0, k) => {
+    const p = out[out.length - 1];
+    // Ports land on fractions of a pixel and corners are stored whole: a
+    // corner within a pixel of square is square, not a one-pixel jog.
+    const q = k === pts.length - 1 ? q0 : {
+      x: Math.abs(q0.x - p.x) < 1 ? p.x : q0.x,
+      y: Math.abs(q0.y - p.y) < 1 ? p.y : q0.y,
+    };
+    if (p.x !== q.x && p.y !== q.y) {
+      const intoEnd = k === pts.length - 1;
+      // Into the last box, the final run is square to its side.
+      const verticalFirst = intoEnd ? horizontalSide(bs) : lastHorizontal;
+      out.push(verticalFirst ? { x: p.x, y: q.y } : { x: q.x, y: p.y });
+      lastHorizontal = !verticalFirst;
+    } else if (p.x !== q.x || p.y !== q.y) {
+      lastHorizontal = p.y === q.y;
+    }
+    out.push(q);
+  });
+  return simplify(out);
 }
 
 /**
- * An arrow the user bent, in each style. It ignores boxes in its way: the
- * user put it there. Orthogonal moves the middle run — up or down for
- * arrows leaving a side, across for arrows leaving the top or bottom — the
- * way diagram editors drag a connector's segment.
+ * A Catmull-Rom spline through every point, sampled, leaving and entering
+ * square-ish to the box sides: a curved arrow the user has shaped.
  */
-export function bent(style: EdgeStyle, e: RouteEdge, via: Point, p: { as: Side; pa: Point; bs: Side; pb: Point }): Point[] {
-  if (style === 'straight') return [exitPoint(e.a, via), via, exitPoint(e.b, via)];
-  if (style === 'curved') {
-    // A quadratic Bézier passes through its control's midpoint pull at t=½:
-    // pick the control so that point is `via`.
-    const c = { x: 2 * via.x - (p.pa.x + p.pb.x) / 2, y: 2 * via.y - (p.pa.y + p.pb.y) / 2 };
-    const out: Point[] = [];
-    for (let i = 0; i <= 20; i++) {
-      const t = i / 20, u = 1 - t;
-      out.push({ x: u * u * p.pa.x + 2 * u * t * c.x + t * t * p.pb.x, y: u * u * p.pa.y + 2 * u * t * c.y + t * t * p.pb.y });
+export function throughCurved(pa: Point, as: Side, via: readonly Point[], pb: Point, bs: Side, per = 12): Point[] {
+  const pts = [pa, ...via, pb];
+  const reachA = Math.hypot(pts[1].x - pa.x, pts[1].y - pa.y);
+  const reachB = Math.hypot(pts[pts.length - 2].x - pb.x, pts[pts.length - 2].y - pb.y);
+  // Phantom points behind each end pull the tangent out of the side.
+  const all = [step(pa, as, -reachA), ...pts, step(pb, bs, -reachB)];
+  const out: Point[] = [pa];
+  for (let i = 1; i + 2 < all.length; i++) {
+    const [p0, p1, p2, p3] = [all[i - 1], all[i], all[i + 1], all[i + 2]];
+    for (let k = 1; k <= per; k++) {
+      const t = k / per, t2 = t * t, t3 = t2 * t;
+      const f = (a: number, b: number, c: number, d: number) =>
+        0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push({ x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) });
     }
-    return out;
   }
-  const s = step(p.pa, p.as, MARGIN);
-  const t = step(p.pb, p.bs, MARGIN);
-  // Leaving a side, the arrow is pulled up or down: its middle run goes
-  // across at the bend's height. Leaving the top or bottom, it is pulled
-  // sideways: its middle run goes down at the bend's x. Either way the grip
-  // stays on the line while it is dragged between the two boxes.
-  const across = p.as === 'left' || p.as === 'right';
-  const mid = across ? [{ x: s.x, y: via.y }, { x: t.x, y: via.y }] : [{ x: via.x, y: s.y }, { x: via.x, y: t.y }];
-  return simplify([p.pa, s, ...mid, t, p.pb]);
+  return out;
 }
 
 export interface Obstacle {
@@ -115,7 +164,7 @@ export function portOn(r: Rect, side: Side, t = 0.5): Point {
 
 const step = (p: Point, side: Side, d: number): Point => ({ x: p.x + OUT[side].x * d, y: p.y + OUT[side].y * d });
 
-/** Drops points that sit on a straight run between their neighbours, and repeats. */
+/** Drops repeated points and points that sit on a straight run between their neighbours. */
 export function simplify(points: readonly Point[]): Point[] {
   const out: Point[] = [];
   for (const p of points) {
@@ -124,7 +173,10 @@ export function simplify(points: readonly Point[]): Point[] {
     if (out.length >= 2) {
       const q = out[out.length - 2];
       const cross = (last.x - q.x) * (p.y - q.y) - (last.y - q.y) * (p.x - q.x);
-      if (Math.abs(cross) < 1e-9) out.pop();
+      // In line is not enough: where a run doubles back, the turning point
+      // is a corner of the drawn path and has to stay.
+      const onward = (last.x - q.x) * (p.x - last.x) + (last.y - q.y) * (p.y - last.y);
+      if (Math.abs(cross) < 1e-9 && onward >= 0) out.pop();
     }
     out.push(p);
   }
@@ -335,8 +387,9 @@ export function assignPorts(edges: readonly RouteEdge[]): Map<string, { as: Side
   const ends: End[] = [];
   for (const e of edges) {
     const [as, bs] = facingSides(e.a, e.b);
-    ends.push({ key: e.key, end: 'a', rect: e.a, other: center(e.b), side: as, node: e.from });
-    ends.push({ key: e.key, end: 'b', rect: e.b, other: center(e.a), side: bs, node: e.to });
+    // An end the user pinned stays where they put it and takes no room.
+    if (!e.route?.from) ends.push({ key: e.key, end: 'a', rect: e.a, other: center(e.b), side: as, node: e.from });
+    if (!e.route?.to) ends.push({ key: e.key, end: 'b', rect: e.b, other: center(e.a), side: bs, node: e.to });
   }
   const groups = new Map<string, End[]>();
   for (const x of ends) {
@@ -351,8 +404,12 @@ export function assignPorts(edges: readonly RouteEdge[]): Map<string, { as: Side
   }
   const out = new Map<string, { as: Side; pa: Point; bs: Side; pb: Point }>();
   for (const e of edges) {
-    const [as, bs] = facingSides(e.a, e.b);
-    out.set(e.key, { as, pa: at.get(`${e.key}\u0000a`)!, bs, pb: at.get(`${e.key}\u0000b`)! });
+    const [fa, fb] = facingSides(e.a, e.b);
+    const from = e.route?.from, to = e.route?.to;
+    out.set(e.key, {
+      as: from?.side ?? fa, pa: from ? portOn(e.a, from.side, from.at) : at.get(`${e.key}\u0000a`)!,
+      bs: to?.side ?? fb, pb: to ? portOn(e.b, to.side, to.at) : at.get(`${e.key}\u0000b`)!,
+    });
   }
   return out;
 }
@@ -364,25 +421,39 @@ function routeUncached(style: EdgeStyle, edges: readonly RouteEdge[], obstacles:
   for (const e of edges) {
     const p = ports.get(e.key)!;
     const via = viaOf(e);
-    if (via) {
-      out.set(e.key, bent(style, e, via, p));
+    if (via.length) {
+      // Unpinned straight and curved ends leave toward the nearest corner.
+      const pa = e.route?.from ? p.pa : exitPoint(e.a, via[0]);
+      const pb = e.route?.to ? p.pb : exitPoint(e.b, via[via.length - 1]);
+      const as = e.route?.from ? p.as : portAt(e.a, pa).side;
+      const bs = e.route?.to ? p.bs : portAt(e.b, pb).side;
+      if (style === 'straight') out.set(e.key, [pa, ...via, pb]);
+      else if (style === 'curved') out.set(e.key, throughCurved(pa, as, via, pb, bs));
+      else out.set(e.key, throughOrthogonal(p.pa, p.as, via, p.pb, p.bs));
       fixed.add(e.key);
       continue;
     }
     if (style === 'straight') {
-      out.set(e.key, [exitPoint(e.a, center(e.b)), exitPoint(e.b, center(e.a))]);
+      const pa = e.route?.from ? p.pa : exitPoint(e.a, e.route?.to ? p.pb : center(e.b));
+      const pb = e.route?.to ? p.pb : exitPoint(e.b, e.route?.from ? p.pa : center(e.a));
+      out.set(e.key, [pa, pb]);
       continue;
     }
     if (style === 'curved') {
       out.set(e.key, curved(p.pa, p.as, p.pb, p.bs));
       continue;
     }
-    // An arrow's own ends are not in its way, nor is anything that holds one
-    // of them (an icon-style box is bigger than the icon the arrow meets).
-    const blocks = obstacles
-      .filter((o) => o.id !== e.from && o.id !== e.to)
-      .map((o) => o.rect)
-      .filter((r) => !overlaps(r, e.a) && !overlaps(r, e.b));
+    // Nothing that holds one of the arrow's ends is in its way (an icon-style
+    // box is bigger than the icon the arrow meets), but the ends themselves
+    // are: an arrow pinned to the far side of its target goes round it, not
+    // through it.
+    const blocks = [
+      ...obstacles
+        .filter((o) => o.id !== e.from && o.id !== e.to)
+        .map((o) => o.rect)
+        .filter((r) => !overlaps(r, e.a) && !overlaps(r, e.b)),
+      e.a, e.b,
+    ];
     out.set(e.key, orthogonal(e.a, p.as, p.pa, e.b, p.bs, p.pb, blocks));
   }
   return style === 'orthogonal' ? nudge(out, fixed) : out;
@@ -404,7 +475,7 @@ export function nudge(routes: Map<string, Point[]>, fixed: ReadonlySet<string> =
   type Run = { key: string; i: number; lo: number; hi: number };
   const lines = new Map<string, Run[]>();
   for (const [key, ps] of routes) {
-    // A path the user bent stays exactly where they put it.
+    // A path the user drew stays exactly where they put it.
     if (fixed.has(key)) continue;
     for (let i = 1; i + 2 < ps.length; i++) {
       const a = ps[i], b = ps[i + 1];
@@ -457,7 +528,7 @@ const rectKey = (r: Rect) => `${r.x},${r.y},${r.w},${r.h}`;
 export function routeAll(style: EdgeStyle, edges: readonly RouteEdge[], obstacles: readonly Obstacle[]): Map<string, Point[]> {
   const key = [
     style,
-    edges.map((e) => `${e.key}|${e.from}|${e.to}|${rectKey(e.a)}|${rectKey(e.b)}|${e.bend ? `${e.bend.x},${e.bend.y}` : ''}`).join(';'),
+    edges.map((e) => `${e.key}|${e.from}|${e.to}|${rectKey(e.a)}|${rectKey(e.b)}|${e.route ? JSON.stringify(e.route) : ''}`).join(';'),
     style === 'orthogonal' ? obstacles.map((o) => `${o.id}|${rectKey(o.rect)}`).join(';') : '',
   ].join('#');
   const hit = cache.get(key);

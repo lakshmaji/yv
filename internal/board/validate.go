@@ -24,7 +24,9 @@ const (
 	MaxRelations = 5000
 	// MaxCoord bounds a stored bird's-eye position: far beyond any real
 	// board, small enough that a hand-edited file cannot blow up a layout.
-	MaxCoord             = 1_000_000
+	MaxCoord = 1_000_000
+	// MaxVia bounds the corners of one hand-drawn arrow.
+	MaxVia               = 64
 	MaxWorkflows         = 200
 	MaxDepth             = 8
 	MaxTransformsPerSite = 32
@@ -207,8 +209,8 @@ func (v *validator) board(b *models.Board) {
 		if r.Color != "" && !colorRe.MatchString(r.Color) {
 			v.add("%s: color %q must be #rgb or #rrggbb", where, r.Color)
 		}
-		if p := r.Bend; p != nil && (math.Abs(p.X) > MaxCoord || math.Abs(p.Y) > MaxCoord || math.IsNaN(p.X) || math.IsNaN(p.Y)) {
-			v.add("%s: bend must be within %d of the middle", where, MaxCoord)
+		if r.Route != nil {
+			v.route(where, r.Route)
 		}
 		if r.Group != "" && !groupRe.MatchString(r.Group) {
 			v.add("%s: group %q must be letters, digits, '.', '_' or '-', at most 64", where, r.Group)
@@ -302,6 +304,36 @@ func (v *validator) transforms(where string, ts []models.Transform, seen map[str
 			if !Ops[op.Op] {
 				v.add("%s: unknown op %q", tw, op.Op)
 			}
+		}
+	}
+}
+
+var sides = map[string]bool{"left": true, "right": true, "top": true, "bottom": true}
+
+// route checks a hand-drawn arrow: known sides, positions along them in
+// 0..1, and a bounded number of finite corners near the middle.
+func (v *validator) route(where string, r *models.BoardRoute) {
+	for _, end := range []struct {
+		name string
+		p    *models.BoardPort
+	}{{"from", r.From}, {"to", r.To}} {
+		if end.p == nil {
+			continue
+		}
+		if !sides[end.p.Side] {
+			v.add("%s: route.%s.side %q must be left, right, top or bottom", where, end.name, end.p.Side)
+		}
+		if math.IsNaN(end.p.At) || end.p.At < 0 || end.p.At > 1 {
+			v.add("%s: route.%s.at must be between 0 and 1", where, end.name)
+		}
+	}
+	if len(r.Via) > MaxVia {
+		v.add("%s: route has %d corners; at most %d", where, len(r.Via), MaxVia)
+	}
+	for _, p := range r.Via {
+		if math.IsNaN(p.X) || math.IsNaN(p.Y) || math.Abs(p.X) > MaxCoord || math.Abs(p.Y) > MaxCoord {
+			v.add("%s: route corners must be within %d of the middle", where, MaxCoord)
+			break
 		}
 	}
 }

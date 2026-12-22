@@ -67,6 +67,25 @@ type BoardPoint struct {
 
 // BoardRelation connects the two elements that actually talk, however deep.
 // Shallower views roll it up to the visible ancestors.
+// BoardPort is where an arrow meets a box: a side ("left", "right", "top",
+// "bottom") and how far along it, 0 at the top or left end and 1 at the
+// other.
+type BoardPort struct {
+	Side string  `json:"side"`
+	At   float64 `json:"at"`
+}
+
+// BoardRoute is an arrow the user routed by hand. Via are its corners (for
+// a bent arrow) or waypoints (straight or curved), in order, each an offset
+// from the point halfway between the two boxes' centres so the route moves
+// with the boxes. From and To pin the ends to a side; either may be absent,
+// leaving that end to face the other box.
+type BoardRoute struct {
+	From *BoardPort   `json:"from,omitempty"`
+	To   *BoardPort   `json:"to,omitempty"`
+	Via  []BoardPoint `json:"via,omitempty"`
+}
+
 type BoardRelation struct {
 	ID       string `json:"id"`
 	From     string `json:"from"`
@@ -79,10 +98,8 @@ type BoardRelation struct {
 	Group string `json:"group,omitempty"`
 	// Color overrides the arrow's colour: #rgb or #rrggbb.
 	Color string `json:"color,omitempty"`
-	// Bend moves the middle of the arrow off its automatic route: an offset
-	// from the midpoint between the two boxes' centres, so it follows the
-	// boxes when they move.
-	Bend       *BoardPoint `json:"bend,omitempty"`
+	// Route is the arrow as the user drew it, instead of the automatic one.
+	Route      *BoardRoute `json:"route,omitempty"`
 	Transforms []Transform `json:"transforms,omitempty"`
 }
 

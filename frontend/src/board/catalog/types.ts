@@ -4,13 +4,13 @@ import type { C4Level, Transform } from '../../types';
 export type ComponentKind =
   | 'person' | 'external' | 'dns' | 'cdn' | 'waf' | 'gateway' | 'lb' | 'ingress'
   | 'network' | 'cluster' | 'service' | 'pod' | 'function' | 'vm' | 'worker' | 'job'
-  | 'queue' | 'topic' | 'stream' | 'cache' | 'db' | 'store' | 'identity' | 'ws' | 'orchestrator';
+  | 'queue' | 'topic' | 'stream' | 'cache' | 'db' | 'store' | 'identity' | 'ws' | 'orchestrator' | 'device';
 
 /** Every kind, for pickers. The compiler fails if one above is missing here. */
 export const COMPONENT_KINDS = [
   'person', 'external', 'dns', 'cdn', 'waf', 'gateway', 'lb', 'ingress',
   'network', 'cluster', 'service', 'pod', 'function', 'vm', 'worker', 'job',
-  'queue', 'topic', 'stream', 'cache', 'db', 'store', 'identity', 'ws', 'orchestrator',
+  'queue', 'topic', 'stream', 'cache', 'db', 'store', 'identity', 'ws', 'orchestrator', 'device',
 ] as const satisfies readonly ComponentKind[];
 const allKindsListed: [Exclude<ComponentKind, (typeof COMPONENT_KINDS)[number]>] extends [never] ? true : false = true;
 void allKindsListed;

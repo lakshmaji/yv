@@ -17,6 +17,11 @@ let store: BoardStore;
 
 beforeEach(async () => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  // jsdom lays nothing out; give the canvas a size so the camera fits as it does in the app.
+  const sized = (dim: 'clientWidth' | 'clientHeight', px: number) => vi.spyOn(HTMLElement.prototype, dim, 'get')
+    .mockImplementation(function (this: HTMLElement) { return this.classList.contains('board-canvas') ? px : 0; });
+  sized('clientWidth', 1000);
+  sized('clientHeight', 600);
   db = await openBoardDb();
   store = createBoardStore({
     db,
@@ -116,53 +121,142 @@ describe('selecting a box', () => {
   });
 });
 
-describe('bending an arrow', () => {
-  const grip = () => document.querySelector<HTMLElement>('.bend-handle');
-  const bendOf = (id: string) => store.board()!.relations.find((r) => r.id === id)!.bend;
+describe('drawing an arrow by hand', () => {
+  const handles = (kind: string) => [...document.querySelectorAll<HTMLElement>(`.route-handle.route-${kind}`)];
+  const routeOf = (id: string) => store.board()!.relations.find((r) => r.id === id)!.route;
+  const at = (el: HTMLElement) => ({ clientX: parseFloat(el.style.left), clientY: parseFloat(el.style.top) });
+  const drag = (el: Element, from: { clientX: number; clientY: number }, d: { x: number; y: number }) => {
+    fireEvent.pointerDown(el, { button: 0, ...from });
+    fireEvent.pointerMove(window, { clientX: from.clientX + d.x / 2, clientY: from.clientY + d.y / 2 });
+    fireEvent.pointerMove(window, { clientX: from.clientX + d.x, clientY: from.clientY + d.y });
+    fireEvent.pointerUp(window, { clientX: from.clientX + d.x, clientY: from.clientY + d.y });
+  };
+  const drawn = () => {
+    const b = store.board()!;
+    const sc = store.view() === 'birdseye' ? buildBirdsEyeScene(b, store.hierarchy()) : buildScene(b, store.hierarchy(), store.focus());
+    return sc.edges.find((x) => x.relationIds.includes('r-customer-dns'))!;
+  };
+  const axisAligned = (ps: { x: number; y: number }[]) => ps.every((p, i) => i === 0 || Math.abs(p.x - ps[i - 1].x) < 1e-6 || Math.abs(p.y - ps[i - 1].y) < 1e-6);
 
-  it('the grip shows only for a selected arrow, in Edit mode', () => {
+  it('handles show only for a selected arrow, in Edit mode', () => {
     store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
-    expect(grip()).toBeNull();
+    expect(handles('end')).toHaveLength(0);
     store.setMode('edit');
-    expect(grip()).not.toBeNull();
+    expect(handles('end')).toHaveLength(2);
     store.setSelection(null);
-    expect(grip()).toBeNull();
+    expect(handles('end')).toHaveLength(0);
   });
 
-  const views: ('levels' | 'birdseye')[] = ['levels', 'birdseye'];
-  it.each(views)('in %s, dragging the grip bends it by the distance dragged, as one undo', (view) => {
+  const cases = (['levels', 'birdseye'] as const).flatMap((view) =>
+    (['straight', 'curved', 'orthogonal'] as EdgeStyle[]).map((style) => ({ view, style })));
+  it.each(cases)('in $view, $style: pressing the line itself and dragging draws it, as one undo', ({ view, style }) => {
+    store.edit({ type: 'setLook', edgeStyle: style });
     store.setMode('edit');
     store.setView(view);
-    clickArrow('r-customer-dns');
-    const at = { left: parseFloat(grip()!.style.left), top: parseFloat(grip()!.style.top) };
-    fireEvent.pointerDown(grip()!, { button: 0, clientX: 300, clientY: 300 });
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 340 });
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 380 });
-    fireEvent.pointerUp(window, { clientX: 300, clientY: 380 });
-    const bend = bendOf('r-customer-dns')!;
-    expect(bend).toBeDefined();
-    // The grip moved with the pointer, and is now drawn as bent.
-    expect(parseFloat(grip()!.style.top) - at.top).toBeCloseTo(80, 0);
-    expect(parseFloat(grip()!.style.left)).toBeCloseTo(at.left, 0);
-    expect(grip()!.classList.contains('bent')).toBe(true);
-    expect(Math.abs(bend.y)).toBeGreaterThan(0);
+    store.setSelection(null);
+    const before = drawn().points;
+    const c = camera();
+    const mid = pointAlong(before, 0.5);
+    const press = { clientX: mid.x * c.k + c.tx, clientY: mid.y * c.k + c.ty };
+    drag(document.querySelector('.board-surface')!, press, { x: 30, y: 60 });
+    expect(store.selection()).toEqual({ kind: 'relation', id: 'r-customer-dns' });
+    expect(routeOf('r-customer-dns')).toBeDefined();
+    const after = drawn().points;
+    expect(after).not.toEqual(before);
+    if (style === 'orthogonal') expect(axisAligned(after)).toBe(true);
+    else {
+      // A new corner, where the pointer let go, with a handle on it.
+      expect(routeOf('r-customer-dns')!.via).toHaveLength(1);
+      const corner = handles('corner');
+      expect(corner).toHaveLength(1);
+      expect(at(corner[0]).clientX).toBeCloseTo(press.clientX + 30, 0);
+      expect(at(corner[0]).clientY).toBeCloseTo(press.clientY + 60, 0);
+    }
     store.undo();
-    expect(bendOf('r-customer-dns')).toBeUndefined();
+    expect(routeOf('r-customer-dns')).toBeUndefined();
   });
 
-  it('double-clicking the grip, or Straighten in the inspector, takes the bend away', () => {
+  it('a press on the line that does not move only selects it', () => {
     store.setMode('edit');
-    store.edit({ type: 'setBend', id: 'r-customer-dns', at: { x: 0, y: 90 } });
-    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
-    fireEvent.dblClick(grip()!);
-    expect(bendOf('r-customer-dns')).toBeUndefined();
-    store.edit({ type: 'setBend', id: 'r-customer-dns', at: { x: 0, y: 90 } });
-    fireEvent.click(screen.getByRole('button', { name: 'Straighten' }));
-    expect(bendOf('r-customer-dns')).toBeUndefined();
+    clickArrow('r-customer-dns');
+    expect(store.selection()).toEqual({ kind: 'relation', id: 'r-customer-dns' });
+    expect(routeOf('r-customer-dns')).toBeUndefined();
   });
 
-  it('a bent arrow is still clicked where it is drawn', () => {
-    store.edit({ type: 'setBend', id: 'r-customer-dns', at: { x: 0, y: 200 } });
+  it('a bent arrow has a handle per run, and dragging one moves that run square to itself', () => {
+    store.edit({ type: 'setLook', edgeStyle: 'orthogonal' });
+    store.setMode('edit');
+    store.setView('birdseye');
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    const runs = handles('segment');
+    expect(runs.length).toBeGreaterThan(0);
+    const run = runs[0];
+    const across = run.classList.contains('across');
+    drag(run, at(run), across ? { x: 0, y: 20 } : { x: 20, y: 0 });
+    expect(routeOf('r-customer-dns')).toMatchObject({ from: expect.any(Object), to: expect.any(Object) });
+    expect(axisAligned(drawn().points)).toBe(true);
+  });
+
+  it('a "+" adds a corner, and double-clicking a corner takes it away', () => {
+    store.setMode('edit');
+    store.setView('birdseye');
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    const plus = handles('insert');
+    expect(plus).toHaveLength(1);
+    drag(plus[0], at(plus[0]), { x: 0, y: 50 });
+    expect(routeOf('r-customer-dns')!.via).toHaveLength(1);
+    expect(handles('insert')).toHaveLength(2);
+    fireEvent.dblClick(handles('corner')[0]);
+    expect(routeOf('r-customer-dns')).toBeUndefined();
+  });
+
+  it('an end dragged round its box pins it to the side it was dropped on', () => {
+    store.setMode('edit');
+    store.setView('birdseye');
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    const start = drawn().edit!.a;
+    const c = camera();
+    const end = handles('end')[0];
+    // Down past the bottom of the box the arrow leaves.
+    const target = { x: start.x + start.w / 2, y: start.y + start.h + 30 };
+    const from = at(end);
+    drag(end, from, { x: target.x * c.k + c.tx - from.clientX, y: target.y * c.k + c.ty - from.clientY });
+    expect(routeOf('r-customer-dns')!.from).toEqual({ side: 'bottom', at: 0.5 });
+    expect(handles('end')[0].classList.contains('pinned')).toBe(true);
+  });
+
+  it('Reset route in the inspector, and Reset drawn arrows in Arrange, hand it back', () => {
+    store.setMode('edit');
+    store.edit({ type: 'setRoute', id: 'r-customer-dns', route: { via: [{ x: 0, y: 90 }] } });
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset route' }));
+    expect(routeOf('r-customer-dns')).toBeUndefined();
+    store.edit({ type: 'setRoute', id: 'r-customer-dns', route: { via: [{ x: 0, y: 90 }] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange ▾' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset drawn arrows' }));
+    expect(store.board()!.relations.some((r) => r.route)).toBe(false);
+  });
+
+  const edits: { name: string; view: 'levels' | 'birdseye'; run: () => void }[] = (['levels', 'birdseye'] as const).flatMap((view) => [
+    { name: 'a route set', view, run: () => { store.edit({ type: 'setRoute', id: 'r-customer-dns', route: { via: [{ x: 0, y: 90 }] } }); } },
+    { name: 'a line dragged', view, run: () => {
+      const e = drawn(), c = camera(), mid = pointAlong(e.points, 0.5);
+      drag(document.querySelector('.board-surface')!, { clientX: mid.x * c.k + c.tx, clientY: mid.y * c.k + c.ty }, { x: 20, y: 40 });
+    } },
+    { name: 'a relation relabelled', view, run: () => { store.edit({ type: 'updateRelation', id: 'r-customer-dns', patch: { label: 'x' } }); } },
+  ]);
+  it.each(edits)('in $view, $name leaves a zoomed view where it was', ({ view, run }) => {
+    store.setMode('edit');
+    store.setView(view);
+    fireEvent.wheel(document.querySelector('.board-canvas')!, { deltaY: -400, clientX: 200, clientY: 150 });
+    const before = camera();
+    run();
+    expect(routeOf('r-customer-dns') !== undefined || store.board()!.relations.some((r) => r.label === 'x')).toBe(true);
+    expect(camera()).toEqual(before);
+  });
+
+  it('a drawn arrow is still clicked where it is drawn', () => {
+    store.edit({ type: 'setRoute', id: 'r-customer-dns', route: { via: [{ x: 0, y: 200 }] } });
     store.setSelection(null);
     clickArrow('r-customer-dns');
     expect(store.selection()).toEqual({ kind: 'relation', id: 'r-customer-dns' });

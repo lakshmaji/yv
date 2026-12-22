@@ -56,6 +56,25 @@ describe('migrations', () => {
     await db.close();
   });
 
+  it('upgrades a v6 database, keeping a bent arrow as a route through its bend', async () => {
+    const db = new PGlite();
+    await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
+    for (const m of migrations.filter((m) => m.version <= 6)) await db.exec(m.sql);
+    await db.query(`INSERT INTO schema_version (version) VALUES (1), (2), (3), (4), (5), (6)`);
+    await db.query(`INSERT INTO boards (id, name) VALUES ('b', 'B')`);
+    await db.query(`INSERT INTO elements (board_id, id, level, name, ord) VALUES ('b', 'x', 'context', 'X', 0), ('b', 'y', 'context', 'Y', 1)`);
+    await db.query(`INSERT INTO relations (board_id, id, from_id, to_id, bend_x, bend_y, ord) VALUES ('b', 'bent', 'x', 'y', -30, 45, 0)`);
+    await db.query(`INSERT INTO relations (board_id, id, from_id, to_id, ord) VALUES ('b', 'plain', 'x', 'y', 1)`);
+
+    await expect(migrate(db)).resolves.toBe(latestVersion);
+    const { rows } = await db.query<{ id: string; route: unknown }>(`SELECT id, route FROM relations ORDER BY id`);
+    expect(rows).toEqual([
+      { id: 'bent', route: { via: [{ x: -30, y: 45 }] } },
+      { id: 'plain', route: null },
+    ]);
+    await db.close();
+  });
+
   it('versions are 1..n with no gaps', () => {
     expect(migrations.map((m) => m.version)).toEqual(migrations.map((_, i) => i + 1));
   });

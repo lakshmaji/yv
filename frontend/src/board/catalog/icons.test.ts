@@ -12,6 +12,20 @@ describe('bundled icons', () => {
     expect(missing).toEqual([]);
   });
 
+  const drawn = ['generic.person', 'generic.desktop', 'generic.browser', 'generic.android-phone', 'generic.tablet', 'generic.ipad', 'generic.payment-terminal'];
+  it.each(drawn)('%s has its own line-art icon, attributed to yv, on no plate', (id) => {
+    expect(bundledIcon(id)).toMatchObject({ plate: false });
+    const row = notice.split('\n').find((l) => l.startsWith(`| \`${id}.svg\``))!;
+    expect(row).toContain('drawn for yv');
+    expect(row.split('|')[3].trim()).toBe('MIT');
+  });
+
+  it('every client and device has an icon', () => {
+    const devices = entries.filter((e) => e.category === 'Clients & devices');
+    expect(devices.map((e) => e.id).sort()).toEqual(drawn.filter((id) => id !== 'generic.person').sort());
+    for (const e of devices) expect(e.kind).toBe('device');
+  });
+
   it.each(bundledIconIds())('%s belongs to a catalog entry and has a licence in NOTICE.md', (id) => {
     expect(ids.has(id), 'an icon no entry uses is weight with no purpose').toBe(true);
     const row = notice.split('\n').find((l) => l.startsWith(`| \`${id}.svg\``));
@@ -55,6 +69,8 @@ describe('paletteGroups', () => {
     { q: 's3', providers: ['aws'], categories: ['Storage'] },
     { q: 'cognito', providers: ['aws'], categories: ['Security & identity'] },
     { q: 'redis', providers: ['aws', 'generic'], categories: ['Databases', 'Data'] },
+    { q: 'tablet', providers: ['generic'], categories: ['Clients & devices'] },
+    { q: 'payment terminal', providers: ['generic'], categories: ['Clients & devices'] },
     { q: 'zzz-nothing', providers: [], categories: [] },
   ];
   it.each(searches)('search "$q" shows only the groups holding hits', ({ q, providers: ps, categories }) => {

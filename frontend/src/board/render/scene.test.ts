@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { anchorRect, buildBirdsEyeScene, buildScene, focusShowing, ICON_ANCHOR } from './scene';
+import { anchorRect, buildBirdsEyeScene, buildScene, focusShowing, ICON_ANCHOR, type SceneEdge } from './scene';
 import { buildHierarchy, type FocusId } from '../model/hierarchy';
 import { fixtureBoard } from '../model/fixtures';
 import type { Frame, FrameKind } from '../sim/trace';
-import type { Board, EdgeStyle } from '../../types';
+import type { Board, BoardRoute, EdgeStyle } from '../../types';
 import { protocolColor } from './colors';
-import { pointAlong } from './route';
+import { pointAlong, viaOf } from './route';
 import { center } from './geometry';
 
 const b = fixtureBoard();
@@ -313,28 +313,51 @@ describe("bird's-eye", () => {
   });
 });
 
-describe('bend grips', () => {
-  const withBend = (bend?: { x: number; y: number }): Board =>
-    ({ ...b, edgeStyle: 'straight', relations: b.relations.map((r) => (r.id === 'r-ctrl-repo' ? { ...r, bend } : r)) });
-  const cases: { name: string; build: (bd: Board) => ReturnType<typeof buildScene>; key: string }[] = [
+describe('arrow handles', () => {
+  const withRoute = (style: Board['edgeStyle'], route?: BoardRoute): Board =>
+    ({ ...b, edgeStyle: style, relations: b.relations.map((r) => (r.id === 'r-ctrl-repo' ? { ...r, route } : r)) });
+  const builds: { name: string; build: (bd: Board) => ReturnType<typeof buildScene>; key: string }[] = [
     { name: 'at a level', build: (bd) => buildScene(bd, h, 'api'), key: 'ctrl->repo' },
     { name: "in bird's-eye", build: (bd) => buildBirdsEyeScene(bd, h), key: 'r-ctrl-repo' },
   ];
-  it.each(cases)('$name: unbent, the grip sits half way along', ({ build, key }) => {
-    const e = build(withBend()).edges.find((x) => x.key === key)!;
-    expect(e.bend).toMatchObject({ relationId: 'r-ctrl-repo', bent: false });
-    expect(e.bend!.handle).toEqual(pointAlong(e.points, 0.5));
+  const cases = builds.flatMap((x) => [
+    {
+      ...x, style: 'straight' as const, route: undefined,
+      check: (e: SceneEdge) => { expect(e.edit!.controls).toEqual(e.points); expect(e.edit!.manual).toBe(false); },
+    },
+    {
+      ...x, style: 'straight' as const, route: { via: [{ x: 30, y: -50 }] },
+      check: (e: SceneEdge) => { expect(e.edit!.controls).toEqual(e.points); expect(e.edit!.controls).toHaveLength(3); expect(e.edit!.manual).toBe(true); },
+    },
+    {
+      ...x, style: 'curved' as const, route: { via: [{ x: 30, y: -50 }] },
+      check: (e: SceneEdge) => {
+        // Ends and the corner, not the sampled curve.
+        expect(e.edit!.controls).toEqual([e.points[0], viaOf(routeEdgeOf(e))[0], e.points[e.points.length - 1]]);
+      },
+    },
+    {
+      ...x, style: 'orthogonal' as const, route: { from: { side: 'bottom' as const, at: 0.5 } },
+      check: (e: SceneEdge) => { expect(e.edit!.controls).toEqual(e.points); expect(e.edit!.pins).toEqual({ from: true, to: false }); },
+    },
+  ]);
+  it.each(cases)('$name, $style: controls match what is drawn', ({ build, key, style, route, check }) => {
+    const e = build(withRoute(style, route)).edges.find((x) => x.key === key)!;
+    expect(e.edit).toMatchObject({ relationId: 'r-ctrl-repo', style });
+    check(e);
   });
-  it.each(cases)('$name: bent, the grip and the path are at the bend', ({ build, key }) => {
-    const e = build(withBend({ x: 30, y: -50 })).edges.find((x) => x.key === key)!;
-    const via = { x: e.bend!.origin.x + 30, y: e.bend!.origin.y - 50 };
-    expect(e.bend).toMatchObject({ bent: true, handle: via });
-    expect(e.points[1]).toEqual(via);
+  it.each(builds)('$name: bounds take in a corner far outside the boxes, so Fit shows it', ({ build, key }) => {
+    const sc = build(withRoute('straight', { via: [{ x: 0, y: 5000 }] }));
+    const corner = sc.edges.find((x) => x.key === key)!.points[1];
+    expect(corner.y).toBeGreaterThan(Math.max(...sc.nodes.map((n) => n.rect.y + n.rect.h)));
+    expect(sc.bounds.y + sc.bounds.h).toBeGreaterThanOrEqual(corner.y);
   });
-  it('a rolled-up arrow standing for several relations has no grip', () => {
+  it('a rolled-up arrow standing for several relations has no handles', () => {
     const s = buildScene(b, h, 'shop');
     const many = s.edges.filter((e) => e.relationIds.length > 1);
     expect(many.length).toBeGreaterThan(0);
-    for (const e of many) expect(e.bend).toBeUndefined();
+    for (const e of many) expect(e.edit).toBeUndefined();
   });
 });
+
+const routeEdgeOf = (e: SceneEdge) => ({ a: e.edit!.a, b: e.edit!.b, route: { via: [{ x: 30, y: -50 }] } });

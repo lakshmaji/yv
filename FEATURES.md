@@ -15,7 +15,9 @@ breadcrumbs and `Esc` go back up.
   API Gateway, ALB/NLB, EKS, ECS, Lambda, RDS, DynamoDB, ElastiCache, S3, SQS,
   SNS, EventBridge, Kinesis, MSK, Cognito, Step Functions…) and generic ones
   (Traefik, Nginx, HTTP/gRPC services, WebSocket gateways, workers, cron jobs,
-  Kafka, RabbitMQ, Redis, Postgres, OIDC). Drag one onto the board; it arrives
+  Kafka, RabbitMQ, Redis, Postgres, OIDC), plus the clients a request starts
+  from — a user, desktop, web browser, Android phone, tablet, iPad and payment
+  terminal, drawn as line art. Drag one onto the board; it arrives
   with sensible behaviour — a cache looks up, a queue enqueues, Cognito checks
   the token. Components carry their real icons, grouped by provider and
   category; each board can be drawn as **cards** or as **icons only**, like an
@@ -40,10 +42,14 @@ breadcrumbs and `Esc` go back up.
   lay the open level out that way, and resets dragged boxes. Arrows can be
   straight, bent (right angles round the boxes, parallel runs spread apart)
   or curved, coloured by protocol family with a key in the corner; any
-  connection can take its own colour in the inspector. In Edit mode a
-  selected arrow has a round grip: drag it to pull the line off its
-  neighbours (saved; double-click to straighten). All of it is saved
-  with the board and exported in its YAML.
+  connection can take its own colour in the inspector. In Edit mode an
+  arrow can be drawn by hand, the way diagram editors do it: press its line
+  and drag it; a selected arrow shows a handle on each run (bent arrows) or
+  each corner, with a "+" half way along each span to add one (straight and
+  curved; double-click a corner to remove it), and a handle at each end to
+  drag round its box to any side. Saved per connection; **Reset route** in
+  the inspector, or **Reset drawn arrows** in Arrange, hands it back to
+  automatic. All of it is saved with the board and exported in its YAML.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
   the rest; select a box to light every arrow in and out of it. `Esc` or a
   click on empty canvas lets go.
@@ -66,7 +72,7 @@ breadcrumbs and `Esc` go back up.
   once — the stepped packet with a halo, every other running lane as a dot.
 - **Fold the panels away.** The buttons at the ends of the board's toolbar
   hide the boards and components list, the inspector and the replay panel
-  (its play controls stay), giving the canvas the room. yv remembers which
+  (play controls included), giving the canvas the room. yv remembers which
   are folded.
 - **Export and import** boards as YAML — see the [board format](./docs/board.md).
 

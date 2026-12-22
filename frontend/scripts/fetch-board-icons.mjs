@@ -7,7 +7,7 @@
 // The SVGs are written byte-for-byte: the AWS Architecture Icons are
 // CC BY-ND 2.0, which forbids derivatives, so nothing here may optimise,
 // recolour or otherwise rewrite them.
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 
 const COMMIT = '254a12699a4389a66312affc9c067f16cf9b9b90';
 const RAW = `https://raw.githubusercontent.com/glincker/thesvg/${COMMIT}`;
@@ -55,6 +55,19 @@ export const ICONS = {
   'generic.oidc': { slug: 'openid', variant: 'default' },
 };
 
+// Line-art icons drawn for yv, kept beside this script in board-icons/ and
+// copied as they are. They are yv's own, under yv's licence.
+export const DRAWN = {
+  'generic.person': 'User',
+  'generic.desktop': 'Desktop computer',
+  'generic.browser': 'Web browser',
+  'generic.android-phone': 'Android phone',
+  'generic.tablet': 'Tablet',
+  'generic.ipad': 'iPad',
+  'generic.payment-terminal': 'Payment terminal',
+};
+const DRAWN_DIR = new URL('./board-icons/', import.meta.url);
+
 const get = async (path) => {
   const res = await fetch(`${RAW}/${path}`);
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
@@ -78,6 +91,10 @@ for (const [id, { slug, variant }] of Object.entries(ICONS)) {
   await writeFile(new URL(`${id}.svg`, OUT), svg);
   rows.push(`| \`${id}.svg\` | ${meta.title} (thesvg \`${slug}\`) | ${meta.license} | ${meta.url ?? ''} |`);
 }
+for (const [id, title] of Object.entries(DRAWN)) {
+  await copyFile(new URL(`${id}.svg`, DRAWN_DIR), new URL(`${id}.svg`, OUT));
+  rows.push(`| \`${id}.svg\` | ${title} (drawn for yv) | MIT | |`);
+}
 
 const notice = `# Bundled board icons
 
@@ -94,6 +111,8 @@ optimising, recolouring, cropping — is a derivative. Re-run the script instead
   CC BY-ND 2.0 (https://creativecommons.org/licenses/by-nd/2.0/). See
   https://aws.amazon.com/architecture/icons/.
 - **Kubernetes icons** (\`k8s-*\`) from the Kubernetes community icon set, Apache-2.0.
+- **Device and user icons** marked "drawn for yv" are yv's own line art, from
+  \`frontend/scripts/board-icons/\`, MIT like the rest of yv.
 - Product logos are trademarks of their respective owners, used only to
   identify the component they name. Their use implies no endorsement.
 

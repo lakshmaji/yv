@@ -169,6 +169,19 @@ export const migrations: Migration[] = [
       ALTER TABLE relations ADD COLUMN bend_y real;
     `,
   },
+  {
+    version: 7,
+    name: 'hand-drawn arrows',
+    sql: `
+      -- A single bend became a whole route: sides for each end and a list of
+      -- corners. A bend already drawn is kept as a route through that point.
+      ALTER TABLE relations ADD COLUMN route jsonb;
+      UPDATE relations SET route = jsonb_build_object('via', jsonb_build_array(jsonb_build_object('x', bend_x, 'y', bend_y)))
+        WHERE bend_x IS NOT NULL AND bend_y IS NOT NULL;
+      ALTER TABLE relations DROP COLUMN bend_x;
+      ALTER TABLE relations DROP COLUMN bend_y;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

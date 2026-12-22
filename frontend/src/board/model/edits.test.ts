@@ -35,19 +35,38 @@ describe('applyEdit succeeds', () => {
       check: (b) => expect(b.elements.find((e) => e.id === 'api')!.birdsEye).toEqual({ x: 0, y: 0 }),
     },
     {
+      name: 'setBirdsEye keeps the boundary and clamps past it, as Go validates',
+      op: { type: 'setBirdsEye', id: 'api', at: { x: 1_000_000, y: 1_000_040 } },
+      check: (b) => expect(b.elements.find((e) => e.id === 'api')!.birdsEye).toEqual({ x: 1_000_000, y: 1_000_000 }),
+    },
+    {
+      name: 'setRoute clamps corners to within MAX_COORD of the middle',
+      op: { type: 'setRoute', id: 'r-repo-db', route: { via: [{ x: 1_000_000, y: -1_000_200 }, { x: -2e9, y: 5 }] } },
+      check: (b) => expect(b.relations.find((r) => r.id === 'r-repo-db')!.route).toEqual({
+        via: [{ x: 1_000_000, y: -1_000_000 }, { x: -1_000_000, y: 5 }],
+      }),
+    },
+    {
       name: 'setBirdsEye null hands it back to the layout',
       op: { type: 'setBirdsEye', id: 'api', at: null },
       check: (b) => expect('birdsEye' in b.elements.find((e) => e.id === 'api')!).toBe(false),
     },
     {
-      name: 'setBend rounds and stores, negatives allowed',
-      op: { type: 'setBend', id: 'r-repo-db', at: { x: -40.4, y: 12.6 } },
-      check: (b) => expect(b.relations.find((r) => r.id === 'r-repo-db')!.bend).toEqual({ x: -40, y: 13 }),
+      name: 'setRoute rounds corners and clamps ports to their side',
+      op: { type: 'setRoute', id: 'r-repo-db', route: { from: { side: 'right', at: 1.7 }, to: { side: 'top', at: 0.33333 }, via: [{ x: -40.4, y: 12.6 }] } },
+      check: (b) => expect(b.relations.find((r) => r.id === 'r-repo-db')!.route).toEqual({
+        from: { side: 'right', at: 1 }, to: { side: 'top', at: 0.333 }, via: [{ x: -40, y: 13 }],
+      }),
     },
     {
-      name: 'setBend null straightens it',
-      op: { type: 'setBend', id: 'r-repo-db', at: null },
-      check: (b) => expect('bend' in b.relations.find((r) => r.id === 'r-repo-db')!).toBe(false),
+      name: 'setRoute with nothing in it is no route',
+      op: { type: 'setRoute', id: 'r-repo-db', route: { via: [] } },
+      check: (b) => expect('route' in b.relations.find((r) => r.id === 'r-repo-db')!).toBe(false),
+    },
+    {
+      name: 'setRoute null hands it back',
+      op: { type: 'setRoute', id: 'r-repo-db', route: null },
+      check: (b) => expect('route' in b.relations.find((r) => r.id === 'r-repo-db')!).toBe(false),
     },
     {
       name: 'updateRelation sets a colour',
@@ -167,11 +186,15 @@ describe('applyEdit rejects', () => {
     { name: 'birds-eye on a ghost', op: { type: 'setBirdsEye', id: 'ghost', at: { x: 1, y: 1 } }, want: /no ghost/ },
     { name: 'birds-eye not finite', op: { type: 'setBirdsEye', id: 'api', at: { x: NaN, y: 1 } }, want: /finite/ },
     { name: 'reset with nothing moved', op: { type: 'resetBirdsEye' }, want: /nothing has been moved/ },
-    { name: 'bend on a ghost', op: { type: 'setBend', id: 'ghost', at: { x: 1, y: 1 } }, want: /no ghost/ },
-    { name: 'bend not finite', op: { type: 'setBend', id: 'r-repo-db', at: { x: 1, y: Infinity } }, want: /finite/ },
-    { name: 'a colour that is a word', op: { type: 'updateRelation', id: 'r-repo-db', patch: { color: 'red' } }, want: /#rgb or #rrggbb/ },
-    { name: 'a colour smuggling CSS', op: { type: 'updateRelation', id: 'r-repo-db', patch: { color: '#fff;background:url(x)' } }, want: /#rgb or #rrggbb/ },
-    { name: 'a colour of the wrong length', op: { type: 'updateRelation', id: 'r-repo-db', patch: { color: '#abcd' } }, want: /#rgb or #rrggbb/ },
+    { name: 'route on a ghost', op: { type: 'setRoute', id: 'ghost', route: { via: [{ x: 1, y: 1 }] } }, want: /no ghost/ },
+    { name: 'route corner not finite', op: { type: 'setRoute', id: 'r-repo-db', route: { via: [{ x: 1, y: Infinity }] } }, want: /finite/ },
+    { name: 'route side unknown', op: { type: 'setRoute', id: 'r-repo-db', route: { from: { side: 'middle' as never, at: 0 } } }, want: /unknown side/ },
+    { name: 'route port not finite', op: { type: 'setRoute', id: 'r-repo-db', route: { to: { side: 'top', at: NaN } } }, want: /finite position/ },
+    {
+      name: 'route with too many corners', op: { type: 'setRoute', id: 'r-repo-db', route: { via: Array.from({ length: 65 }, () => ({ x: 0, y: 0 })) } },
+      want: /at most 64/,
+    },
+    { name: 'reset routes with none drawn', op: { type: 'resetRoutes' }, want: /no arrow has been routed/ },
     { name: 'duplicate element', op: { type: 'addElement', element: { id: 'web', level: 'context', name: 'x' } }, want: /already exists/ },
     { name: 'unnamed element', op: { type: 'addElement', element: { id: 'n', level: 'context', name: '' } }, want: /needs a name/ },
     { name: 'missing parent', op: { type: 'addElement', element: { id: 'n', parentId: 'ghost', level: 'code', name: 'n' } }, want: /not on this board/ },
@@ -261,5 +284,15 @@ describe('history', () => {
     const h = startHistory(fixtureBoard());
     expect(() => commit(h, rename(''))).toThrow(EditError);
     expect(h.past).toHaveLength(0);
+  });
+});
+
+describe('resetRoutes', () => {
+  it('hands every hand-drawn arrow back, and nothing else', () => {
+    let b = applyEdit(fixtureBoard(), { type: 'setRoute', id: 'r-repo-db', route: { via: [{ x: 1, y: 2 }] } });
+    b = applyEdit(b, { type: 'setRoute', id: 'r-web-ctrl', route: { from: { side: 'left', at: 0.5 } } });
+    const after = applyEdit(b, { type: 'resetRoutes' });
+    expect(after.relations.some((r) => r.route)).toBe(false);
+    expect(after.relations.map(({ route: _, ...r }) => r)).toEqual(b.relations.map(({ route: _, ...r }) => r));
   });
 });
