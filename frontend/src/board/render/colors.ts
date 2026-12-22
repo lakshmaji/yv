@@ -58,8 +58,14 @@ export function relationColor(r: Pick<BoardRelation, 'protocol' | 'color'>, mode
  * families would read as a third.
  */
 export function edgeColor(rs: readonly Pick<BoardRelation, 'protocol' | 'color'>[], mode: EdgeColors | undefined): string | undefined {
-  const colors = new Set(rs.map((r) => relationColor(r, mode)));
-  return colors.size === 1 ? [...colors][0] : undefined;
+  const first = rs.length ? relationColor(rs[0], mode) : undefined;
+  if (first === undefined) return undefined;
+  // Compared as #rrggbb: '#abc' and '#AABBCC' are one colour, not a disagreement.
+  const want = canonical(first);
+  return rs.every((r) => {
+    const c = relationColor(r, mode);
+    return c !== undefined && canonical(c) === want;
+  }) ? first : undefined;
 }
 
 export interface LegendEntry {
@@ -89,7 +95,11 @@ export function legend(rs: readonly Pick<BoardRelation, 'protocol' | 'color'>[],
 
 /** What an <input type="color"> accepts: #rrggbb only. Neutral grey when there is no colour. */
 export function pickerValue(c: string | undefined): string {
-  if (!c) return '#8b949e';
+  return c ? canonical(c) : '#8b949e';
+}
+
+/** One spelling per colour: #rgb widened to #rrggbb, lower case. */
+function canonical(c: string): string {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return `#${[...c.slice(1)].map((d) => d + d).join('')}`.toLowerCase();
   return c.toLowerCase();
 }

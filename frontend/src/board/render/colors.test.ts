@@ -57,6 +57,12 @@ describe('edgeColor', () => {
     { name: 'families disagree: neutral', rs: [{ protocol: 'http' }, { protocol: 'sqs' }], want: undefined },
     { name: 'same own colour agrees', rs: [{ color: '#111' }, { color: '#111' }], want: '#111' },
     { name: 'plain: neutral', rs: [{ protocol: 'http' }], mode: 'plain', want: undefined },
+    { name: 'short and long spelling agree', rs: [{ color: '#abc' }, { color: '#aabbcc' }], want: '#abc' },
+    { name: 'letter case agrees', rs: [{ color: '#AABBCC' }, { color: '#aabbcc' }], want: '#AABBCC' },
+    { name: 'own colour matching the family agrees', rs: [{ color: '#58A6FF' }, { protocol: 'http' }], want: '#58A6FF' },
+    { name: 'different own colours: neutral', rs: [{ color: '#abc' }, { color: '#abd' }], want: undefined },
+    { name: 'one coloured, one neutral: neutral', rs: [{ color: '#abc' }, { protocol: 'http' }], mode: 'plain', want: undefined },
+    { name: 'no relations: neutral', rs: [], want: undefined },
   ];
   it.each(cases)('$name', ({ rs, mode, want }) => expect(edgeColor(rs, mode)).toBe(want));
 });
