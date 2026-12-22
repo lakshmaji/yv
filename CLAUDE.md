@@ -63,6 +63,56 @@ cd frontend && bunx tsc --noEmit
 Every PR needs a changeset (`bunx changeset`) — CI's `changeset` job blocks
 without one, and a PR merged without it releases to nobody, silently.
 
+### Code rules
+
+These are the bar a change is reviewed against, not aspirations.
+
+**Clean code**
+- One concern per file. Logic is pure functions in its own module
+  (`render/`, `model/`, `sim/`, `replay/`, `internal/*`); components and
+  `app.go` wrappers stay thin and call it. A branch growing in a component or
+  a wrapper belongs in the module it calls.
+- **No bloated files.** A file past ~400 lines is usually two things; split it
+  along the seam before adding to it. Files already over that (`board/store.ts`,
+  `BoardCanvas.tsx`, `SettingsModal.tsx`, `DiscoveryPanel.tsx`, the landscape
+  art) are debt: do not add a new concern to one, and when a change there is
+  substantial, move the part you touch out first, in its own commit.
+- Follow the standard rules of each language: `gofmt` and the Go style guide
+  (accept interfaces, return concrete types, wrap errors with `%w`, no
+  package-level mutable state); TypeScript `strict`, no `any` outside the
+  Wails boundary in `wails.ts`, no non-null `!` where a check reads as well.
+- No dead code, no commented-out code, no speculative options. Names carry
+  the what; a comment says why, or what would break.
+- No new dependency for something a few lines do.
+
+**Performance**
+- The board's scene is rebuilt every animation frame. Anything it calls is a
+  hot path: no per-frame allocation that can be cached, no work proportional
+  to the whole board when the change is to one element, and caches keyed only
+  on inputs that actually change (see the routing cache note under Board).
+- SolidJS: read the narrowest signal; derive with `createMemo` (with `equals`
+  where a new array means nothing changed) rather than recomputing in JSX;
+  never read `s.board()` in an effect that should not rerun on every edit.
+- Go: every loop over user-supplied input is bounded; every goroutine has an
+  owner that stops it; no lock held across I/O the user can stall (dialogs,
+  network).
+- Measure before and after any change made for speed, and say what you
+  measured in the commit body.
+
+**Tests** — a change is not done without both kinds.
+- **Unit tests are table-driven.** Go: `tests := []struct{ name string; … }`
+  with `t.Run(tc.name, …)`, standard `testing` only (no testify). TS:
+  `it.each` / `describe.each` over a typed case array, one row per behaviour.
+- **Integration tests** cover every feature end to end: Go in the root package
+  against a real `App` with `HOME`/`XDG_CONFIG_HOME` in `t.TempDir()`; the
+  frontend in `*.int.test.ts(x)` with real PGlite, the real store and the
+  DOM-overlay renderer, faking only Go.
+- A bug fix lands with a test that fails without it; check that it does.
+- Assert against literals, not values derived by the code under test.
+- Anything WebKit-specific (pointer and drag behaviour, CSS that only
+  `-webkit-` honours) is asserted in an integration test, because Chromium
+  hides it.
+
 ### Branches, commits and PR titles
 
 Branches: `<type>/<short-slug>` — `feat/downloads-page-redesign`,
