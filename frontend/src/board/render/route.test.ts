@@ -104,6 +104,15 @@ describe('orthogonal', () => {
     expect(axisAligned(ps)).toBe(true);
     expect(ps[ps.length - 1]).toEqual(portOn(b, 'left'));
   });
+
+  it('boxes strung across the whole board: the elbow, with no search', () => {
+    // Every box on its own grid lines, between two far-apart ends: a full
+    // search would need (2 x 2000)^2 points, gigabytes allocated up front.
+    const a = box(0, 0), b = box(300000, 300000);
+    const stair = Array.from({ length: 1998 }, (_, i) => box(200 + 101 * i, 200 + 61 * i));
+    const ps = orthogonal(a, 'bottom', portOn(a, 'bottom'), b, 'top', portOn(b, 'top'), [...stair, a, b]);
+    expect(ps).toEqual([{ x: 50, y: 60 }, { x: 50, y: 150030 }, { x: 300050, y: 150030 }, { x: 300050, y: 300000 }]);
+  });
 });
 
 describe('curved', () => {

@@ -7,6 +7,15 @@ import { inflate, overlaps, type Point, type Rect } from './geometry';
 export const MARGIN = 16;
 /** What one bend costs, in pixels of extra length. */
 export const BEND = 40;
+/**
+ * The most grid points one search may cover. Its state is four directions
+ * per point, 12 bytes each, allocated before the search starts: at this
+ * cap about 12 MB. A level of a couple of hundred boxes stays well inside
+ * it; boxes strung out so that every one adds its own lines (thousands of
+ * them, or an arrow spanning the whole board) would need gigabytes, so
+ * past it there is no search and the caller draws its fallback.
+ */
+export const MAX_CELLS = 1 << 18;
 
 /** Does the axis-aligned segment p→q pass through the inside of r? */
 function cuts(r: Rect, p: Point, q: Point): boolean {
@@ -57,7 +66,7 @@ export const DIRS = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y:
 /**
  * A* from s to t over the grid made by every box's edges pushed out by the
  * margin, inside `window`. Returns the bends, s and t included, or null when
- * the boxes leave no way through.
+ * the boxes leave no way through or the grid is past MAX_CELLS.
  */
 export function search(s: Point, sDir: number, t: Point, tDir: number, blocks: readonly Rect[], window: Rect): Point[] | null {
   const xsSet = new Set([s.x, t.x, window.x, window.x + window.w]);
@@ -73,6 +82,7 @@ export function search(s: Point, sDir: number, t: Point, tDir: number, blocks: r
   const near = blocks.map((b) => inflate(b, MARGIN / 2)).filter((r) => overlaps(r, window));
 
   const W = xs.length, H = ys.length;
+  if (W * H > MAX_CELLS) return null;
   const xi = new Map(xs.map((x, i) => [x, i] as const));
   const yi = new Map(ys.map((y, i) => [y, i] as const));
   const si = xi.get(s.x), sj = yi.get(s.y), ti = xi.get(t.x), tj = yi.get(t.y);
