@@ -65,7 +65,11 @@ without one, and a PR merged without it releases to nobody, silently.
 
 ### Code rules
 
-These are the bar a change is reviewed against, not aspirations.
+These are the bar a change is reviewed against, not aspirations. The repo's
+skills turn them into procedures: `yv-code-rules` (the checklist before
+writing and before committing), `yv-tests` (table-driven unit tests and
+integration tests, with templates and the jsdom traps) and `yv-webkit-check`
+(verifying a board change in real WebKit, the app's engine).
 
 **Clean code**
 - One concern per file. Logic is pure functions in its own module
