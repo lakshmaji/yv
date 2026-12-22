@@ -53,6 +53,11 @@ describe('simplify', () => {
     { name: 'drops repeats', in: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 5, y: 0 }], want: [{ x: 0, y: 0 }, { x: 5, y: 0 }] },
     { name: 'drops a point on a straight run', in: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 9, y: 0 }], want: [{ x: 0, y: 0 }, { x: 9, y: 0 }] },
     { name: 'keeps a bend', in: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 5 }], want: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 5 }] },
+    {
+      name: 'keeps the point where a run doubles back',
+      in: [{ x: 100, y: 30 }, { x: 200, y: 30 }, { x: 150, y: 30 }, { x: 150, y: 100 }],
+      want: [{ x: 100, y: 30 }, { x: 200, y: 30 }, { x: 150, y: 30 }, { x: 150, y: 100 }],
+    },
   ];
   it.each(cases)('$name', (c) => expect(simplify(c.in)).toEqual(c.want));
 });
@@ -179,6 +184,21 @@ describe('routeAll', () => {
       [{ id: 'card', rect: card }]).get('e')!;
     expect(r[0]).toEqual({ x: 82, y: 34 });
     expect(r).toHaveLength(2);
+  });
+
+  it('an arrow pinned to the far side of its target goes round it, not through it', () => {
+    const a = box(0, 0), b = box(400, 0);
+    const right = { side: 'right' as const, at: 0.5 };
+    const r = routeAll('orthogonal', [{ key: 'e', from: 'a', to: 'b', a, b, route: { from: right, to: right } }], []).get('e')!;
+    expect(r[0]).toEqual({ x: 100, y: 30 });
+    expect(r[r.length - 1]).toEqual({ x: 500, y: 30 });
+    const through = (rect: Rect, p: Point, q: Point) =>
+      Math.min(p.x, q.x) < rect.x + rect.w && Math.max(p.x, q.x) > rect.x &&
+      Math.min(p.y, q.y) < rect.y + rect.h && Math.max(p.y, q.y) > rect.y;
+    for (let i = 1; i < r.length; i++) {
+      expect(through(a, r[i - 1], r[i])).toBe(false);
+      expect(through(b, r[i - 1], r[i])).toBe(false);
+    }
   });
 
   it('routes a hundred arrows round a hundred boxes quickly', () => {

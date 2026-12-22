@@ -35,6 +35,18 @@ describe('applyEdit succeeds', () => {
       check: (b) => expect(b.elements.find((e) => e.id === 'api')!.birdsEye).toEqual({ x: 0, y: 0 }),
     },
     {
+      name: 'setBirdsEye keeps the boundary and clamps past it, as Go validates',
+      op: { type: 'setBirdsEye', id: 'api', at: { x: 1_000_000, y: 1_000_040 } },
+      check: (b) => expect(b.elements.find((e) => e.id === 'api')!.birdsEye).toEqual({ x: 1_000_000, y: 1_000_000 }),
+    },
+    {
+      name: 'setRoute clamps corners to within MAX_COORD of the middle',
+      op: { type: 'setRoute', id: 'r-repo-db', route: { via: [{ x: 1_000_000, y: -1_000_200 }, { x: -2e9, y: 5 }] } },
+      check: (b) => expect(b.relations.find((r) => r.id === 'r-repo-db')!.route).toEqual({
+        via: [{ x: 1_000_000, y: -1_000_000 }, { x: -1_000_000, y: 5 }],
+      }),
+    },
+    {
       name: 'setBirdsEye null hands it back to the layout',
       op: { type: 'setBirdsEye', id: 'api', at: null },
       check: (b) => expect('birdsEye' in b.elements.find((e) => e.id === 'api')!).toBe(false),

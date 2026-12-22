@@ -48,8 +48,16 @@ export const BOX_SIDES: readonly BoxSide[] = ['left', 'right', 'top', 'bottom'];
 export const MAX_VIA = 64;
 
 /**
+ * Matches board.MaxCoord in Go: the furthest a bird's-eye position or a
+ * route corner may sit. An edit is clamped to it, so a drag can never store
+ * a board that export then refuses.
+ */
+export const MAX_COORD = 1_000_000;
+const coord = (v: number, min = -MAX_COORD) => Math.min(MAX_COORD, Math.max(min, Math.round(v)));
+
+/**
  * A route as the board keeps it: sides checked, positions along a side
- * clamped to it, corners finite, rounded and bounded in number. A route
+ * clamped to it, corners finite, rounded, within MAX_COORD and bounded in number. A route
  * with nothing left in it is no route at all (null).
  */
 function cleanRoute(r: BoardRoute): BoardRoute | null {
@@ -64,7 +72,7 @@ function cleanRoute(r: BoardRoute): BoardRoute | null {
   if (r.via?.length) {
     must(r.via.length <= MAX_VIA, `an arrow can have at most ${MAX_VIA} corners`);
     must(r.via.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)), 'corners need finite x and y');
-    out.via = r.via.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+    out.via = r.via.map((p) => ({ x: coord(p.x), y: coord(p.y) }));
   }
   return out.from || out.to || out.via ? out : null;
 }
@@ -171,7 +179,7 @@ export function applyEdit(b: Board, op: EditOp): Board {
           const { birdsEye: _, ...rest } = e;
           // Never above or left of the frame's contents: the frame grows
           // right and down to hold its children, not up and left.
-          return at ? { ...rest, birdsEye: { x: Math.max(0, Math.round(at.x)), y: Math.max(0, Math.round(at.y)) } } : rest;
+          return at ? { ...rest, birdsEye: { x: coord(at.x, 0), y: coord(at.y, 0) } } : rest;
         }),
       };
     }
