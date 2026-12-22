@@ -185,7 +185,10 @@ export function spanAt(controls: readonly Point[], path: readonly Point[], p: Po
 
 /** Where each control lies on the drawn path, as sample indices, ends pinned to the ends. */
 function controlIndices(controls: readonly Point[], path: readonly Point[]): number[] {
-  // Walk the path forward, so a loop near an earlier control is not mistaken for it.
+  // Walk the path forward, so a loop near an earlier control is not mistaken
+  // for it. Each control after the first starts past the sample the one
+  // before it took: two corners in one place are two samples on the drawn
+  // line (with a loop between), not one, or that span would vanish.
   const at: number[] = [];
   let from = 0;
   for (const c of controls) {
@@ -195,7 +198,7 @@ function controlIndices(controls: readonly Point[], path: readonly Point[]): num
       if (d < bestD) { bestD = d; best = j; }
     }
     at.push(best);
-    from = best;
+    from = Math.min(best + 1, path.length - 1);
   }
   at[at.length - 1] = path.length - 1;
   at[0] = 0;
