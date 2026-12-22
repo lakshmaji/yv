@@ -11,7 +11,7 @@ import type { Board, BoardElement } from '../../types';
 import { buildHierarchy } from '../model/hierarchy';
 import { MAX_COORD } from '../model/edits';
 import type { Point } from './geometry';
-import { layoutNested } from './nested';
+import { FRAME, layoutNested } from './nested';
 
 /** A settled position is usually found in two or three layouts; this bounds the rest. */
 const TRIES = 8;
@@ -63,4 +63,15 @@ export function anchorBirdsEye(
     at = next;
   }
   return at;
+}
+
+/**
+ * The world point an offset `at` inside `parentId`'s content stands for, as
+ * `board` is laid out now (on the board itself when `parentId` is null): the
+ * spot a drop meant, before adding the box there moves the frame.
+ */
+export function contentPoint(board: Pick<Board, 'layout' | 'relations' | 'elements'>, parentId: string | null, at: Point): Point {
+  const frame = parentId === null ? undefined : layoutNested(buildHierarchy(board.elements), board).find((b) => b.id === parentId);
+  if (!frame) return at;
+  return { x: frame.rect.x + FRAME.pad + at.x, y: frame.rect.y + FRAME.head + FRAME.pad + at.y };
 }

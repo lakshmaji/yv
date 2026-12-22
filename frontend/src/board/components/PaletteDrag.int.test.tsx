@@ -215,7 +215,10 @@ describe("dragging from the palette in bird's-eye", () => {
     expect(store.view()).toBe('birdseye');
   });
 
-  it('draws the box where it was dropped', () => {
+  // A frame grows round its new child, and a layered level re-centres it.
+  const layouts: { layout: 'grid' | 'layered-lr' | 'layered-tb' }[] = [{ layout: 'grid' }, { layout: 'layered-lr' }, { layout: 'layered-tb' }];
+  it.each(layouts)('draws the box where it was dropped ($layout)', ({ layout }) => {
+    store.edit({ type: 'setLook', layout });
     birdseye();
     const r = worldRect('eks');
     const at = { x: r.x + r.w - 30, y: r.y + r.h - 20 };

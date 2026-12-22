@@ -20,6 +20,7 @@ import { getEntry, instantiate } from './catalog/registry';
 import type { Point } from './render/geometry';
 import { newId } from './model/ids';
 import type { Scope } from './model/scope';
+import { anchorBirdsEye, contentPoint } from './render/anchor';
 import { arrangeLevel } from './render/nested';
 import { focusShowing } from './render/scene';
 import { sampleBoard, type SampleId } from './sample';
@@ -357,7 +358,10 @@ export function createBoardStore(deps: BoardStoreDeps) {
       };
     };
 
-    /** Adds a catalog component on a level, optionally with its bird's-eye position. Returns its id. */
+    /**
+     * Adds a catalog component on a level, optionally with its bird's-eye
+     * position, relative to the parent frame's content. Returns its id.
+     */
     const placeIn = (entryId: string, parentId: string | null, at: Point, birdsEye?: Point): string | null => {
       const b = board();
       const entry = getEntry(entryId);
@@ -370,7 +374,9 @@ export function createBoardStore(deps: BoardStoreDeps) {
         takenElementIds: new Set(b.elements.map((e) => e.id)),
         takenTransformIds: transformIds(b),
       });
-      if (birdsEye) el.birdsEye = { x: Math.max(0, Math.round(birdsEye.x)), y: Math.max(0, Math.round(birdsEye.y)) };
+      // The frame grows round its new child and a layered level re-centres it:
+      // settle the offset so the box is drawn where `birdsEye` pointed before.
+      if (birdsEye) el.birdsEye = anchorBirdsEye(b, [...b.elements, el], el.id, contentPoint(b, parentId, birdsEye), birdsEye);
       if (!edit({ type: 'addElement', element: el })) return null;
       batch(() => {
         setSelection({ kind: 'element', id: el.id });

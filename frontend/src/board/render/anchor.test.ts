@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardElement, BoardLayout, BoardRelation } from '../../types';
 import { buildHierarchy } from '../model/hierarchy';
-import { anchorBirdsEye } from './anchor';
+import { anchorBirdsEye, contentPoint } from './anchor';
 import { layoutNested } from './nested';
 
 // A caller `a` and two boxes it calls: `big`, very wide, and the frame `g`,
@@ -47,5 +47,25 @@ describe('anchorBirdsEye', () => {
   it('never stores a position above or left of the content', () => {
     const start = rectOf('grid', elements, 'c');
     expect(anchorBirdsEye({ layout: 'grid', relations }, elements, 'c', { x: start.x - 500, y: start.y - 500 }, { x: -500, y: -500 })).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('contentPoint', () => {
+  const board = { layout: 'layered-lr' as const, relations, elements };
+  const cases: { name: string; parentId: string | null; at: { x: number; y: number }; want: () => { x: number; y: number } }[] = [
+    { name: 'on the board, an offset is the world point', parentId: null, at: { x: 30, y: 70 }, want: () => ({ x: 30, y: 70 }) },
+    { name: 'a frame of no such id is the board', parentId: 'nope', at: { x: 30, y: 70 }, want: () => ({ x: 30, y: 70 }) },
+    {
+      name: "a frame's content origin is where its first child is drawn",
+      parentId: 'g',
+      at: { x: 0, y: 0 },
+      want: () => {
+        const r = rectOf('layered-lr', elements, 'outer');
+        return { x: r.x, y: r.y };
+      },
+    },
+  ];
+  it.each(cases)('$name', ({ parentId, at, want }) => {
+    expect(contentPoint(board, parentId, at)).toEqual(want());
   });
 });
