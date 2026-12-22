@@ -139,6 +139,9 @@ interface GoApp {
   LoadBoardSnapshot(): Promise<BoardSnapshot>;
   /** Replaces the stored data directory. "ok" or "error: …". */
   SaveBoardSnapshot(b64: string): Promise<string>;
+  /** Moves the stored snapshot aside, for a session that could not open it.
+   *  The notice to show, "" when there was none; rejects if it cannot move. */
+  SetAsideBoardSnapshot(reason: string): Promise<string>;
   /** Asks for a board file and returns it validated, never stored. */
   ImportBoard(): Promise<BoardImportResult>;
   /** Asks where to save and writes YAML. The path, or "" when cancelled. */

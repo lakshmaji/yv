@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPersister } from './persist';
+import { createPersister, setAsideFirst } from './persist';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -99,5 +99,32 @@ describe('createPersister', () => {
     p.schedule();
     await vi.advanceTimersByTimeAsync(1);
     expect(errs).toEqual(['dump failed']);
+  });
+});
+
+describe('setAsideFirst', () => {
+  const cases: { name: string; notice: string; failSetAside: boolean; saves: number; calls: string[]; notices: string[] }[] = [
+    { name: 'moves aside once, before the first save', notice: 'kept as x', failSetAside: false, saves: 2, calls: ['setAside', 'save 1', 'save 2'], notices: ['kept as x'] },
+    { name: 'nothing to move aside: no notice', notice: '', failSetAside: false, saves: 2, calls: ['setAside', 'save 1', 'save 2'], notices: [] },
+    { name: 'a failed move saves nothing and is tried again', notice: 'kept as x', failSetAside: true, saves: 2, calls: ['setAside', 'setAside'], notices: [] },
+  ];
+  it.each(cases)('$name', async ({ notice, failSetAside, saves, calls: want, notices: wantNotices }) => {
+    const calls: string[] = [];
+    const notices: string[] = [];
+    const save = setAsideFirst(
+      async () => {
+        calls.push('setAside');
+        if (failSetAside) throw new Error('denied');
+        return notice;
+      },
+      async (b64) => {
+        calls.push(`save ${b64}`);
+        return 'ok';
+      },
+      (m) => notices.push(m),
+    );
+    for (let i = 1; i <= saves; i++) await save(String(i)).catch(() => {});
+    expect(calls).toEqual(want);
+    expect(notices).toEqual(wantNotices);
   });
 });

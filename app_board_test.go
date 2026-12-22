@@ -220,6 +220,38 @@ func TestBoardSnapshotCorruptOnDisk(t *testing.T) {
 	}
 }
 
+// A session that could not open the snapshot moves it aside before its first
+// save, so the save cannot replace boards it never read.
+func TestBoardSnapshotSetAsideBeforeSave(t *testing.T) {
+	a := newBoardApp(t, &fakeDialogs{})
+	if got := a.SaveBoardSnapshot(snapshotB64(t, "newer")); got != "ok" {
+		t.Fatal(got)
+	}
+	notice, err := a.SetAsideBoardSnapshot("schema v12")
+	if err != nil || !strings.Contains(notice, "kept as") {
+		t.Fatalf("SetAsideBoardSnapshot = %q, %v; want a notice naming the kept file", notice, err)
+	}
+	if got := a.SaveBoardSnapshot(snapshotB64(t, "empty")); got != "ok" {
+		t.Fatal(got)
+	}
+	cfg, _ := os.UserConfigDir()
+	path := filepath.Join(cfg, "yv", board.SnapshotFileName)
+	matches, _ := filepath.Glob(path + ".corrupt-*")
+	if len(matches) != 1 {
+		t.Fatalf("snapshot kept aside %d times, want 1", len(matches))
+	}
+	kept, err := os.ReadFile(matches[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if base64.StdEncoding.EncodeToString(kept) != snapshotB64(t, "newer") {
+		t.Error("the kept file is not the snapshot that was on disk")
+	}
+	if got := a.LoadBoardSnapshot(); got.Data != snapshotB64(t, "empty") {
+		t.Error("the new session's save did not land")
+	}
+}
+
 func TestExportFileName(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"Shop Platform", "shop-platform.board.yaml"},

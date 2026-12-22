@@ -76,3 +76,27 @@ export function createPersister(d: PersisterDeps): Persister {
     pending: () => dirty || running !== null || timer !== null,
   };
 }
+
+/**
+ * Wraps save for a session that could not open the snapshot on disk (a newer
+ * schema, or a data directory PGlite refused) and started empty. Before its
+ * first save, setAside has Go move that file beside itself, so the session can
+ * never replace boards it never read; a newer build can still be pointed at
+ * the kept file. If moving it fails, nothing is saved: the throw reaches the
+ * persister, which reports it and retries on the next change.
+ */
+export function setAsideFirst(
+  setAside: () => Promise<string>,
+  save: (b64: string) => Promise<string>,
+  onSetAside: (notice: string) => void,
+): (b64: string) => Promise<string> {
+  let done = false;
+  return async (b64) => {
+    if (!done) {
+      const notice = await setAside();
+      done = true;
+      if (notice) onSetAside(notice);
+    }
+    return save(b64);
+  };
+}

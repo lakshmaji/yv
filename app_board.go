@@ -62,6 +62,13 @@ func (a *App) SaveBoardSnapshot(b64 string) string {
 	return "ok"
 }
 
+// SetAsideBoardSnapshot moves the stored snapshot aside, for a session that
+// could not open it and must not replace it. Returns the notice to show, ""
+// when there was no snapshot.
+func (a *App) SetAsideBoardSnapshot(reason string) (string, error) {
+	return a.boards.SetAside(reason)
+}
+
 // ImportBoard asks for a board file and returns it validated. Nothing is
 // stored here: the frontend inserts it into PGlite, under a new id if one
 // already exists, so an import never overwrites a board. An empty result

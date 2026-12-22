@@ -340,7 +340,12 @@ build does not read.
 Boards live in a Postgres database (PGlite) inside the app, saved to
 `board.pgdata.tar.gz` in yv's config directory a moment after each change. A
 snapshot that cannot be read is moved aside to `board.pgdata.tar.gz.corrupt-<time>`
-and yv says so, rather than quietly showing no boards. Past runs of each
+and yv says so, rather than quietly showing no boards. The same happens to one
+that is readable but that this build cannot open — most often a database a
+newer yv has already upgraded: yv says so and starts empty, leaves the file
+alone while you only look, and moves it aside just before the first save, so
+nothing here can replace boards it never read. To go back to it, open the
+newer yv and rename the kept file back to `board.pgdata.tar.gz`. Past runs of each
 workflow are kept there too, so a replay can be reopened later.
 
 Your own components are kept beside it, outside any board:
