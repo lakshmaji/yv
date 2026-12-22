@@ -169,8 +169,10 @@ starting with a letter or digit.
 ## Arrangement and arrows
 
 Two views draw a board. **Levels** shows one level at a time, at the `x`/`y`
-you dragged each box to. **Bird's-eye** shows every level at once, each group
-as a frame round its children, and arranges them itself:
+you dragged each box to; a box expanded in place there is drawn round its
+children at their own `x`/`y`, and nothing about that is stored in the file.
+**Bird's-eye** shows every level at once, each group as a frame round its
+children, and arranges them itself:
 
 - `layout` picks how each group's children are placed. `grid` keeps the order
   they read in on their level. The `layered` layouts put a box after the boxes

@@ -79,6 +79,18 @@ export function representative(h: Hierarchy, id: string, focus: FocusId): string
 }
 
 /**
+ * Like `representative`, but a box the user expanded in place shows its
+ * children, so the walk goes on down through every open box: the deepest
+ * box on screen that holds id. Each step lands strictly nearer id on its
+ * ancestor chain, so it ends even on a malformed tree.
+ */
+export function representativeOpen(h: Hierarchy, id: string, focus: FocusId, open: ReadonlySet<string>): string | null {
+  let rep = representative(h, id, focus);
+  while (rep !== null && rep !== id && open.has(rep)) rep = representative(h, id, rep);
+  return rep;
+}
+
+/**
  * For an element outside focus, the box that represents it in focus's
  * context: the ancestor of id that is a direct child of the lowest common
  * ancestor of id and focus. It is what C4 draws as an external neighbour.

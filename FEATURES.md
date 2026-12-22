@@ -46,6 +46,15 @@ breadcrumbs and `Esc` go back up.
   palette onto a frame to put it inside that frame, or onto the board for the
   top level; it is drawn where it was dropped and placed beside the others on
   its level in the level view. Replays play in it too.
+- **Expand a box in place.** In the level view, right-click a box that has
+  something inside it (or Control-click on a Mac) and choose Expand: it opens
+  where it is, as a frame round its children laid out as on their own level,
+  and the boxes beyond it move aside on screen to make room. Open as many as
+  you like, one at a time — a child inside an open box can be expanded too —
+  and right-click again to collapse. Arrows go to the child they really end
+  at. In Edit mode the children can be dragged and connected as on their own
+  level, and a component dropped on an open box goes inside it. What is open
+  is not saved in the board, and bird's-eye is unchanged.
 - **Arrange.** The toolbar's Arrange menu picks a layout (grid, or layered
   left-to-right / top-to-bottom so callers come before what they call), can
   lay the open level out that way, and resets dragged boxes. Arrows can be

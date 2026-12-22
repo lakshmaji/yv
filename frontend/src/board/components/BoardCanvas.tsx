@@ -13,6 +13,7 @@ import {
   type EdgeEdit, type Pins,
 } from '../render/connector';
 import { dropAt } from '../render/drop';
+import { layoutOpen } from '../render/expand';
 import { center, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
 import { applyHighlight, highlightFor } from '../render/highlight';
@@ -27,6 +28,7 @@ import ArrowPanel from './ArrowPanel';
 import StylePanel from './StylePanel';
 import ToolStrip from './ToolStrip';
 import NodeCard from './NodeCard';
+import NodeMenu, { createNodeMenu } from './NodeMenu';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
 
@@ -50,7 +52,7 @@ export default function BoardCanvas() {
     const f = s.frame() ?? undefined;
     const sc = s.view() === 'birdseye'
       ? buildBirdsEyeScene(b, s.hierarchy(), f, progress(), s.lanesInFlight())
-      : buildScene(b, s.hierarchy(), s.focus(), f, progress(), s.lanesInFlight());
+      : buildScene(b, s.hierarchy(), s.focus(), f, progress(), s.lanesInFlight(), s.expanded());
     return applyHighlight(sc, highlightFor(sc, s.hierarchy(), s.selection()));
   });
   // The selected arrow's handles, in Edit mode, when it stands for one relation.
@@ -236,6 +238,7 @@ export default function BoardCanvas() {
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
+    nodeMenu.close();
     const r = host.getBoundingClientRect();
     setCamera((c) => zoomAt(c, { x: e.clientX - r.left, y: e.clientY - r.top }, Math.exp(-e.deltaY * 0.0015)));
     userMoved = true;
@@ -259,8 +262,16 @@ export default function BoardCanvas() {
       s.setSelection({ kind: 'element', id });
       return;
     }
-    if (s.mode() === 'edit' || !s.drill(id)) s.setSelection({ kind: 'element', id });
+    // An expanded box is already open where it is: a click on its strip selects it.
+    if (s.mode() === 'edit' || n.frame || !s.drill(id)) s.setSelection({ kind: 'element', id });
   };
+
+  // ── expand in place (levels view) ─────────────────────────────────────
+  const nodeMenu = createNodeMenu(
+    () => host,
+    (id) => { const n = nodeById().get(id); return !!n && !n.ghost && n.hasChildren; },
+    () => [s.view(), boardId(), s.focus()],
+  );
 
   const onOpen = (id: string) => {
     if (s.view() === 'birdseye') return s.openFromBirdseye(id);
@@ -280,7 +291,9 @@ export default function BoardCanvas() {
     // Bird's-eye stores its own position, relative to the parent frame, and
     // leaves the levels view's x/y alone.
     const birdseye = s.view() === 'birdseye';
-    const origin = birdseye ? (n.offset ?? { x: 0, y: 0 }) : { x: n.rect.x, y: n.rect.y };
+    // Levels: the box's stored x/y on its own level, which is not where it is
+    // drawn when a box expanded in place has pushed it aside or holds it.
+    const origin = n.offset ?? { x: n.rect.x, y: n.rect.y };
     const key = `drag:${id}:${performance.now()}`;
     let moved = false;
     const move = (ev: PointerEvent) => {
@@ -395,7 +408,8 @@ export default function BoardCanvas() {
     const hit = document.elementFromPoint?.(c.clientX, c.clientY);
     const surface = hit?.closest('.board-surface');
     if (hit && !(surface && host.contains(surface))) return null;
-    return dropAt(s.view() === 'birdseye', scene(), toWorld(c));
+    const levels = s.view() === 'birdseye' ? null : layoutOpen(s.hierarchy(), s.focus(), s.expanded());
+    return dropAt(levels, scene(), toWorld(c));
   });
 
   // Where the palette's click-to-add puts things: the middle of the view.
@@ -446,6 +460,7 @@ export default function BoardCanvas() {
                       onOpen={onOpen}
                       onDragStart={onDragStart}
                       onConnectStart={onConnectStart}
+                      onMenu={s.view() === 'levels' ? nodeMenu.onMenu : undefined}
                     />
                   )}
                 </Show>
@@ -466,6 +481,16 @@ export default function BoardCanvas() {
               )}
             </Show>
           </>
+        )}
+      </Show>
+      <Show when={nodeMenu.menu()}>
+        {(m) => (
+          <NodeMenu
+            at={m().at}
+            label={s.expanded().has(m().id) ? 'Collapse' : 'Expand'}
+            onPick={() => s.toggleExpanded(m().id)}
+            onClose={nodeMenu.close}
+          />
         )}
       </Show>
       <Show when={editing()}>

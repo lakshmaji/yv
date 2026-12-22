@@ -18,6 +18,21 @@ export interface NodeCardProps {
   onOpen: (id: string) => void;
   onDragStart: (id: string, e: PointerEvent) => void;
   onConnectStart: (id: string, e: PointerEvent) => void;
+  /**
+   * A right-click (or the keyboard's menu key); absent leaves the webview's
+   * own menu. True when it opened one.
+   */
+  onMenu?: (id: string, e: MouseEvent) => boolean;
+}
+
+/**
+ * A click, unless it is macOS's secondary click: WebKit can deliver
+ * Control-click as a plain click with ctrlKey rather than a contextmenu,
+ * and that must open the menu, not drill into the box.
+ */
+function click(p: NodeCardProps, e: MouseEvent) {
+  if (e.ctrlKey && p.onMenu?.(p.node.id, e)) return;
+  p.onActivate(p.node.id, e);
 }
 
 export default function NodeCard(p: NodeCardProps) {
@@ -53,8 +68,9 @@ function GroupFrame(p: NodeCardProps & { depth: number }) {
         tabindex={0}
         aria-label={`${n().el.name}, group — double-click to open`}
         classList={{ editing: p.editing }}
-        onClick={(e) => p.onActivate(n().id, e)}
+        onClick={(e) => click(p, e)}
         onDblClick={() => p.onOpen(n().id)}
+        onContextMenu={(e) => p.onMenu?.(n().id, e)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') p.onOpen(n().id);
         }}
@@ -100,8 +116,9 @@ function Card(p: NodeCardProps) {
         dim: !!n().dim,
         linked: !!n().linked,
       }}
-      onClick={(e) => p.onActivate(n().id, e)}
+      onClick={(e) => click(p, e)}
       onDblClick={() => p.onOpen(n().id)}
+      onContextMenu={(e) => p.onMenu?.(n().id, e)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') p.onOpen(n().id);
       }}
@@ -130,7 +147,7 @@ function Card(p: NodeCardProps) {
         <div class="node-tech">{tech()}</div>
       </Show>
       <Show when={n().hasChildren}>
-        <div class="node-open" title="Open">⤵ inside</div>
+        <div class="node-open" title={p.onMenu ? 'Double-click to open, right-click to expand here' : 'Open'}>⤵ inside</div>
       </Show>
       <Show when={(p.connectable ?? p.editing) && !n().ghost}>
         <span

@@ -233,6 +233,48 @@ describe('other lanes in flight', () => {
   });
 });
 
+describe('expanded in place', () => {
+  const cases: { name: string; focus: FocusId; open: string[]; nodes: string[]; frames: [string, number][]; edges: string[] }[] = [
+    {
+      name: 'an open box shows its children and the arrows reach them', focus: null, open: ['shop'],
+      nodes: ['web', 'shop', 'api', 'db', 'idp'], frames: [['shop', 0]], edges: ['web->api', 'api->db', 'api->idp'],
+    },
+    {
+      name: 'open inside open', focus: null, open: ['shop', 'api'],
+      nodes: ['web', 'shop', 'api', 'ctrl', 'repo', 'db', 'idp'], frames: [['shop', 0], ['api', 1]],
+      edges: ['web->ctrl', 'ctrl->repo', 'repo->db', 'api->db', 'ctrl->idp'],
+    },
+    {
+      name: 'an open leaf is a box', focus: null, open: ['web'],
+      nodes: ['web', 'shop', 'idp'], frames: [], edges: ['web->shop', 'shop->idp'],
+    },
+  ];
+  it.each(cases)('$name', ({ focus, open, nodes, frames, edges }) => {
+    const s = buildScene(b, h, focus, undefined, 1, [], new Set(open));
+    expect(s.nodes.map((n) => n.id).sort()).toEqual([...nodes].sort());
+    expect(s.nodes.filter((n) => n.frame).map((n) => [n.id, n.frame?.depth])).toEqual(frames);
+    expect(s.edges.map((e) => e.key).sort()).toEqual([...edges].sort());
+  });
+
+  it('keeps the neighbours outside the grown frame', () => {
+    const s = buildScene(b, h, 'shop', undefined, 1, [], new Set(['api']));
+    const rect = (id: string) => s.nodes.find((n) => n.id === id)!.rect;
+    const inner = s.nodes.filter((n) => !n.ghost).map((n) => n.rect);
+    expect(rect('web').x + rect('web').w).toBeLessThan(Math.min(...inner.map((r) => r.x)));
+    expect(rect('idp').x).toBeGreaterThan(Math.max(...inner.map((r) => r.x + r.w)));
+  });
+
+  const packets: { name: string; open: string[]; here?: string; inside?: string }[] = [
+    { name: 'on the child it is at', open: ['shop', 'api'], here: 'ctrl' },
+    { name: 'in the deepest box on screen', open: ['shop'], inside: 'api' },
+  ];
+  it.each(packets)('the packet: $name', ({ open, here, inside }) => {
+    const s = buildScene(b, h, null, frame('arrive', 'ctrl'), 1, [], new Set(open));
+    expect(s.nodes.find((n) => n.packet === 'here')?.id).toBe(here);
+    expect(s.nodes.find((n) => n.packet === 'inside')?.id).toBe(inside);
+  });
+});
+
 describe('focusShowing', () => {
   const cases: { id: string; want: FocusId }[] = [
     { id: 'ctrl', want: 'api' },

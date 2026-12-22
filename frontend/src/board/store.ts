@@ -20,6 +20,7 @@ import { getEntry, instantiate } from './catalog/registry';
 import type { Point } from './render/geometry';
 import { newId } from './model/ids';
 import type { Scope } from './model/scope';
+import { createOpenBoxes } from './openBoxes';
 import { anchorBirdsEye, contentPoint } from './render/anchor';
 import type { Drop } from './render/drop';
 import { arrangeLevel } from './render/nested';
@@ -99,6 +100,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       });
     };
     const [view, setView] = createSignal<View>('levels');
+    const openBoxes = createOpenBoxes();
     const [notice, setNotice] = createSignal<Notice | null>(null);
 
     const [trace, setTrace] = createSignal<Trace | null>(null);
@@ -169,6 +171,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       batch(() => {
         setFocus(null);
         setSelection(null);
+        openBoxes.clear();
         setTrace(null);
         setTimeline(initialTimeline());
         setActiveWorkflow(null);
@@ -402,7 +405,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       if (!d || !b) return null;
       // Centred on the pointer, as the box is the size of a new card.
       const p = { x: d.at.x - 100, y: d.at.y - 48 };
-      if (d.kind === 'level') return placeIn(entryId, focus(), p);
+      if (d.kind === 'level') return placeIn(entryId, d.parentId ?? focus(), p);
       return placeIn(entryId, d.parentId, freeSpot(b, d.parentId), p);
     };
 
@@ -672,7 +675,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       // actions
       refresh, open, close, create, createSample, rename, remove, importFile, exportCurrent,
       edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, transformIds,
-      drill, up, focusTo, arrangeOpenLevel,
+      drill, up, focusTo, arrangeOpenLevel, expanded: openBoxes.open, toggleExpanded: openBoxes.toggle,
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
       canEditComponents: !!components,
       loadComponents, saveComponent, deleteComponent, pickComponentIcon, componentUsage,

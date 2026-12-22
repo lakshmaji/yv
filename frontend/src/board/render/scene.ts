@@ -6,13 +6,14 @@ import { boxColors } from './boxColors';
 import { getEntry } from '../catalog/registry';
 import type { CatalogEntry } from '../catalog/types';
 import {
-  childrenOf, externalRepresentative, hasChildren, representative, type FocusId, type Hierarchy,
+  externalRepresentative, hasChildren, representativeOpen, type FocusId, type Hierarchy,
 } from '../model/hierarchy';
 import { edgeLabel, rollUp } from '../model/relations';
 import type { Frame } from '../sim/trace';
 import { edgeColor } from './colors';
 import { center, lerpPoint, union, type Point, type Rect } from './geometry';
-import { layoutExternals, layoutLevel } from './layout';
+import { layoutOpen } from './expand';
+import { layoutExternals } from './layout';
 import { layoutNested } from './nested';
 import type { EdgeEdit } from './connector';
 import { common, editOf, edgeLook, type EdgeLook } from './edgeLook';
@@ -29,9 +30,9 @@ export interface SceneNode {
   /** The packet is at this node itself, or somewhere inside it. */
   packet: 'here' | 'inside' | null;
   error: boolean;
-  /** Bird's-eye only: a group drawn as a frame round its children, at this depth. */
+  /** A group drawn as a frame round its children, at this depth: every group in bird's-eye, an expanded one in levels. */
   frame?: { depth: number };
-  /** Bird's-eye only: top-left inside the parent frame, what dragging changes. */
+  /** What dragging changes: bird's-eye's top-left inside the parent frame, or the levels view's stored x/y. */
   offset?: { x: number; y: number };
   /** Off the selection's highlight: drawn faded. */
   dim?: boolean;
@@ -90,9 +91,11 @@ export interface Scene {
   bounds: Rect;
 }
 
-/** The visible box for an element at this level, inside or as a neighbour. */
-function visibleFor(h: Hierarchy, id: string, focus: FocusId): string | null {
-  return representative(h, id, focus) ?? externalRepresentative(h, id, focus);
+const NONE: ReadonlySet<string> = new Set();
+
+/** The visible box for an element at this level, inside (through open boxes) or as a neighbour. */
+function visibleFor(h: Hierarchy, id: string, focus: FocusId, open: ReadonlySet<string>): string | null {
+  return representativeOpen(h, id, focus, open) ?? externalRepresentative(h, id, focus);
 }
 
 /**
@@ -157,13 +160,21 @@ function restingPacket(f: Frame, pos: Point | undefined): ScenePacket | null {
   return { lane: f.lane, error: !!f.error, response: f.packet.kind === 'response', pos: { x: pos.x + Math.cos(a) * 9, y: pos.y + Math.sin(a) * 9 } };
 }
 
-export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: Frame, progress = 1, running: readonly Frame[] = []): Scene {
-  const anchor = (r: Rect) => anchorRect(r, board.nodeStyle);
-  const level = childrenOf(h, focus);
-  const rects = layoutLevel(level);
+/**
+ * One level, with the boxes in `open` expanded in place as frames round
+ * their children (render/expand.ts).
+ */
+export function buildScene(
+  board: Board, h: Hierarchy, focus: FocusId, frame?: Frame, progress = 1, running: readonly Frame[] = [], open: ReadonlySet<string> = NONE,
+): Scene {
+  const laid = layoutOpen(h, focus, open).boxes;
+  const rects = new Map(laid.map((b) => [b.id, b.rect] as const));
+  const frames = new Map(laid.flatMap((b) => (b.frame ? [[b.id, b.frame] as const] : [])));
+  // Icon style shrinks a box to its icon; a frame stays the frame.
+  const anchor = (id: string) => (frames.has(id) ? rects.get(id)! : anchorRect(rects.get(id)!, board.nodeStyle));
   const inner = union([...rects.values()]);
 
-  const rolled = rollUp(h, board.relations, focus);
+  const rolled = rollUp(h, board.relations, focus, open);
   const sides = new Map<string, 'left' | 'right'>();
   for (const e of rolled.edges) {
     if (rolled.externals.includes(e.from) && !sides.has(e.from)) sides.set(e.from, 'left');
@@ -175,14 +186,15 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
   const relById = new Map(board.relations.map((r) => [r.id, r] as const));
   const drawn = rolled.edges.filter((e) => rects.has(e.from) && rects.has(e.to));
   const toRoute: RouteEdge[] = drawn.map((e) => {
-    const r: RouteEdge = { key: e.key, from: e.from, to: e.to, a: anchor(rects.get(e.from)!), b: anchor(rects.get(e.to)!) };
+    const r: RouteEdge = { key: e.key, from: e.from, to: e.to, a: anchor(e.from), b: anchor(e.to) };
     const route = e.relationIds.length === 1 ? relById.get(e.relationIds[0])?.route : undefined;
     if (route) r.route = route;
     const style = common(e.relationIds.flatMap((id) => relById.get(id) ?? []), 'edgeStyle');
     if (style) r.style = style;
     return r;
   });
-  const paths = routed(board, toRoute, [...rects].map(([id, rect]) => ({ id, rect })));
+  // Arrows go round the boxes; a frame is a place, not an obstacle.
+  const paths = routed(board, toRoute, [...rects].filter(([id]) => !frames.has(id)).map(([id, rect]) => ({ id, rect })));
   const routeByKey = new Map(toRoute.map((r) => [r.key, r] as const));
   const lit = new Set([frame?.relationId, ...running.filter(isMoving).map((f) => f.relationId)].filter(Boolean));
   const edges: SceneEdge[] = drawn.map((e) => {
@@ -211,19 +223,19 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
   let here: string | null = null;
   let inside: string | null = null;
   if (frame) {
-    const atVis = visibleFor(h, frame.at, focus);
-    const toVis = isMoving(frame) ? visibleFor(h, frame.to!, focus) : null;
+    const atVis = visibleFor(h, frame.at, focus, open);
+    const toVis = isMoving(frame) ? visibleFor(h, frame.to!, focus, open) : null;
     const base = { lane: frame.lane, error: !!frame.error, response: frame.packet.kind === 'response' };
     if (toVis && atVis && atVis !== toVis && rects.has(atVis) && rects.has(toVis)) {
-      const a = center(anchor(rects.get(atVis)!));
-      const b = center(anchor(rects.get(toVis)!));
+      const a = center(anchor(atVis));
+      const b = center(anchor(toVis));
       packet = { ...base, pos: travel(edges, atVis, toVis, frame.relationId, a, b, progress) };
     } else {
       const late = isMoving(frame) && progress >= 0.5;
       const where = late && toVis ? toVis : atVis;
       const real = late ? frame.to! : frame.at;
       if (where && rects.has(where)) {
-        packet = { ...base, pos: center(anchor(rects.get(where)!)) };
+        packet = { ...base, pos: center(anchor(where)) };
         if (where === real) here = where;
         else inside = where;
       } else {
@@ -233,11 +245,12 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
   }
 
   const others = running.flatMap((f) => {
-    const vis = visibleFor(h, isMoving(f) ? f.to! : f.at, focus);
-    const p = restingPacket(f, vis && rects.has(vis) ? center(anchor(rects.get(vis)!)) : undefined);
+    const vis = visibleFor(h, isMoving(f) ? f.to! : f.at, focus, open);
+    const p = restingPacket(f, vis && rects.has(vis) ? center(anchor(vis)) : undefined);
     return p ? [p] : [];
   });
 
+  const offsets = new Map(laid.map((b) => [b.id, b.offset] as const));
   const nodes: SceneNode[] = [...rects.entries()].map(([id, rect]) => {
     const el = h.byId.get(id)!;
     const node: SceneNode = {
@@ -248,6 +261,10 @@ export function buildScene(board: Board, h: Hierarchy, focus: FocusId, frame?: F
       packet: here === id ? 'here' : inside === id ? 'inside' : null,
       error: !!frame?.error && (here === id || inside === id),
     };
+    const at = offsets.get(id);
+    if (at) node.offset = at;
+    const f = frames.get(id);
+    if (f) node.frame = f;
     const colors = boxColors(el, node.entry?.kind, node.hasChildren, !!board.fillComponents);
     if (colors.fill || colors.stroke) node.colors = colors;
     return node;
