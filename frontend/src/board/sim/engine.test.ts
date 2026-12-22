@@ -175,6 +175,19 @@ describe('consumer groups on a fan-out', () => {
     expect([...seen].sort()).toEqual(['a', 'b']);
   });
 
+  // Pinned picks: grouping must not change which member a seed lands on,
+  // or a saved replay would play differently after an upgrade.
+  const picks: { seed: number; want: string[] }[] = [
+    { seed: 1, want: ['audit', 'b', 'x'] },
+    { seed: 5, want: ['audit', 'c', 'y'] },
+    { seed: 7, want: ['a', 'audit', 'x'] },
+    { seed: 8, want: ['a', 'audit', 'y'] },
+  ];
+  it.each(picks)('seed $seed picks $want', ({ seed, want }) => {
+    const subs = { audit: '', a: 'billing', x: 'email', b: 'billing', y: 'email', c: 'billing' };
+    expect(delivered(run(topic(subs), wf('api', { seed })))).toEqual(want);
+  });
+
   it('a queue ignores groups: still one consumer', () => {
     const b = board([el('api'), el('q', { catalogId: 'aws.sqs' }), el('a'), el('b')],
       [rel('api', 'q'), rel('q', 'a', { group: 'x' }), rel('q', 'b', { group: 'y' })]);
