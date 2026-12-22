@@ -179,8 +179,8 @@ as a frame round its children, and arranges them itself:
 - **Drag a box in the bird's-eye view** (Edit mode) and its position is kept as
   `birdsEye`: `x`/`y` from the top-left of its parent frame's contents, or of
   the board at the top level, never negative. Its frame grows to hold it.
-  Boxes you have not moved stay where the layout puts them; **Reset
-  arrangement** hands them all back to it.
+  Boxes you have not moved stay where the layout puts them; **Arrange → Reset
+  dragged boxes** hands them all back to it.
 - `edgeStyle: orthogonal` routes each connection with right-angle bends around
   the boxes in its way; `curved` draws a smooth curve leaving and entering each
   box square on. Packets in a replay follow the drawn path.
