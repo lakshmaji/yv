@@ -2,13 +2,20 @@
 // space: its ends, its corners and "+" dots to add one (straight and curved),
 // or one handle per run (bent). The canvas owns the pointer and the camera;
 // this turns a press on a handle into the drag the canvas runs.
-import { For, Show } from 'solid-js';
+//
+// Every handle is also a focusable button the keyboard can work
+// (render/routeKeys.ts): arrows move it, Enter on a "+" adds a corner,
+// Delete takes a corner away. The lists are <Index>, not <For>: each edit
+// makes new points, and a recreated handle would drop the focus after one
+// key.
+import { For, Index, Show } from 'solid-js';
 import type { Camera } from '../render/camera';
 import {
   dragSegment, insertCorner, isHorizontal, moveCorner, moveEnd, removeCorner, routeOf, spanMidpoints,
   type EdgeEdit, type Pins,
 } from '../render/connector';
 import type { Point } from '../render/geometry';
+import { routeKey, type RouteHandle } from '../render/routeKeys';
 import { useBoard } from './context';
 
 /** Turns how far the pointer moved (and where it is) into the arrow's new controls. */
@@ -48,6 +55,17 @@ export default function RouteHandles(p: {
     p.drag(e, ed, (_, at) => moveEnd(ed.controls, end, end === 'from' ? ed.a : ed.b, at), pins);
   };
 
+  // Native, not delegated: stopping it here keeps the board's own keys
+  // (Delete removes the arrow, arrows step a replay) from acting too.
+  const onKey = (h: RouteHandle) => (e: KeyboardEvent) => {
+    const ed = p.edit;
+    const next = routeKey(ed, h, e.key, e.shiftKey);
+    if (!next) return;
+    e.preventDefault();
+    e.stopPropagation();
+    s.edit({ type: 'setRoute', id: ed.relationId, route: routeOf(next.controls, ed.a, ed.b, next.pins, ed.ports) });
+  };
+
   /** A world point on screen, inside the canvas. */
   const screen = (q: Point) => ({ left: `${q.x * p.camera.k + p.camera.tx}px`, top: `${q.y * p.camera.k + p.camera.ty}px` });
   /** Runs long enough on screen to carry a handle. */
@@ -64,47 +82,53 @@ export default function RouteHandles(p: {
         when={p.edit.style === 'orthogonal'}
         fallback={
           <>
-            <For each={spanMidpoints(p.edit.controls, p.edit.path)}>
+            <Index each={spanMidpoints(p.edit.controls, p.edit.path)}>
               {(at, i) => (
                 <div
                   class="route-handle route-insert"
                   role="button"
-                  aria-label="Drag to add a corner here"
+                  tabindex="0"
+                  aria-label="Add a corner here: drag, or press Enter"
                   title="Drag to add a corner here"
-                  style={screen(at)}
-                  onPointerDown={(e) => onInsertDown(i(), e)}
+                  style={screen(at())}
+                  onPointerDown={(e) => onInsertDown(i, e)}
+                  on:keydown={onKey({ kind: 'insert', i })}
                 />
               )}
-            </For>
-            <For each={p.edit.controls.slice(1, -1)}>
+            </Index>
+            <Index each={p.edit.controls.slice(1, -1)}>
               {(at, i) => (
                 <div
                   class="route-handle route-corner"
                   role="button"
-                  aria-label="Drag to move this corner; double-click to remove it"
+                  tabindex="0"
+                  aria-label="Corner: drag or press the arrow keys to move it; double-click or Delete removes it"
                   title="Drag to move this corner; double-click to remove it"
-                  style={screen(at)}
-                  onPointerDown={(e) => onCornerDown(i() + 1, e)}
-                  onDblClick={() => onCornerRemove(i() + 1)}
+                  style={screen(at())}
+                  onPointerDown={(e) => onCornerDown(i + 1, e)}
+                  onDblClick={() => onCornerRemove(i + 1)}
+                  on:keydown={onKey({ kind: 'corner', i: i + 1 })}
                 />
               )}
-            </For>
+            </Index>
           </>
         }
       >
-        <For each={runs(p.edit)}>
+        <Index each={runs(p.edit)}>
           {(r) => (
             <div
               class="route-handle route-segment"
-              classList={{ across: r.horizontal }}
+              classList={{ across: r().horizontal }}
               role="button"
-              aria-label={r.horizontal ? 'Drag to move this run up or down' : 'Drag to move this run left or right'}
-              title={r.horizontal ? 'Drag to move this run up or down' : 'Drag to move this run left or right'}
-              style={screen(r.at)}
-              onPointerDown={(e) => onSegmentDown(r.i, e)}
+              tabindex="0"
+              aria-label={r().horizontal ? 'Run: drag or press up or down to move it' : 'Run: drag or press left or right to move it'}
+              title={r().horizontal ? 'Drag to move this run up or down' : 'Drag to move this run left or right'}
+              style={screen(r().at)}
+              onPointerDown={(e) => onSegmentDown(r().i, e)}
+              on:keydown={(e) => onKey({ kind: 'segment', i: r().i })(e)}
             />
           )}
-        </For>
+        </Index>
       </Show>
       <For each={['from', 'to'] as const}>
         {(end) => (
@@ -112,10 +136,12 @@ export default function RouteHandles(p: {
             class="route-handle route-end"
             classList={{ pinned: p.edit.pins[end] }}
             role="button"
-            aria-label={`Drag to move where this arrow ${end === 'from' ? 'leaves' : 'arrives'}`}
+            tabindex="0"
+            aria-label={`Where this arrow ${end === 'from' ? 'leaves' : 'arrives'}: drag or press the arrow keys to move it`}
             title={`Drag to move where this arrow ${end === 'from' ? 'leaves' : 'arrives'}`}
             style={screen(end === 'from' ? p.edit.controls[0] : p.edit.controls[p.edit.controls.length - 1])}
             onPointerDown={(e) => onEndDown(end, e)}
+            on:keydown={onKey({ kind: 'end', end })}
           />
         )}
       </For>

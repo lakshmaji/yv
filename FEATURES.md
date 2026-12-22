@@ -56,7 +56,9 @@ breadcrumbs and `Esc` go back up.
   and drag it; a selected arrow shows a handle on each run (bent arrows) or
   each corner, with a "+" half way along each span to add one (straight and
   curved; double-click a corner to remove it), and a handle at each end to
-  drag round its box to any side. Saved per connection; **Reset route** in
+  drag round its box to any side. Every handle also works from the
+  keyboard: Tab to it, arrow keys move it (Shift for one unit), Enter on a
+  "+" adds a corner, Delete removes one. Saved per connection; **Reset route** in
   the inspector, or **Reset drawn arrows** in Arrange, hands it back to
   automatic. All of it is saved with the board and exported in its YAML.
 - **Box colours.** **Use fill colour** in the toolbar fills every component

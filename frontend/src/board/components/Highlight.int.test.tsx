@@ -220,6 +220,37 @@ describe('drawing an arrow by hand', () => {
     expect(routeOf('r-customer-dns')).toBeUndefined();
   });
 
+  // The same edits without a pointer: every handle is a focusable button.
+  it('the keyboard draws it too: Enter adds a corner, arrows move it and keep focus, Delete removes it', () => {
+    store.setMode('edit');
+    store.setView('birdseye');
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    const all = [...document.querySelectorAll<HTMLElement>('.route-handle')];
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((h) => h.tabIndex === 0)).toBe(true);
+
+    handles('insert')[0].focus();
+    // Not prevented by the board: it is the handle's, and only the handle's.
+    expect(fireEvent.keyDown(document.activeElement!, { key: 'Enter' })).toBe(false);
+    expect(routeOf('r-customer-dns')!.via).toHaveLength(1);
+    const before = routeOf('r-customer-dns')!.via![0];
+
+    const corner = handles('corner')[0];
+    corner.focus();
+    const x0 = at(corner).clientX;
+    fireEvent.keyDown(corner, { key: 'ArrowRight' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(corner);
+    expect(routeOf('r-customer-dns')!.via![0].x - before.x).toBeCloseTo(16, 0);
+    expect(at(corner).clientX - x0).toBeCloseTo(16 * camera().k, 0);
+
+    fireEvent.keyDown(corner, { key: 'Delete' });
+    expect(routeOf('r-customer-dns')).toBeUndefined();
+    // Delete took the corner, not the arrow.
+    expect(store.board()!.relations.some((r) => r.id === 'r-customer-dns')).toBe(true);
+    expect(store.selection()).toEqual({ kind: 'relation', id: 'r-customer-dns' });
+  });
+
   // Excalidraw's three arrow types, each with its own points to drag.
   const types: { style: EdgeStyle; check: () => void }[] = [
     { style: 'straight', check: () => {
