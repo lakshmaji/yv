@@ -72,6 +72,12 @@ const stored = (id: string) => {
   const e = store.board()!.elements.find((x) => x.id === id)!;
   return { x: e.x, y: e.y };
 };
+/** Lays the canvas out at w×h and every other element (the menu) at 120×30. */
+const layout = (w: number, h: number) =>
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const r = this.classList.contains('board-canvas') ? { left: 0, top: 0, width: w, height: h } : { left: 0, top: 0, width: 120, height: 30 };
+    return { ...r, x: r.left, y: r.top, right: r.left + r.width, bottom: r.top + r.height, toJSON: () => r } as DOMRect;
+  });
 const drag = (target: HTMLElement, dx: number, dy: number) => {
   fireEvent.pointerDown(target, { button: 0, clientX: 100, clientY: 100 });
   fireEvent.pointerMove(window, { clientX: 100 + dx / 2, clientY: 100 + dy / 2 });
@@ -165,16 +171,19 @@ describe('expanding a box in place', () => {
 });
 
 describe('editing with a box expanded', () => {
-  const drags: { name: string; id: string; want: { x: number; y: number } }[] = [
-    { name: 'a child moves on its own level', id: 'db', want: { x: 350, y: 20 } },
-    { name: 'a pushed neighbour stores its real position', id: 'idp', want: { x: 650, y: 20 } },
-    { name: 'the expanded box moves by its strip', id: 'shop', want: { x: 350, y: 20 } },
+  // Before: api drawn at (320,54), db (620,54), idp (940,0), shop (300,0).
+  const drags: { name: string; id: string; want: { x: number; y: number }; drawn: { x: number; y: number } }[] = [
+    { name: 'a child moves on its own level', id: 'db', want: { x: 350, y: 20 }, drawn: { x: 670, y: 74 } },
+    { name: 'the leftmost, topmost child moves on screen too', id: 'api', want: { x: 50, y: 20 }, drawn: { x: 370, y: 74 } },
+    { name: 'a pushed neighbour stores its real position', id: 'idp', want: { x: 650, y: 20 }, drawn: { x: 990, y: 20 } },
+    { name: 'the expanded box moves by its strip', id: 'shop', want: { x: 350, y: 20 }, drawn: { x: 350, y: 20 } },
   ];
-  it.each(drags)('$name', ({ id, want }) => {
+  it.each(drags)('$name', ({ id, want, drawn }) => {
     expand('shop');
     store.setMode('edit');
     drag(head(id), 50, 20);
     expect(stored(id)).toEqual(want);
+    expect(slot(id)).toEqual(drawn);
     store.undo();
     expect(stored(id)).not.toEqual(want);
   });
@@ -183,15 +192,36 @@ describe('editing with a box expanded', () => {
     expand('shop');
     store.setMode('edit');
     Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => document.querySelector('.board-surface') });
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const r = this.classList.contains('board-canvas') ? { left: 0, top: 0, width: 4000, height: 3000 } : { left: 0, top: 0, width: 0, height: 0 };
-      return { ...r, x: r.left, y: r.top, right: r.left + r.width, bottom: r.top + r.height, toJSON: () => r } as DOMRect;
-    });
+    layout(4000, 3000);
     try {
       const id = store.placeAt('generic.redis', { clientX: 700, clientY: 140 });
       const el = store.board()!.elements.find((e) => e.id === id)!;
       // (700,140) is (380,86) on shop's level; the new card is centred on it.
       expect({ parentId: el.parentId, x: el.x, y: el.y }).toEqual({ parentId: 'shop', x: 280, y: 38 });
+      expect(slot(id!)).toEqual({ x: 600, y: 92 });
+    } finally {
+      delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    }
+  });
+});
+
+describe('dropping beside an open box', () => {
+  // shop open: x from 500 is pushed right by 340, y from 96 down by 74.
+  const cases: { name: string; client: { x: number; y: number }; want: { x: number; y: number }; drawn: { x: number; y: number } }[] = [
+    { name: 'past the push: centred on the pointer', client: { x: 1100, y: 300 }, want: { x: 660, y: 178 }, drawn: { x: 1000, y: 252 } },
+    { name: 'pointer past an edge its top-left is not: centred on the pointer', client: { x: 250, y: 300 }, want: { x: 150, y: 178 }, drawn: { x: 150, y: 252 } },
+    { name: 'top-left in the gap: beside the frame, never pushed off', client: { x: 800, y: 300 }, want: { x: 500, y: 178 }, drawn: { x: 840, y: 252 } },
+  ];
+  it.each(cases)('$name', ({ client, want, drawn }) => {
+    expand('shop');
+    store.setMode('edit');
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => document.querySelector('.board-surface') });
+    layout(4000, 3000);
+    try {
+      const id = store.placeAt('generic.redis', { clientX: client.x, clientY: client.y });
+      const el = store.board()!.elements.find((e) => e.id === id)!;
+      expect({ parentId: el.parentId, x: el.x, y: el.y }).toEqual({ parentId: undefined, ...want });
+      expect(slot(el.id)).toEqual(drawn);
     } finally {
       delete (document as { elementFromPoint?: unknown }).elementFromPoint;
     }

@@ -12,7 +12,7 @@ import {
   dragSegment, insertCorner, moveCorner, spanAt, nearestSpan, routeOf,
   type EdgeEdit, type Pins,
 } from '../render/connector';
-import { dropAt } from '../render/drop';
+import { CARD, dropAt } from '../render/drop';
 import { layoutOpen } from '../render/expand';
 import { center, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
@@ -46,13 +46,18 @@ export default function BoardCanvas() {
   const [connect, setConnect] = createSignal<{ from: string; to: Point } | null>(null);
   let userMoved = false;
 
+  // The levels view's boxes, with what is open expanded in place. Its own memo
+  // so a replay, which rebuilds the scene every frame, does not lay it out again.
+  const levels = createMemo(() =>
+    s.view() === 'birdseye' ? null : layoutOpen(s.hierarchy(), s.focus(), s.expanded(), s.expandedOrigins()));
   const scene = createMemo(() => {
     const b = s.board();
     if (!b) return null;
     const f = s.frame() ?? undefined;
-    const sc = s.view() === 'birdseye'
+    const laid = levels();
+    const sc = !laid
       ? buildBirdsEyeScene(b, s.hierarchy(), f, progress(), s.lanesInFlight())
-      : buildScene(b, s.hierarchy(), s.focus(), f, progress(), s.lanesInFlight(), s.expanded());
+      : buildScene(b, s.hierarchy(), s.focus(), f, progress(), s.lanesInFlight(), s.expanded(), laid);
     return applyHighlight(sc, highlightFor(sc, s.hierarchy(), s.selection()));
   });
   // The selected arrow's handles, in Edit mode, when it stands for one relation.
@@ -408,15 +413,14 @@ export default function BoardCanvas() {
     const hit = document.elementFromPoint?.(c.clientX, c.clientY);
     const surface = hit?.closest('.board-surface');
     if (hit && !(surface && host.contains(surface))) return null;
-    const levels = s.view() === 'birdseye' ? null : layoutOpen(s.hierarchy(), s.focus(), s.expanded());
-    return dropAt(levels, scene(), toWorld(c));
+    return dropAt(levels(), scene(), toWorld(c));
   });
 
   // Where the palette's click-to-add puts things: the middle of the view.
   s.setPlacementHint(() => {
     const v = size();
     const p = screenToWorld(camera(), { x: v.w / 2, y: v.h / 2 });
-    return { x: p.x - 100 + Math.round(Math.random() * 40), y: p.y - 48 + Math.round(Math.random() * 40) };
+    return { x: p.x - CARD.w / 2 + Math.round(Math.random() * 40), y: p.y - CARD.h / 2 + Math.round(Math.random() * 40) };
   });
 
   const surface = renderMode === 'html-in-canvas' ? HtmlInCanvasSurface : DomOverlaySurface;

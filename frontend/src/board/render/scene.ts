@@ -12,7 +12,7 @@ import { edgeLabel, rollUp } from '../model/relations';
 import type { Frame } from '../sim/trace';
 import { edgeColor } from './colors';
 import { center, lerpPoint, union, type Point, type Rect } from './geometry';
-import { layoutOpen } from './expand';
+import { layoutOpen, type OpenLayout } from './expand';
 import { layoutExternals } from './layout';
 import { layoutNested } from './nested';
 import type { EdgeEdit } from './connector';
@@ -162,12 +162,14 @@ function restingPacket(f: Frame, pos: Point | undefined): ScenePacket | null {
 
 /**
  * One level, with the boxes in `open` expanded in place as frames round
- * their children (render/expand.ts).
+ * their children (render/expand.ts). `layout` is layoutOpen's result for
+ * the same inputs, when the caller already has it cached.
  */
 export function buildScene(
   board: Board, h: Hierarchy, focus: FocusId, frame?: Frame, progress = 1, running: readonly Frame[] = [], open: ReadonlySet<string> = NONE,
+  layout: OpenLayout = layoutOpen(h, focus, open),
 ): Scene {
-  const laid = layoutOpen(h, focus, open).boxes;
+  const laid = layout.boxes;
   const rects = new Map(laid.map((b) => [b.id, b.rect] as const));
   const frames = new Map(laid.flatMap((b) => (b.frame ? [[b.id, b.frame] as const] : [])));
   // Icon style shrinks a box to its icon; a frame stays the frame.

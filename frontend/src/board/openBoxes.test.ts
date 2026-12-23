@@ -19,3 +19,23 @@ describe('createOpenBoxes', () => {
       dispose();
     }));
 });
+
+describe('createOpenBoxes: origins', () => {
+  const cases: { name: string; steps: (o: ReturnType<typeof createOpenBoxes>) => void; want: Record<string, { x: number; y: number }> }[] = [
+    { name: 'opening pins the origin given', steps: (o) => o.toggle('a', { x: 5, y: 7 }), want: { a: { x: 5, y: 7 } } },
+    { name: 'a box opened with none pins nothing', steps: (o) => o.toggle('a'), want: {} },
+    { name: 'closing forgets it', steps: (o) => { o.toggle('a', { x: 5, y: 7 }); o.toggle('a'); }, want: {} },
+    {
+      name: 'opening again pins the new one',
+      steps: (o) => { o.toggle('a', { x: 5, y: 7 }); o.toggle('a'); o.toggle('a', { x: 1, y: 2 }); },
+      want: { a: { x: 1, y: 2 } },
+    },
+  ];
+  it.each(cases)('$name', ({ steps, want }) =>
+    createRoot((dispose) => {
+      const o = createOpenBoxes();
+      steps(o);
+      expect(Object.fromEntries(o.origins())).toEqual(want);
+      dispose();
+    }));
+});
