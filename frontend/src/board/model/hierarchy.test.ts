@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ancestorsOf, buildHierarchy, childrenOf, clampLevel, externalRepresentative, hasChildren,
-  isUnder, pathTo, representative, subtreeIds, type FocusId,
+  isUnder, pathTo, representative, representativeOpen, subtreeIds, type FocusId,
 } from './hierarchy';
 import { fixtureBoard } from './fixtures';
 import type { C4Level } from '../../types';
@@ -74,6 +74,20 @@ describe('representative', () => {
   ];
   it.each(cases)('$id in $focus → $want', ({ id, focus, want }) => {
     expect(representative(h, id, focus)).toBe(want);
+  });
+});
+
+describe('representativeOpen', () => {
+  const cases: { name: string; id: string; focus: FocusId; open: string[]; want: string | null }[] = [
+    { name: 'nothing open is representative', id: 'ctrl', focus: null, open: [], want: 'shop' },
+    { name: 'an open box shows its child', id: 'ctrl', focus: null, open: ['shop'], want: 'api' },
+    { name: 'open all the way down', id: 'ctrl', focus: null, open: ['shop', 'api'], want: 'ctrl' },
+    { name: 'an open box under a closed one is not on screen', id: 'ctrl', focus: null, open: ['api'], want: 'shop' },
+    { name: 'the element itself, open or not', id: 'api', focus: null, open: ['shop', 'api'], want: 'api' },
+    { name: 'outside the focus', id: 'web', focus: 'shop', open: ['shop'], want: null },
+  ];
+  it.each(cases)('$name', ({ id, focus, open, want }) => {
+    expect(representativeOpen(h, id, focus, new Set(open))).toBe(want);
   });
 });
 

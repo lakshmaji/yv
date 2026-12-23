@@ -543,3 +543,16 @@ body.fullscreen .board-side, body.fullscreen .inspector { padding-top: 32px; }
 .tool-hint { margin: 0; padding: 3px 8px; font-size: 11px; color: var(--muted); background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
 /* With the line tool every box is a place to start or end an arrow. */
 .board-canvas.tool-line .node-card, .board-canvas.tool-line .group-head { cursor: crosshair; }
+
+/* The right-click menu on a box (levels view): expand it in place, or collapse it. */
+.node-menu {
+  position: absolute; z-index: 30; min-width: 120px; padding: 4px;
+  display: flex; flex-direction: column;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .4);
+}
+.node-menu button {
+  text-align: left; padding: 5px 10px; border: 0; border-radius: 4px;
+  background: transparent; color: var(--text); font-size: 12px; cursor: pointer;
+}
+.node-menu button:hover, .node-menu button:focus-visible { background: var(--card); outline: none; }

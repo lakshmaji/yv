@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { anchorRect, buildBirdsEyeScene, buildScene, edgeLook, focusShowing, ICON_ANCHOR, type SceneEdge } from './scene';
+import { anchorRect, buildBirdsEyeScene, buildScene, focusShowing, ICON_ANCHOR, type SceneEdge } from './scene';
 import { buildHierarchy, type FocusId } from '../model/hierarchy';
 import { fixtureBoard } from '../model/fixtures';
 import type { Frame, FrameKind } from '../sim/trace';
-import type { Board, BoardRelation, BoardRoute, EdgeStyle } from '../../types';
+import type { Board, BoardRoute, EdgeStyle } from '../../types';
 import { protocolColor } from './colors';
 import { KIND_COLORS } from './boxColors';
 import { pointAlong, viaOf } from './route';
@@ -233,6 +233,48 @@ describe('other lanes in flight', () => {
   });
 });
 
+describe('expanded in place', () => {
+  const cases: { name: string; focus: FocusId; open: string[]; nodes: string[]; frames: [string, number][]; edges: string[] }[] = [
+    {
+      name: 'an open box shows its children and the arrows reach them', focus: null, open: ['shop'],
+      nodes: ['web', 'shop', 'api', 'db', 'idp'], frames: [['shop', 0]], edges: ['web->api', 'api->db', 'api->idp'],
+    },
+    {
+      name: 'open inside open', focus: null, open: ['shop', 'api'],
+      nodes: ['web', 'shop', 'api', 'ctrl', 'repo', 'db', 'idp'], frames: [['shop', 0], ['api', 1]],
+      edges: ['web->ctrl', 'ctrl->repo', 'repo->db', 'api->db', 'ctrl->idp'],
+    },
+    {
+      name: 'an open leaf is a box', focus: null, open: ['web'],
+      nodes: ['web', 'shop', 'idp'], frames: [], edges: ['web->shop', 'shop->idp'],
+    },
+  ];
+  it.each(cases)('$name', ({ focus, open, nodes, frames, edges }) => {
+    const s = buildScene(b, h, focus, undefined, 1, [], new Set(open));
+    expect(s.nodes.map((n) => n.id).sort()).toEqual([...nodes].sort());
+    expect(s.nodes.filter((n) => n.frame).map((n) => [n.id, n.frame?.depth])).toEqual(frames);
+    expect(s.edges.map((e) => e.key).sort()).toEqual([...edges].sort());
+  });
+
+  it('keeps the neighbours outside the grown frame', () => {
+    const s = buildScene(b, h, 'shop', undefined, 1, [], new Set(['api']));
+    const rect = (id: string) => s.nodes.find((n) => n.id === id)!.rect;
+    const inner = s.nodes.filter((n) => !n.ghost).map((n) => n.rect);
+    expect(rect('web').x + rect('web').w).toBeLessThan(Math.min(...inner.map((r) => r.x)));
+    expect(rect('idp').x).toBeGreaterThan(Math.max(...inner.map((r) => r.x + r.w)));
+  });
+
+  const packets: { name: string; open: string[]; here?: string; inside?: string }[] = [
+    { name: 'on the child it is at', open: ['shop', 'api'], here: 'ctrl' },
+    { name: 'in the deepest box on screen', open: ['shop'], inside: 'api' },
+  ];
+  it.each(packets)('the packet: $name', ({ open, here, inside }) => {
+    const s = buildScene(b, h, null, frame('arrive', 'ctrl'), 1, [], new Set(open));
+    expect(s.nodes.find((n) => n.packet === 'here')?.id).toBe(here);
+    expect(s.nodes.find((n) => n.packet === 'inside')?.id).toBe(inside);
+  });
+});
+
 describe('focusShowing', () => {
   const cases: { id: string; want: FocusId }[] = [
     { id: 'ctrl', want: 'api' },
@@ -363,18 +405,6 @@ describe('arrow handles', () => {
 
 const routeEdgeOf = (e: SceneEdge) => ({ a: e.edit!.a, b: e.edit!.b, route: { via: [{ x: 30, y: -50 }] } });
 
-describe('edgeLook', () => {
-  const r = (x: Partial<BoardRelation> = {}): BoardRelation => ({ id: 'r', from: 'a', to: 'b', ...x });
-  const cases: { name: string; rels: BoardRelation[]; async?: boolean; want: object }[] = [
-    { name: 'nothing set: thin, solid, a triangle at the end', rels: [r()], want: { width: 'thin', dash: 'solid', start: 'none', end: 'triangle' } },
-    { name: 'async: dashed', rels: [r()], async: true, want: { dash: 'dashed' } },
-    { name: 'its own style beats async', rels: [r({ strokeStyle: 'solid' })], async: true, want: { dash: 'solid' } },
-    { name: 'its own choices', rels: [r({ strokeWidth: 'extra', strokeStyle: 'dotted', startHead: 'dot', endHead: 'bar' })], want: { width: 'extra', dash: 'dotted', start: 'dot', end: 'bar' } },
-    { name: 'rolled up and agreeing', rels: [r({ strokeWidth: 'bold' }), r({ id: 's', strokeWidth: 'bold' })], want: { width: 'bold' } },
-    { name: 'rolled up and disagreeing: the default', rels: [r({ strokeWidth: 'bold' }), r({ id: 's' })], want: { width: 'thin' } },
-  ];
-  it.each(cases)('$name', ({ rels, async, want }) => expect(edgeLook(rels, !!async)).toMatchObject(want));
-});
 
 describe('an arrow with its own look', () => {
   const styled: Board = {

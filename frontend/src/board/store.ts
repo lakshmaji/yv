@@ -20,7 +20,10 @@ import { getEntry, instantiate } from './catalog/registry';
 import type { Point } from './render/geometry';
 import { newId } from './model/ids';
 import type { Scope } from './model/scope';
+import { createOpenBoxes } from './openBoxes';
+import { contentOrigin } from './render/expand';
 import { anchorBirdsEye, contentPoint } from './render/anchor';
+import type { Drop } from './render/drop';
 import { arrangeLevel } from './render/nested';
 import { focusShowing } from './render/scene';
 import { sampleBoard, type SampleId } from './sample';
@@ -68,12 +71,7 @@ export type Tool = 'select' | 'line';
 /** One level at a time, or every level at once as nested frames (rearrange only). */
 export type View = 'levels' | 'birdseye';
 
-/**
- * Where a drag from the palette was released. `at` is a world point on the
- * open level, or, in bird's-eye, a point inside the content of the frame
- * `parentId` (null: the board's top level), as `birdsEye` positions are.
- */
-export type Drop = { kind: 'level'; at: Point } | { kind: 'birdseye'; parentId: string | null; at: Point };
+export type { Drop } from './render/drop';
 
 export type BoardStore = ReturnType<typeof createBoardStore>;
 
@@ -103,6 +101,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       });
     };
     const [view, setView] = createSignal<View>('levels');
+    const openBoxes = createOpenBoxes();
     const [notice, setNotice] = createSignal<Notice | null>(null);
 
     const [trace, setTrace] = createSignal<Trace | null>(null);
@@ -173,6 +172,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       batch(() => {
         setFocus(null);
         setSelection(null);
+        openBoxes.clear();
         setTrace(null);
         setTimeline(initialTimeline());
         setActiveWorkflow(null);
@@ -340,9 +340,9 @@ export function createBoardStore(deps: BoardStoreDeps) {
       placementHint = f;
     };
     // Where a component dragged from the palette lands. The canvas turns a
-    // screen point into a drop, or null when the point is not over it: in the
-    // levels view a world point on the open level; in bird's-eye the frame
-    // under the pointer and the point inside that frame's content.
+    // screen point into a drop, or null when the point is not over it: the new
+    // card's top-left, in the levels view on the level under the pointer; in
+    // bird's-eye inside the content of the frame under the pointer.
     let dropPoint: (client: { clientX: number; clientY: number }) => Drop | null = () => null;
     const setDropPoint = (f: typeof dropPoint) => {
       dropPoint = f;
@@ -404,10 +404,8 @@ export function createBoardStore(deps: BoardStoreDeps) {
       const d = dropPoint(client);
       const b = board();
       if (!d || !b) return null;
-      // Centred on the pointer, as the box is the size of a new card.
-      const p = { x: d.at.x - 100, y: d.at.y - 48 };
-      if (d.kind === 'level') return placeIn(entryId, focus(), p);
-      return placeIn(entryId, d.parentId, freeSpot(b, d.parentId), p);
+      if (d.kind === 'level') return placeIn(entryId, d.parentId ?? focus(), d.at);
+      return placeIn(entryId, d.parentId, freeSpot(b, d.parentId), d.at);
     };
 
     // ── the user's own components ───────────────────────────────────────
@@ -676,7 +674,8 @@ export function createBoardStore(deps: BoardStoreDeps) {
       // actions
       refresh, open, close, create, createSample, rename, remove, importFile, exportCurrent,
       edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, transformIds,
-      drill, up, focusTo, arrangeOpenLevel,
+      drill, up, focusTo, arrangeOpenLevel, expanded: openBoxes.open, expandedOrigins: openBoxes.origins,
+      toggleExpanded: (id: string) => openBoxes.toggle(id, contentOrigin(hierarchy(), id)),
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
       canEditComponents: !!components,
       loadComponents, saveComponent, deleteComponent, pickComponentIcon, componentUsage,

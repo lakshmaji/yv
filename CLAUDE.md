@@ -362,6 +362,16 @@ namespace. A new bound type needs an alias there and a mirror in
   the canvas hands the store a `Drop` naming the innermost frame and the
   point inside its content (that is the new box's `birdsEye`), and its x/y
   are a free spot on its level (`freeSpot`), never derived from that point.
+- **A box expanded in place (levels view) is drawn where it is not stored**
+  (`render/expand.ts`): an open box becomes a frame round its children and
+  pushes the boxes beyond it aside, on screen only. A drag therefore starts
+  from `SceneNode.offset` (the stored x/y), never from `rect`, and a palette
+  drop maps back through `levelPoint`. Which boxes are open is view state in
+  the store (`openBoxes.ts`), never in the board file; bird's-eye ignores it.
+  An open frame keeps the content origin it was opened with: normalising to
+  the children's current top-left cancels a drag of the leftmost child. A
+  palette drop picks its level by the pointer but maps the card's top-left,
+  and a top-left inside a push gap snaps to a side of it (`unpush`).
 - **Arrows are polylines in every style** (`render/route.ts`): painting, the
   arrowhead, labels, hit-testing and a packet in flight all walk
   `SceneEdge.points`, never the a→b chord. Routing is cached by geometry

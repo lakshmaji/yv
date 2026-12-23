@@ -23,6 +23,17 @@ describe('rollUp', () => {
     expect([...r.externals].sort()).toEqual([...externals].sort());
   });
 
+  const open: { name: string; focus: FocusId; open: string[]; edges: string[]; externals: string[] }[] = [
+    { name: 'shop open at the root', focus: null, open: ['shop'], edges: ['web->api', 'api->db', 'api->idp'], externals: [] },
+    { name: 'shop and api open at the root', focus: null, open: ['shop', 'api'], edges: ['web->ctrl', 'ctrl->repo', 'repo->db', 'api->db', 'ctrl->idp'], externals: [] },
+    { name: 'api open inside shop', focus: 'shop', open: ['api'], edges: ['web->ctrl', 'ctrl->repo', 'repo->db', 'api->db', 'ctrl->idp'], externals: ['web', 'idp'] },
+  ];
+  it.each(open)('$name: arrows reach the children on screen', ({ focus, open, edges, externals }) => {
+    const r = rollUp(h, b.relations, focus, new Set(open));
+    expect(r.edges.map((e) => e.key).sort()).toEqual([...edges].sort());
+    expect([...r.externals].sort()).toEqual([...externals].sort());
+  });
+
   it('merges relations that collapse onto the same edge', () => {
     const shop = rollUp(h, b.relations, 'shop').edges.find((e) => e.key === 'api->db')!;
     expect(shop.relationIds.sort()).toEqual(['r-api-db', 'r-repo-db']);

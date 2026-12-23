@@ -12,11 +12,12 @@ import {
   dragSegment, insertCorner, moveCorner, spanAt, nearestSpan, routeOf,
   type EdgeEdit, type Pins,
 } from '../render/connector';
-import { center, contains, type Point } from '../render/geometry';
+import { CARD, dropAt } from '../render/drop';
+import { layoutOpen } from '../render/expand';
+import { center, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
 import { applyHighlight, highlightFor } from '../render/highlight';
 import { anchorBirdsEye } from '../render/anchor';
-import { FRAME } from '../render/nested';
 import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
 import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
@@ -27,12 +28,13 @@ import ArrowPanel from './ArrowPanel';
 import StylePanel from './StylePanel';
 import ToolStrip from './ToolStrip';
 import NodeCard from './NodeCard';
+import NodeMenu, { createNodeMenu } from './NodeMenu';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-export default function BoardCanvas() {
+export default function BoardCanvas(props: { active: () => boolean }) {
   const s = useBoard();
   const reduced = createReducedMotion();
   const renderMode = chooseRenderMode(document);
@@ -44,13 +46,18 @@ export default function BoardCanvas() {
   const [connect, setConnect] = createSignal<{ from: string; to: Point } | null>(null);
   let userMoved = false;
 
+  // The levels view's boxes, with what is open expanded in place. Its own memo
+  // so a replay, which rebuilds the scene every frame, does not lay it out again.
+  const levels = createMemo(() =>
+    s.view() === 'birdseye' ? null : layoutOpen(s.hierarchy(), s.focus(), s.expanded(), s.expandedOrigins()));
   const scene = createMemo(() => {
     const b = s.board();
     if (!b) return null;
     const f = s.frame() ?? undefined;
-    const sc = s.view() === 'birdseye'
+    const laid = levels();
+    const sc = !laid
       ? buildBirdsEyeScene(b, s.hierarchy(), f, progress(), s.lanesInFlight())
-      : buildScene(b, s.hierarchy(), s.focus(), f, progress(), s.lanesInFlight());
+      : buildScene(b, s.hierarchy(), s.focus(), f, progress(), s.lanesInFlight(), s.expanded(), laid);
     return applyHighlight(sc, highlightFor(sc, s.hierarchy(), s.selection()));
   });
   // The selected arrow's handles, in Edit mode, when it stands for one relation.
@@ -236,6 +243,7 @@ export default function BoardCanvas() {
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
+    nodeMenu.close();
     const r = host.getBoundingClientRect();
     setCamera((c) => zoomAt(c, { x: e.clientX - r.left, y: e.clientY - r.top }, Math.exp(-e.deltaY * 0.0015)));
     userMoved = true;
@@ -259,8 +267,18 @@ export default function BoardCanvas() {
       s.setSelection({ kind: 'element', id });
       return;
     }
-    if (s.mode() === 'edit' || !s.drill(id)) s.setSelection({ kind: 'element', id });
+    // An expanded box is already open where it is: a click on its strip selects it.
+    if (s.mode() === 'edit' || n.frame || !s.drill(id)) s.setSelection({ kind: 'element', id });
   };
+
+  // ── expand in place (levels view) ─────────────────────────────────────
+  const nodeMenu = createNodeMenu(
+    () => host,
+    (id) => { const n = nodeById().get(id); return !!n && !n.ghost && n.hasChildren; },
+    // Leaving the board tab too: the board stays mounted, hidden, and a menu
+    // left open there would swallow the next Escape meant for another view.
+    () => [s.view(), boardId(), s.focus(), props.active()],
+  );
 
   const onOpen = (id: string) => {
     if (s.view() === 'birdseye') return s.openFromBirdseye(id);
@@ -280,7 +298,9 @@ export default function BoardCanvas() {
     // Bird's-eye stores its own position, relative to the parent frame, and
     // leaves the levels view's x/y alone.
     const birdseye = s.view() === 'birdseye';
-    const origin = birdseye ? (n.offset ?? { x: 0, y: 0 }) : { x: n.rect.x, y: n.rect.y };
+    // Levels: the box's stored x/y on its own level, which is not where it is
+    // drawn when a box expanded in place has pushed it aside or holds it.
+    const origin = n.offset ?? { x: n.rect.x, y: n.rect.y };
     const key = `drag:${id}:${performance.now()}`;
     let moved = false;
     const move = (ev: PointerEvent) => {
@@ -395,25 +415,14 @@ export default function BoardCanvas() {
     const hit = document.elementFromPoint?.(c.clientX, c.clientY);
     const surface = hit?.closest('.board-surface');
     if (hit && !(surface && host.contains(surface))) return null;
-    const p = toWorld(c);
-    if (s.view() !== 'birdseye') return { kind: 'level', at: p };
-    // Bird's-eye: inside the innermost frame under the point (frames are
-    // drawn parents first, so the last hit is the deepest), at the point's
-    // place in that frame's content, which is what `birdsEye` stores.
-    const frame = (scene()?.nodes ?? []).filter((n) => n.frame && contains(n.rect, p)).pop();
-    if (!frame) return { kind: 'birdseye', parentId: null, at: p };
-    return {
-      kind: 'birdseye',
-      parentId: frame.id,
-      at: { x: p.x - frame.rect.x - FRAME.pad, y: p.y - frame.rect.y - FRAME.head - FRAME.pad },
-    };
+    return dropAt(levels(), scene(), toWorld(c));
   });
 
   // Where the palette's click-to-add puts things: the middle of the view.
   s.setPlacementHint(() => {
     const v = size();
     const p = screenToWorld(camera(), { x: v.w / 2, y: v.h / 2 });
-    return { x: p.x - 100 + Math.round(Math.random() * 40), y: p.y - 48 + Math.round(Math.random() * 40) };
+    return { x: p.x - CARD.w / 2 + Math.round(Math.random() * 40), y: p.y - CARD.h / 2 + Math.round(Math.random() * 40) };
   });
 
   const surface = renderMode === 'html-in-canvas' ? HtmlInCanvasSurface : DomOverlaySurface;
@@ -457,6 +466,7 @@ export default function BoardCanvas() {
                       onOpen={onOpen}
                       onDragStart={onDragStart}
                       onConnectStart={onConnectStart}
+                      onMenu={s.view() === 'levels' ? nodeMenu.onMenu : undefined}
                     />
                   )}
                 </Show>
@@ -477,6 +487,17 @@ export default function BoardCanvas() {
               )}
             </Show>
           </>
+        )}
+      </Show>
+      <Show when={nodeMenu.menu()}>
+        {(m) => (
+          <NodeMenu
+            at={m().at}
+            within={() => host}
+            label={s.expanded().has(m().id) ? 'Collapse' : 'Expand'}
+            onPick={() => s.toggleExpanded(m().id)}
+            onClose={nodeMenu.close}
+          />
         )}
       </Show>
       <Show when={editing()}>

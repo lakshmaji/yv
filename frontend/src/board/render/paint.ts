@@ -5,7 +5,8 @@ import type { Camera } from './camera';
 import type { Point } from './geometry';
 import { pointAlong } from './route';
 import type { ArrowHead } from '../../types';
-import type { EdgeLook, Scene, SceneEdge, ScenePacket } from './scene';
+import type { EdgeLook } from './edgeLook';
+import type { Scene, SceneEdge, ScenePacket } from './scene';
 
 export interface PaintTheme {
   edge: string;

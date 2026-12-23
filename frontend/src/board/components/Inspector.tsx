@@ -138,7 +138,9 @@ function RelationInspector(p: { id: string }) {
   const siblings = createMemo(() => {
     const b = s.board();
     if (!b) return [];
-    const edge = rollUp(s.hierarchy(), b.relations, s.focus()).edges.find((e) => e.relationIds.includes(p.id));
+    // As the levels view draws it: a box expanded in place splits its arrows.
+    const open = s.view() === 'birdseye' ? undefined : s.expanded();
+    const edge = rollUp(s.hierarchy(), b.relations, s.focus(), open).edges.find((e) => e.relationIds.includes(p.id));
     return (edge?.relationIds ?? []).filter((id) => id !== p.id);
   });
   const key = (f: string) => `rel:${p.id}:${f}`;

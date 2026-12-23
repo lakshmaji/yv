@@ -3,7 +3,9 @@
 // contain its endpoints — the standard C4 roll-up — and relations whose
 // endpoints collapse into the same box disappear into it.
 import type { BoardRelation } from '../../types';
-import { externalRepresentative, representative, type FocusId, type Hierarchy } from './hierarchy';
+import { externalRepresentative, representativeOpen, type FocusId, type Hierarchy } from './hierarchy';
+
+const NONE: ReadonlySet<string> = new Set();
 
 export interface VisibleEdge {
   key: string;
@@ -23,13 +25,17 @@ export interface RolledUp {
   externals: string[];
 }
 
-export function rollUp(h: Hierarchy, relations: readonly BoardRelation[], focus: FocusId): RolledUp {
+/**
+ * The arrows drawn looking inside focus. `open` holds the boxes expanded in
+ * place: a relation into one is drawn to the child that holds its end.
+ */
+export function rollUp(h: Hierarchy, relations: readonly BoardRelation[], focus: FocusId, open: ReadonlySet<string> = NONE): RolledUp {
   const edges = new Map<string, VisibleEdge>();
   const externals = new Set<string>();
 
   for (const r of relations) {
-    let a = representative(h, r.from, focus);
-    let b = representative(h, r.to, focus);
+    let a = representativeOpen(h, r.from, focus, open);
+    let b = representativeOpen(h, r.to, focus, open);
     let external = false;
     if (a === null && b === null) continue;
     if (a === null) {
