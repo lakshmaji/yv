@@ -51,8 +51,9 @@ breadcrumbs and `Esc` go back up.
   where it is, as a frame round its children laid out as on their own level,
   and the boxes beyond it move aside on screen to make room. Open as many as
   you like, one at a time — a child inside an open box can be expanded too —
-  and right-click again to collapse. Arrows go to the child they really end
-  at. In Edit mode the children can be dragged and connected as on their own
+  and right-click again to collapse. An arrow goes to the deepest box you can
+  see that holds its end: the child itself, or the collapsed box it sits in.
+  In Edit mode the children can be dragged and connected as on their own
   level, and a component dropped on an open box goes inside it. What is open
   is not saved in the board, and bird's-eye is unchanged.
 - **Arrange.** The toolbar's Arrange menu picks a layout (grid, or layered
