@@ -15,6 +15,7 @@ const ARROW_CHOICES: { value: EdgeStyle; label: string; title: string }[] = [
   { value: 'straight', label: 'Straight', title: 'Border to border' },
   { value: 'orthogonal', label: 'Bent', title: 'Horizontal and vertical runs that go round boxes' },
   { value: 'curved', label: 'Curved', title: 'Smooth curves leaving each box square' },
+  { value: 'bus', label: 'Bus', title: 'Bent, with the arrows into one box sharing a trunk, then fanning out to their own ports' },
 ];
 
 /** Whether `el` is rendered: neither it nor an ancestor is display: none. */
@@ -81,6 +82,10 @@ export default function ArrangeMenu() {
           <div class="arrange-actions">
             <button class="text-btn" disabled={s.view() !== 'levels'} onClick={() => s.arrangeOpenLevel()}
               title="Lay out the open level this way (undoable)">Arrange this level</button>
+            <button class="text-btn" onClick={() => void s.autoArrange()}
+              title={s.view() === 'levels'
+                ? 'Lay out the open level, and every box expanded in place, with ELK (undoable)'
+                : 'Lay out every level at once with ELK, nested (undoable)'}>Auto arrange</button>
             <button class="text-btn" disabled={!moved()} onClick={() => s.edit({ type: 'resetBirdsEye' })}
               title="Forget every box dragged in the bird's-eye view">Reset dragged boxes</button>
           </div>

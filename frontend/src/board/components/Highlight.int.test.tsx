@@ -301,7 +301,7 @@ describe('drawing an arrow by hand', () => {
     store.setMode('edit');
     store.setView('birdseye');
     store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
-    const label = { straight: 'Straight', curved: 'Curved', orthogonal: 'Elbow' }[style];
+    const label = { straight: 'Straight', curved: 'Curved', orthogonal: 'Elbow', bus: 'Bus' }[style];
     fireEvent.click(screen.getByRole('radio', { name: `Arrow type: ${label}` }));
     expect(drawn().edit!.style).toBe(style);
     check();

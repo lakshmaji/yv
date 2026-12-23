@@ -138,6 +138,22 @@ describe('migrations', () => {
     await db.close();
   });
 
+  it('upgrades a v11 database: a board keeps its arrows and may draw them as buses', async () => {
+    const db = new PGlite();
+    await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
+    for (const m of migrations.filter((m) => m.version <= 11)) await db.exec(m.sql);
+    await db.query(`INSERT INTO schema_version (version) SELECT generate_series(1, 11)`);
+    await db.query(`INSERT INTO boards (id, name, edge_style) VALUES ('b', 'B', 'curved')`);
+    await expect(db.query(`UPDATE boards SET edge_style = 'bus'`)).rejects.toThrow();
+
+    await expect(migrate(db)).resolves.toBe(latestVersion);
+    expect((await db.query(`SELECT edge_style FROM boards`)).rows).toEqual([{ edge_style: 'curved' }]);
+    await db.query(`UPDATE boards SET edge_style = 'bus'`);
+    expect((await db.query(`SELECT edge_style FROM boards`)).rows).toEqual([{ edge_style: 'bus' }]);
+    await expect(db.query(`UPDATE boards SET edge_style = 'zigzag'`)).rejects.toThrow();
+    await db.close();
+  });
+
   it('versions are 1..n with no gaps', () => {
     expect(migrations.map((m) => m.version)).toEqual(migrations.map((_, i) => i + 1));
   });

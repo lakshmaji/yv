@@ -99,6 +99,7 @@ describe('Arrange menu', () => {
   const arrows: { label: string; want: EdgeStyle | undefined }[] = [
     { label: 'Bent', want: 'orthogonal' },
     { label: 'Curved', want: 'curved' },
+    { label: 'Bus', want: 'bus' },
     { label: 'Straight', want: undefined },
   ];
   it.each(arrows)('arrows $label are saved with the board', async ({ label, want }) => {
@@ -133,6 +134,29 @@ describe('Arrange menu', () => {
   it("Arrange this level is for the levels view; bird's-eye has its own layout", () => {
     store.setView('birdseye');
     expect((within(openMenu()).getByRole('button', { name: 'Arrange this level' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  const autos: { name: string; view: 'levels' | 'birdseye'; changed: () => unknown }[] = [
+    { name: 'the open level’s x/y in the levels view', view: 'levels', changed: () => store.board()!.elements.filter((e) => !e.parentId).map((e) => [e.id, e.x, e.y]) },
+    { name: "every box's place in bird's-eye", view: 'birdseye', changed: () => store.board()!.elements.map((e) => [e.id, e.birdsEye]) },
+  ];
+  it.each(autos)('Auto arrange (ELK) lays out $name, as one undo', async ({ view, changed }) => {
+    store.setView(view);
+    const before = changed();
+    fireEvent.click(within(openMenu()).getByRole('button', { name: 'Auto arrange' }));
+    await waitFor(() => expect(changed()).not.toEqual(before));
+    store.undo();
+    expect(changed()).toEqual(before);
+  });
+
+  it('Auto arrange drops its layout when the board changed while ELK worked', async () => {
+    const top = () => store.board()!.elements.filter((e) => !e.parentId).map((e) => [e.id, e.x, e.y]);
+    const done = store.autoArrange();
+    store.edit({ type: 'moveElement', id: 'shop', x: 5, y: 5 });
+    const moved = top();
+    await done;
+    expect(top()).toEqual(moved);
+    expect(store.notice()?.text).toMatch(/changed while it was being arranged/);
   });
 
   it('Reset dragged boxes is off until something was dragged', () => {

@@ -58,9 +58,13 @@ breadcrumbs and `Esc` go back up.
   is not saved in the board, and bird's-eye is unchanged.
 - **Arrange.** The toolbar's Arrange menu picks a layout (grid, or layered
   left-to-right / top-to-bottom so callers come before what they call), can
-  lay the open level out that way, and resets dragged boxes. Arrows can be
-  straight, bent (right angles round the boxes, parallel runs spread apart)
-  or curved, coloured by protocol family with a key in the corner; any
+  lay the open level out that way, and resets dragged boxes. **Auto
+  arrange** lays out what is on screen with ELK (the Eclipse Layout Kernel),
+  in one undoable step: in the level view the open level and the inside of
+  every box expanded in place, in bird's-eye every level at once, nested. Arrows can be
+  straight, bent (right angles round the boxes, parallel runs spread apart),
+  curved, or a bus (bent, with every arrow into one box sharing a trunk and
+  fanning out to its own port, so a busy box reads as one bundle), coloured by protocol family with a key in the corner; any
   connection can take its own colour in the inspector. In Edit mode an
   arrow can be drawn by hand, the way diagram editors do it: press its line
   and drag it; a selected arrow shows a handle on each run (bent arrows) or

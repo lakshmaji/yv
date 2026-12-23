@@ -362,6 +362,15 @@ namespace. A new bound type needs an alias there and a mirror in
   the canvas hands the store a `Drop` naming the innermost frame and the
   point inside its content (that is the new box's `birdsEye`), and its x/y
   are a free spot on its level (`freeSpot`), never derived from that point.
+- **`bus` arrows are bent arrows that share a trunk on purpose**
+  (`render/bus.ts`): they are kept out of `nudge` (which would spread the
+  trunk apart again), an arrow that cannot join a bus falls back to the bent
+  route, and `editOf` hands a bus arrow to the editor as `orthogonal`, so
+  dragging a run makes that one arrow hand-drawn and it leaves the bus.
+- **Auto arrange (ELK) is an action, never a layout preset**: ELK is async
+  and loaded on demand (`autoArrange.ts`), the scene is built every frame.
+  It writes x/y per level, flat (an expanded box already pushes its
+  neighbours), or `birdsEye` from one nested graph.
 - **A box expanded in place (levels view) is drawn where it is not stored**
   (`render/expand.ts`): an open box becomes a frame round its children and
   pushes the boxes beyond it aside, on screen only. A drag therefore starts

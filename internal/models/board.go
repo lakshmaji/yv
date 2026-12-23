@@ -25,7 +25,8 @@ type Board struct {
 	// (columns or rows that follow the connections).
 	Layout string `json:"layout,omitempty"`
 	// EdgeStyle is how connections are drawn: "" or "straight", "orthogonal"
-	// (right-angle bends around boxes) or "curved".
+	// (right-angle bends around boxes), "curved" or "bus" (right-angle bends,
+	// the arrows into one box sharing a trunk).
 	EdgeStyle string `json:"edgeStyle,omitempty"`
 	// EdgeColors is "" or "protocol" (each protocol its own colour, unless a
 	// relation sets one) or "plain" (only relations that set a colour).
@@ -111,7 +112,7 @@ type BoardRelation struct {
 	// or "dotted".
 	StrokeStyle string `json:"strokeStyle,omitempty"`
 	// EdgeStyle is this arrow's shape, overriding the board's: "",
-	// "straight", "orthogonal" or "curved".
+	// "straight", "orthogonal", "curved" or "bus".
 	EdgeStyle string `json:"edgeStyle,omitempty"`
 	// StartHead and EndHead are what each end is drawn with: "none",
 	// "arrow", "triangle", "dot" or "bar". Empty is none at the start and

@@ -275,6 +275,35 @@ describe('expanded in place', () => {
   });
 });
 
+describe('bus arrows', () => {
+  const bus: Board = {
+    id: 'bus', name: 'Bus', version: 1, edgeStyle: 'bus',
+    elements: [
+      { id: 's1', level: 'context', name: 'S1', x: 0, y: 0 },
+      { id: 's3', level: 'context', name: 'S3', x: 0, y: 240 },
+      { id: 't', level: 'context', name: 'T', x: 400, y: 100 },
+    ],
+    relations: [{ id: 'a', from: 's1', to: 't' }, { id: 'b', from: 's3', to: 't' }],
+  };
+  it('share a trunk into the box, are drawn round and edited as bent arrows', () => {
+    const s = buildScene(bus, buildHierarchy(bus.elements), null);
+    const edge = (from: string) => s.edges.find((e) => e.from === from)!;
+    expect(edge('s1').points).toEqual([{ x: 200, y: 48 }, { x: 300, y: 48 }, { x: 300, y: 132 }, { x: 400, y: 132 }]);
+    expect(edge('s3').points).toEqual([{ x: 200, y: 288 }, { x: 300, y: 288 }, { x: 300, y: 164 }, { x: 400, y: 164 }]);
+    expect(edge('s1').look.round).toBe(true);
+    expect(edge('s1').edit?.style).toBe('orthogonal');
+  });
+
+  it('an arrow drawn by hand leaves the bus', () => {
+    const drawn = { ...bus, relations: [bus.relations[0], { ...bus.relations[1], route: { via: [{ x: 50, y: 120 }] } }] };
+    const s = buildScene(drawn, buildHierarchy(drawn.elements), null);
+    const s3 = s.edges.find((e) => e.from === 's3')!.points;
+    // Through its corner (the boxes' midpoint plus the offset), not the trunk.
+    expect(s3).toContainEqual({ x: 350, y: 338 });
+    expect(s3.some((p) => p.x === 300)).toBe(false);
+  });
+});
+
 describe('focusShowing', () => {
   const cases: { id: string; want: FocusId }[] = [
     { id: 'ctrl', want: 'api' },

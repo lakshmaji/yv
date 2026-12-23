@@ -34,6 +34,29 @@ func TestValidateAcceptsValidBoard(t *testing.T) {
 	}
 }
 
+func TestValidateAcceptsEveryEdgeStyle(t *testing.T) {
+	tests := []struct {
+		name  string
+		style string
+	}{
+		{"unset", ""},
+		{"straight", "straight"},
+		{"orthogonal", "orthogonal"},
+		{"curved", "curved"},
+		{"bus", "bus"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := validBoard()
+			b.EdgeStyle = tc.style
+			b.Relations[0].EdgeStyle = tc.style
+			if errs := Validate(&b); errs != nil {
+				t.Fatalf("Validate(edgeStyle %q) = %v, want nil", tc.style, errs)
+			}
+		})
+	}
+}
+
 func TestValidateRejects(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -82,7 +105,7 @@ func TestValidateRejects(t *testing.T) {
 		{"stroke width by number", func(b *models.Board) { b.Relations[0].StrokeWidth = "3" }, `strokeWidth "3" must be one of bold, extra`},
 		{"stroke width thin is the default, not a value", func(b *models.Board) { b.Relations[0].StrokeWidth = "thin" }, `strokeWidth "thin"`},
 		{"stroke style css", func(b *models.Board) { b.Relations[0].StrokeStyle = "dashed;x" }, `strokeStyle "dashed;x"`},
-		{"arrow edge style unknown", func(b *models.Board) { b.Relations[0].EdgeStyle = "zigzag" }, `edgeStyle "zigzag" must be one of straight, orthogonal, curved`},
+		{"arrow edge style unknown", func(b *models.Board) { b.Relations[0].EdgeStyle = "zigzag" }, `edgeStyle "zigzag" must be one of straight, orthogonal, curved, bus`},
 		{"start head unknown", func(b *models.Board) { b.Relations[0].StartHead = "diamond" }, `startHead "diamond"`},
 		{"end head upper case", func(b *models.Board) { b.Relations[0].EndHead = "Arrow" }, `endHead "Arrow"`},
 		{"workflow entry ghost", func(b *models.Board) { b.Workflows[0].Entry = "ghost" }, `entry "ghost"`},
