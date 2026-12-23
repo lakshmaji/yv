@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardElement } from '../../types';
 import { buildHierarchy, type FocusId } from '../model/hierarchy';
-import { layoutOpen, levelPoint } from './expand';
+import { contentOrigin, layoutOpen, levelPoint } from './expand';
 import type { Rect } from './geometry';
 
 // Every box 200×96 (the default size).
@@ -88,6 +88,56 @@ describe('levelPoint', () => {
     { name: 'inside an open frame', open: ['shop'], p: { x: 680, y: 64 }, want: { parentId: 'shop', at: { x: 360, y: 10 } } },
     { name: 'pushed inside an open frame', open: ['shop', 'api'], p: { x: 700, y: 64 }, want: { parentId: 'shop', at: { x: 340, y: 10 } } },
     { name: 'the deepest frame', open: ['shop', 'api'], p: { x: 345, y: 270 }, want: { parentId: 'api', at: { x: 5, y: 162 } } },
+    // shop's push opens x 500–840 and y 96–170, where nothing stored is drawn.
+    { name: 'early in a gap: its near side', open: ['shop'], p: { x: 600, y: 252 }, want: { parentId: null, at: { x: 499, y: 178 } } },
+    { name: 'late in a gap: its far side', open: ['shop'], p: { x: 800, y: 252 }, want: { parentId: null, at: { x: 500, y: 178 } } },
+    { name: 'in both gaps', open: ['shop'], p: { x: 900, y: 160 }, want: { parentId: null, at: { x: 560, y: 96 } } },
   ];
   it.each(cases)('$name', ({ open, p, want }) => expect(levelPoint(layoutOpen(h, null, new Set(open)), p)).toEqual(want));
+});
+
+describe('layoutOpen: a frame keeps the origin it was opened with', () => {
+  // shop (300,0) holds its children as stored below; opened with them at (0,0).
+  const inShop = (kids: BoardElement[]) => buildHierarchy([at('shop', 300, 0), ...kids]);
+  const pinned = new Map([['shop', { x: 0, y: 0 }]]);
+  const cases: { name: string; kids: BoardElement[]; origins?: Map<string, { x: number; y: number }>; want: Record<string, Rect> }[] = [
+    {
+      name: 'an only child dragged by (50,20) moves by (50,20)',
+      kids: [at('api', 50, 20, 'shop')], origins: pinned,
+      want: { shop: r(300, 0, 290, 190), api: r(370, 74) },
+    },
+    {
+      name: 'the leftmost child dragged right moves; its sibling stays',
+      kids: [at('api', 50, 0, 'shop'), at('db', 300, 0, 'shop')], origins: pinned,
+      want: { shop: r(300, 0, 540, 170), api: r(370, 54), db: r(620, 54) },
+    },
+    {
+      name: 'the topmost child dragged down moves; its sibling stays',
+      kids: [at('api', 0, 20, 'shop'), at('db', 300, 40, 'shop')], origins: pinned,
+      want: { shop: r(300, 0, 540, 210), api: r(320, 74), db: r(620, 94) },
+    },
+    {
+      name: 'dragged past the pinned corner, the frame grows round it',
+      kids: [at('api', -30, 0, 'shop')], origins: pinned,
+      want: { shop: r(300, 0, 240, 170), api: r(320, 54) },
+    },
+    {
+      name: 'no pin: the content starts at its top-left',
+      kids: [at('api', 50, 20, 'shop')],
+      want: { shop: r(300, 0, 240, 170), api: r(320, 54) },
+    },
+  ];
+  it.each(cases)('$name', ({ kids, origins, want }) => {
+    const got = layoutOpen(inShop(kids), null, new Set(['shop']), origins).boxes;
+    expect(Object.fromEntries(got.map((b) => [b.id, b.rect]))).toEqual(want);
+  });
+});
+
+describe('contentOrigin', () => {
+  const cases: { name: string; id: string; want: { x: number; y: number } | null }[] = [
+    { name: 'the top-left of its children', id: 'shop', want: { x: 0, y: 0 } },
+    { name: 'across children apart on both axes', id: 'api', want: { x: 0, y: 0 } },
+    { name: 'a leaf has none', id: 'ctrl', want: null },
+  ];
+  it.each(cases)('$name', ({ id, want }) => expect(contentOrigin(h, id)).toEqual(want));
 });

@@ -377,6 +377,10 @@ namespace. A new bound type needs an alias there and a mirror in
   from `SceneNode.offset` (the stored x/y), never from `rect`, and a palette
   drop maps back through `levelPoint`. Which boxes are open is view state in
   the store (`openBoxes.ts`), never in the board file; bird's-eye ignores it.
+  An open frame keeps the content origin it was opened with: normalising to
+  the children's current top-left cancels a drag of the leftmost child. A
+  palette drop picks its level by the pointer but maps the card's top-left,
+  and a top-left inside a push gap snaps to a side of it (`unpush`).
 - **Arrows are polylines in every style** (`render/route.ts`): painting, the
   arrowhead, labels, hit-testing and a packet in flight all walk
   `SceneEdge.points`, never the a→b chord. Routing is cached by geometry

@@ -102,7 +102,7 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
               </div>
             }
           >
-            <BoardCanvas />
+            <BoardCanvas active={p.active} />
             <Show when={!panels.collapsed('bottom')}>
               <ReplayDock />
             </Show>

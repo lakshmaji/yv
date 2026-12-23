@@ -184,21 +184,21 @@ describe('placing catalog components', () => {
     drop: Drop | null;
     want: { parentId?: string; x?: number; y?: number; birdsEye?: { x: number; y: number } } | null;
   }[] = [
-    { name: 'on the open level, centred on the point', drop: { kind: 'level', at: { x: 500, y: 300 } }, want: { x: 400, y: 252 } },
+    { name: 'on the open level, at the point', drop: { kind: 'level', at: { x: 400, y: 252 } }, want: { x: 400, y: 252 } },
     {
       name: "bird's-eye, on the board: the top level, drawn where it was dropped",
-      drop: { kind: 'birdseye', parentId: null, at: { x: 300, y: 200 } },
+      drop: { kind: 'birdseye', parentId: null, at: { x: 200, y: 152 } },
       want: { x: 40, y: 40, birdsEye: { x: 200, y: 152 } },
     },
     {
       name: "bird's-eye, near a frame's corner: never outside its content",
-      drop: { kind: 'birdseye', parentId: null, at: { x: 50, y: 20 } },
+      drop: { kind: 'birdseye', parentId: null, at: { x: -50, y: -28 } },
       want: { birdsEye: { x: 0, y: 0 } },
     },
     {
       name: "bird's-eye, on a frame: inside it, beside its children on their level",
       sample: true,
-      drop: { kind: 'birdseye', parentId: 'eks', at: { x: 160, y: 90 } },
+      drop: { kind: 'birdseye', parentId: 'eks', at: { x: 60, y: 42 } },
       want: { parentId: 'eks', birdsEye: { x: 60, y: 42 } },
     },
     { name: 'a drop the canvas refuses adds nothing', drop: null, want: null },
