@@ -28,6 +28,8 @@ export function createNodeMenu(host: () => HTMLElement, offered: (id: string) =>
 export interface NodeMenuProps {
   /** Top-left, in the canvas's own pixels. */
   at: Point;
+  /** The canvas, which clips what overflows it: the menu stays inside. */
+  within: () => HTMLElement;
   label: string;
   onPick: () => void;
   onClose: () => void;
@@ -35,7 +37,14 @@ export interface NodeMenuProps {
 
 export default function NodeMenu(p: NodeMenuProps) {
   let el!: HTMLDivElement;
+  // How far the menu may go before it would hang off the canvas's right and
+  // bottom edges; measured once it is drawn.
+  const [room, setRoom] = createSignal({ x: Infinity, y: Infinity });
+  const at = () => ({ x: Math.max(0, Math.min(p.at.x, room().x)), y: Math.max(0, Math.min(p.at.y, room().y)) });
   onMount(() => {
+    const area = p.within().getBoundingClientRect();
+    const own = el.getBoundingClientRect();
+    if (area.width && area.height) setRoom({ x: area.width - own.width, y: area.height - own.height });
     el.querySelector('button')?.focus();
     // A press anywhere else closes it, the next right-click included, which
     // then opens its own.
@@ -62,7 +71,7 @@ export default function NodeMenu(p: NodeMenuProps) {
       class="node-menu"
       role="menu"
       ref={el}
-      style={{ left: `${p.at.x}px`, top: `${p.at.y}px` }}
+      style={{ left: `${at().x}px`, top: `${at().y}px` }}
       onContextMenu={(e) => e.preventDefault()}
     >
       <button

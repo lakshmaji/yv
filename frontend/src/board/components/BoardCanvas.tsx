@@ -34,7 +34,7 @@ import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-export default function BoardCanvas() {
+export default function BoardCanvas(props: { active: () => boolean }) {
   const s = useBoard();
   const reduced = createReducedMotion();
   const renderMode = chooseRenderMode(document);
@@ -275,7 +275,9 @@ export default function BoardCanvas() {
   const nodeMenu = createNodeMenu(
     () => host,
     (id) => { const n = nodeById().get(id); return !!n && !n.ghost && n.hasChildren; },
-    () => [s.view(), boardId(), s.focus()],
+    // Leaving the board tab too: the board stays mounted, hidden, and a menu
+    // left open there would swallow the next Escape meant for another view.
+    () => [s.view(), boardId(), s.focus(), props.active()],
   );
 
   const onOpen = (id: string) => {
@@ -491,6 +493,7 @@ export default function BoardCanvas() {
         {(m) => (
           <NodeMenu
             at={m().at}
+            within={() => host}
             label={s.expanded().has(m().id) ? 'Collapse' : 'Expand'}
             onPick={() => s.toggleExpanded(m().id)}
             onClose={nodeMenu.close}

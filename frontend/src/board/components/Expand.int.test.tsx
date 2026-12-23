@@ -3,6 +3,7 @@
 // jsdom has no layout, so the canvas measures 0×0 and the camera stays at
 // 1:1 from the canvas's corner: a client point is a world point.
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardElement } from '../../types';
 import { openBoardDb, type BoardDb } from '../db/client';
@@ -15,6 +16,8 @@ import { boardKeydown } from './keyboard';
 
 let db: BoardDb;
 let store: BoardStore;
+// Whether the board is the app's open tab.
+let setActive: (v: boolean) => void;
 
 // Every box 200×96.
 //
@@ -36,7 +39,9 @@ beforeEach(async () => {
     rerunDelayMs: 1,
   });
   await store.refresh();
-  render(() => <BoardWorkspace store={store} active={() => true} />);
+  const [active, set] = createSignal(true);
+  setActive = set;
+  render(() => <BoardWorkspace store={store} active={active} />);
   await store.create('Expand');
   for (const e of [at('web', 0, 0), at('shop', 300, 0), at('idp', 600, 0), at('api', 0, 0, 'shop'), at('db', 300, 0, 'shop'), at('ctrl', 0, 0, 'api')]) {
     store.edit({ type: 'addElement', element: e });
@@ -78,6 +83,7 @@ const layout = (w: number, h: number) =>
     const r = this.classList.contains('board-canvas') ? { left: 0, top: 0, width: w, height: h } : { left: 0, top: 0, width: 120, height: 30 };
     return { ...r, x: r.left, y: r.top, right: r.left + r.width, bottom: r.top + r.height, toJSON: () => r } as DOMRect;
   });
+const menuAt = () => ({ x: parseFloat(menu()!.style.left), y: parseFloat(menu()!.style.top) });
 const drag = (target: HTMLElement, dx: number, dy: number) => {
   fireEvent.pointerDown(target, { button: 0, clientX: 100, clientY: 100 });
   fireEvent.pointerMove(window, { clientX: 100 + dx / 2, clientY: 100 + dy / 2 });
@@ -116,6 +122,27 @@ describe('the right-click menu', () => {
     window.dispatchEvent(esc);
     expect(menu()).toBeNull();
     expect(store.focus()).toBe('shop');
+  });
+
+  it('closes when the app leaves the board tab, and leaves the next Escape alone', () => {
+    rightClick('shop');
+    expect(menu()).not.toBeNull();
+    setActive(false);
+    expect(menu()).toBeNull();
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    window.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(false);
+  });
+
+  const edges: { name: string; client: { x: number; y: number }; want: { x: number; y: number } }[] = [
+    { name: 'opens at the pointer when it fits', client: { x: 350, y: 20 }, want: { x: 350, y: 20 } },
+    { name: 'moves in from the right edge', client: { x: 790, y: 20 }, want: { x: 680, y: 20 } },
+    { name: 'moves up from the bottom edge', client: { x: 350, y: 290 }, want: { x: 350, y: 270 } },
+  ];
+  it.each(edges)('stays inside the canvas: $name', ({ client, want }) => {
+    layout(800, 300);
+    fireEvent.contextMenu(head('shop'), { button: 2, clientX: client.x, clientY: client.y });
+    expect(menuAt()).toEqual(want);
   });
 
   it('a press elsewhere closes it', () => {
@@ -225,5 +252,21 @@ describe('dropping beside an open box', () => {
     } finally {
       delete (document as { elementFromPoint?: unknown }).elementFromPoint;
     }
+  });
+});
+
+describe('the arrow inspector with a box expanded', () => {
+  it('lists only the relations the selected arrow draws', async () => {
+    store.edit({ type: 'addRelation', relation: { id: 'r2', from: 'db', to: 'ctrl' } });
+    store.edit({ type: 'addRelation', relation: { id: 'r3', from: 'db', to: 'api' } });
+    store.drill('shop');
+    store.setSelection({ kind: 'relation', id: 'r2' });
+    const text = () => document.querySelector('.inspector-body')?.textContent ?? '';
+    // With api closed, db→ctrl and db→api are one line into api.
+    await waitFor(() => expect(text()).toContain('This line also stands for: r3'));
+    expand('api');
+    store.setSelection({ kind: 'relation', id: 'r2' });
+    expect(text()).not.toContain('also stands for');
+    expect(text()).not.toContain('stands for several connections');
   });
 });
