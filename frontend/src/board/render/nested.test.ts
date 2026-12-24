@@ -239,6 +239,39 @@ describe('positions dragged in the bird\'s-eye view', () => {
     expect(c.y).toBe(208);
   });
 
+  // g holds b (200×96 at 0,0) and c (100×50 at 0,120); h follows it unpinned.
+  // Growing up or left is drawn over the gap before g and leaves h where it
+  // was; growing right or down still pushes it, as before.
+  type Layout = 'grid' | 'layered-lr' | 'layered-tb';
+  const follow: { name: string; layout: Layout; move: 'b' | 'c'; to: { x: number; y: number }; h: { x: number; y: number } }[] = [
+    { name: 'grid: unmoved', layout: 'grid', move: 'c', to: { x: 0, y: 120 }, h: { x: 280, y: 0 } },
+    { name: 'grid: left stays', layout: 'grid', move: 'c', to: { x: -70, y: 120 }, h: { x: 280, y: 0 } },
+    { name: 'grid: up stays', layout: 'grid', move: 'b', to: { x: 0, y: -60 }, h: { x: 280, y: 0 } },
+    { name: 'grid: right pushes', layout: 'grid', move: 'c', to: { x: 150, y: 120 }, h: { x: 330, y: 0 } },
+    { name: 'layered-lr: unmoved', layout: 'layered-lr', move: 'c', to: { x: 0, y: 120 }, h: { x: 70, y: 284 } },
+    { name: 'layered-lr: left stays', layout: 'layered-lr', move: 'c', to: { x: -70, y: 120 }, h: { x: 70, y: 284 } },
+    { name: 'layered-lr: up stays', layout: 'layered-lr', move: 'b', to: { x: 0, y: -60 }, h: { x: 70, y: 284 } },
+    { name: 'layered-lr: down pushes', layout: 'layered-lr', move: 'c', to: { x: 0, y: 200 }, h: { x: 70, y: 364 } },
+    { name: 'layered-tb: unmoved', layout: 'layered-tb', move: 'c', to: { x: 0, y: 120 }, h: { x: 280, y: 97 } },
+    { name: 'layered-tb: left stays', layout: 'layered-tb', move: 'c', to: { x: -70, y: 120 }, h: { x: 280, y: 97 } },
+    { name: 'layered-tb: up stays', layout: 'layered-tb', move: 'b', to: { x: 0, y: -60 }, h: { x: 280, y: 97 } },
+    { name: 'layered-tb: right pushes', layout: 'layered-tb', move: 'c', to: { x: 150, y: 120 }, h: { x: 330, y: 97 } },
+  ];
+  it.each(follow)('the box after a grown frame: $name', ({ layout, move, to, h }) => {
+    const at = { b: { x: 0, y: 0 }, c: { x: 0, y: 120 }, [move]: to };
+    const els = [
+      el('g', { x: 0, y: 0 }), el('h', { x: 400, y: 0, w: 100, h: 50 }),
+      el('b', { parentId: 'g', w: 200, h: 96, birdsEye: at.b }), el('c', { parentId: 'g', w: 100, h: 50, birdsEye: at.c }),
+    ];
+    const r = byId(layoutNested(buildHierarchy(els), { layout, relations: [] })).get('h')!.rect;
+    expect({ x: r.x, y: r.y }).toEqual(h);
+  });
+
+  it("a frame as wide as its own name keeps its right edge when a child goes left", () => {
+    const els = [el('g', { x: 0, y: 0, w: 600 }), el('c', { parentId: 'g', w: 100, h: 50, birdsEye: { x: -70, y: 0 } })];
+    expect(byId(nested(els)).get('g')!.rect).toEqual({ x: -70, y: 0, w: 670, h: 124 });
+  });
+
   it('a frame grows to hold a child dragged outward', () => {
     const els = [el('g'), el('c', { parentId: 'g', w: 100, h: 50, birdsEye: { x: 400, y: 300 } })];
     const g = byId(layoutNested(buildHierarchy(els))).get('g')!.rect;

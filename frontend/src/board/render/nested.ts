@@ -115,10 +115,14 @@ function placeLevel(h: Hierarchy, parent: FocusId, level: readonly BoardElement[
   // Every leaf has an empty level inside it; rolling every relation up to
   // nothing, once per leaf, is most of a layered layout's time.
   if (!level.length) return new Map<string, { x: number; y: number }>();
-  const size = new Map(boxes.map((b) => [b.id, b] as const));
+  // The presets space boxes by how far each reaches right of and below its
+  // slot: a frame grown up or left is drawn over the gap before it, and
+  // must not push the boxes after it along.
+  const reach = boxes.map((b) => ({ id: b.id, w: b.w + b.ox, h: b.h + b.oy }));
+  const size = new Map(reach.map((b) => [b.id, b] as const));
   let at: Map<string, { x: number; y: number }>;
   if (board.layout === 'layered-lr' || board.layout === 'layered-tb') {
-    at = layered(boxes, levelEdges(h, board.relations, parent), board.layout === 'layered-lr' ? 'lr' : 'tb', { layer: 3 * FRAME.gap, row: FRAME.gap });
+    at = layered(reach, levelEdges(h, board.relations, parent), board.layout === 'layered-lr' ? 'lr' : 'tb', { layer: 3 * FRAME.gap, row: FRAME.gap });
   } else {
     const stored = layoutLevel(level);
     const order = level.map((e) => ({ id: e.id, x: stored.get(e.id)!.x, y: stored.get(e.id)!.y, h: stored.get(e.id)!.h }));
@@ -154,8 +158,9 @@ function sizeOf(h: Hierarchy, e: BoardElement, guard: Set<string>, board: Arrang
   });
   return {
     id: e.id,
-    // Never narrower than the element itself, so a long name still fits its strip.
-    w: Math.max(own.w, x1 - x0 + 2 * FRAME.pad),
+    // Never narrower than the element itself, so a long name still fits its
+    // strip, measured from the slot: growing left must not pull the right edge in.
+    w: Math.max(own.w - x0, x1 - x0 + 2 * FRAME.pad),
     h: y1 - y0 + 2 * FRAME.pad + FRAME.head,
     ox: x0,
     oy: y0,
