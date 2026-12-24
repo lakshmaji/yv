@@ -188,7 +188,9 @@ children, and arranges them itself:
   `birdsEye`: `x`/`y` from the top-left of its parent frame's contents, or of
   the board at the top level. It may be negative: drag a box up or left past
   its frame's edge and the frame grows that way to hold it, just as it grows
-  right and down.
+  right and down. Growing up or left never pushes the boxes the layout put
+  after it; a frame that ends up narrower or shorter on its right or bottom
+  lets them close up.
   Boxes you have not moved stay where the layout puts them; **Arrange → Reset
   dragged boxes** hands them all back to it.
 - `edgeStyle: orthogonal` routes each connection with right-angle bends around

@@ -267,6 +267,18 @@ describe('positions dragged in the bird\'s-eye view', () => {
     expect({ x: r.x, y: r.y }).toEqual(h);
   });
 
+  // Nothing else holds g's right edge, so moving its only child left pulls
+  // that edge in from 240 to g's own 200 and h closes up: presets keep no
+  // memory of earlier places.
+  it('the box after a frame closes up when a drag pulls the frame in', () => {
+    const els = (c: { x: number; y: number }) => [
+      el('g', { x: 0, y: 0, w: 200 }), el('h', { x: 400, y: 0, w: 100, h: 50 }),
+      el('c', { parentId: 'g', w: 200, h: 96, birdsEye: c }),
+    ];
+    const hx = (c: { x: number; y: number }) => byId(nested(els(c))).get('h')!.rect.x;
+    expect([hx({ x: 0, y: 0 }), hx({ x: -70, y: 0 })]).toEqual([280, 240]);
+  });
+
   it("a frame as wide as its own name keeps its right edge when a child goes left", () => {
     const els = [el('g', { x: 0, y: 0, w: 600 }), el('c', { parentId: 'g', w: 100, h: 50, birdsEye: { x: -70, y: 0 } })];
     expect(byId(nested(els)).get('g')!.rect).toEqual({ x: -70, y: 0, w: 670, h: 124 });

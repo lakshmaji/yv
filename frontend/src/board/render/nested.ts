@@ -117,7 +117,9 @@ function placeLevel(h: Hierarchy, parent: FocusId, level: readonly BoardElement[
   if (!level.length) return new Map<string, { x: number; y: number }>();
   // The presets space boxes by how far each reaches right of and below its
   // slot: a frame grown up or left is drawn over the gap before it, and
-  // must not push the boxes after it along.
+  // must not push the boxes after it along. A drag that pulls that reach in
+  // (the only child moved left) lets the boxes after it close up, as any
+  // box that shrinks does: the presets keep no memory of earlier places.
   const reach = boxes.map((b) => ({ id: b.id, w: b.w + b.ox, h: b.h + b.oy }));
   const size = new Map(reach.map((b) => [b.id, b] as const));
   let at: Map<string, { x: number; y: number }>;
