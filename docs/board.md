@@ -186,7 +186,11 @@ children, and arranges them itself:
   every element in the bird's-eye view.
 - **Drag a box in the bird's-eye view** (Edit mode) and its position is kept as
   `birdsEye`: `x`/`y` from the top-left of its parent frame's contents, or of
-  the board at the top level, never negative. Its frame grows to hold it.
+  the board at the top level. It may be negative: drag a box up or left past
+  its frame's edge and the frame grows that way to hold it, just as it grows
+  right and down. Growing up or left never pushes the boxes the layout put
+  after it; a frame that ends up narrower or shorter on its right or bottom
+  lets them close up.
   Boxes you have not moved stay where the layout puts them; **Arrange → Reset
   dragged boxes** hands them all back to it.
 - `edgeStyle: orthogonal` routes each connection with right-angle bends around
@@ -344,8 +348,8 @@ element, a relation from an element to itself, an unknown op, a transform with
 neither ops nor a script, a malformed relation `group` or `color`, a `strokeWidth`, `strokeStyle`,
 `edgeStyle`, `startHead` or `endHead` that is not one of its values, an element
 `fill` or `stroke` that is not `#rgb`/`#rrggbb`, an unknown
-`layout`, `edgeStyle` or `edgeColors`, a `birdsEye` position below 0 or above
-1,000,000, a `route` with an unknown side, an `at` outside 0..1, more than 64
+`layout`, `edgeStyle` or `edgeColors`, a `birdsEye` position more than
+1,000,000 either way from 0, a `route` with an unknown side, an `at` outside 0..1, more than 64
 corners or a corner more than 1,000,000 from the middle, a `version` this
 build does not read, and a key this build does not know.
 

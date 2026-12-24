@@ -56,7 +56,7 @@ func TestDocumentedExample(t *testing.T) {
 			t.Errorf("%s: got parent %q level %q catalog %q", tc.id, e.ParentID, e.Level, e.CatalogID)
 		}
 	}
-	if p := b.Elements[el["mailer"]].BirdsEye; p == nil || p.X != 600 || p.Y != 0 {
+	if p := b.Elements[el["mailer"]].BirdsEye; p == nil || p.X != 600 || p.Y != -40 {
 		t.Errorf("mailer birdsEye: %+v", p)
 	}
 	api := b.Elements[el["api"]]

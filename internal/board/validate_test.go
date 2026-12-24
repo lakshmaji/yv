@@ -34,6 +34,31 @@ func TestValidateAcceptsValidBoard(t *testing.T) {
 	}
 }
 
+// Negative is above or left of the parent frame's content, which grows that
+// way to hold it: a box dragged up past its frame's top in the bird's-eye view.
+func TestValidateAcceptsBirdsEyeEitherSideOfZero(t *testing.T) {
+	tests := []struct {
+		name string
+		at   models.BoardPoint
+	}{
+		{"above and left", models.BoardPoint{X: -30, Y: -1}},
+		{"at the negative bound", models.BoardPoint{X: -1_000_000, Y: -1_000_000}},
+		{"at the positive bound", models.BoardPoint{X: 1_000_000, Y: 1_000_000}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, i := range []int{0, 1} { // top level and inside a frame
+				b := validBoard()
+				at := tc.at
+				b.Elements[i].BirdsEye = &at
+				if errs := Validate(&b); errs != nil {
+					t.Fatalf("Validate(element %d birdsEye %+v) = %v, want nil", i, tc.at, errs)
+				}
+			}
+		})
+	}
+}
+
 func TestValidateAcceptsEveryEdgeStyle(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -91,8 +116,9 @@ func TestValidateRejects(t *testing.T) {
 		{"colour name", func(b *models.Board) { b.Relations[0].Color = "red" }, `color "red"`},
 		{"colour with css", func(b *models.Board) { b.Relations[0].Color = "#fff;background:url(x)" }, `color "#fff;`},
 		{"colour too short", func(b *models.Board) { b.Relations[0].Color = "#ff" }, `color "#ff"`},
-		{"negative birds-eye", func(b *models.Board) { b.Elements[1].BirdsEye = &models.BoardPoint{X: -1, Y: 0} }, "birdsEye must be"},
 		{"huge birds-eye", func(b *models.Board) { b.Elements[1].BirdsEye = &models.BoardPoint{X: 0, Y: 2e6} }, "birdsEye must be"},
+		{"huge negative birds-eye", func(b *models.Board) { b.Elements[1].BirdsEye = &models.BoardPoint{X: -2e6, Y: 0} }, "birdsEye must be"},
+		{"birds-eye NaN", func(b *models.Board) { b.Elements[1].BirdsEye = &models.BoardPoint{X: 0, Y: math.NaN()} }, "birdsEye must be"},
 		{"route side unknown", func(b *models.Board) { b.Relations[0].Route.From.Side = "middle" }, `route.from.side "middle"`},
 		{"route at past the end", func(b *models.Board) { b.Relations[0].Route.To = &models.BoardPort{Side: "top", At: 1.5} }, "route.to.at must be"},
 		{"route at NaN", func(b *models.Board) { b.Relations[0].Route.From.At = math.NaN() }, "route.from.at must be"},

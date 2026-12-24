@@ -34,6 +34,8 @@ export interface SceneNode {
   frame?: { depth: number };
   /** What dragging changes: bird's-eye's top-left inside the parent frame, or the levels view's stored x/y. */
   offset?: { x: number; y: number };
+  /** Bird's-eye frames: the world point their children's offsets are measured from. */
+  content?: Point;
   /** Off the selection's highlight: drawn faded. */
   dim?: boolean;
   /** At an end of a highlighted arrow. */
@@ -347,7 +349,10 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
       error: !!frame?.error && here === b.id,
       offset: b.offset,
     };
-    if (b.group) node.frame = { depth: b.depth };
+    if (b.group) {
+      node.frame = { depth: b.depth };
+      node.content = b.content;
+    }
     const colors = boxColors(el, node.entry?.kind, b.group, !!board.fillComponents);
     if (colors.fill || colors.stroke) node.colors = colors;
     return node;

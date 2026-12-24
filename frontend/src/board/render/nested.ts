@@ -13,13 +13,16 @@
 //               relations between the level's boxes, rolled up to them.
 //
 // An element the user dragged here keeps where they left it: `birdsEye` is
-// its top-left inside its parent frame's content area (or on the board, at
-// the top level), and wins over the preset. The levels view's x/y are never
-// touched: the two arrangements are independent.
+// its slot inside its parent frame's content area (or on the board, at the
+// top level), and wins over the preset. It may be negative: a frame grows in
+// whichever direction holds its children, up and left as well as right and
+// down, so a box dragged above its siblings stays under the pointer and the
+// frame's top edge follows it. The levels view's x/y are never touched: the
+// two arrangements are independent.
 import type { Board, BoardElement } from '../../types';
 import { childrenOf, representative, type FocusId, type Hierarchy } from '../model/hierarchy';
 import { layered } from './arrange';
-import type { Rect } from './geometry';
+import type { Point, Rect } from './geometry';
 import { layoutLevel, rectOf } from './layout';
 
 /** Space inside a frame, and the strip at its top that carries its name. */
@@ -32,8 +35,14 @@ export interface NestedBox {
   depth: number;
   /** Has children, so drawn as a frame around them. */
   group: boolean;
-  /** Top-left inside the parent's content area: what a drag stores as `birdsEye`. */
+  /**
+   * Its slot inside the parent's content area: what a drag stores as
+   * `birdsEye`. The top-left of `rect` unless a child reaches above or left
+   * of this box's content, which draws the frame that much further out.
+   */
   offset: { x: number; y: number };
+  /** World point its children's offsets are measured from. */
+  content: Point;
 }
 
 /** What the layout reads from the board. */
@@ -43,6 +52,9 @@ interface Sized {
   id: string;
   w: number;
   h: number;
+  /** How far its children reach above and left of its content origin (≤ 0): its rect is drawn that far from its slot. */
+  ox: number;
+  oy: number;
   /** Children's offsets inside this box's content area. */
   kids: { box: Sized; x: number; y: number }[];
 }
@@ -103,10 +115,16 @@ function placeLevel(h: Hierarchy, parent: FocusId, level: readonly BoardElement[
   // Every leaf has an empty level inside it; rolling every relation up to
   // nothing, once per leaf, is most of a layered layout's time.
   if (!level.length) return new Map<string, { x: number; y: number }>();
-  const size = new Map(boxes.map((b) => [b.id, b] as const));
+  // The presets space boxes by how far each reaches right of and below its
+  // slot: a frame grown up or left is drawn over the gap before it, and
+  // must not push the boxes after it along. A drag that pulls that reach in
+  // (the only child moved left) lets the boxes after it close up, as any
+  // box that shrinks does: the presets keep no memory of earlier places.
+  const reach = boxes.map((b) => ({ id: b.id, w: b.w + b.ox, h: b.h + b.oy }));
+  const size = new Map(reach.map((b) => [b.id, b] as const));
   let at: Map<string, { x: number; y: number }>;
   if (board.layout === 'layered-lr' || board.layout === 'layered-tb') {
-    at = layered(boxes, levelEdges(h, board.relations, parent), board.layout === 'layered-lr' ? 'lr' : 'tb', { layer: 3 * FRAME.gap, row: FRAME.gap });
+    at = layered(reach, levelEdges(h, board.relations, parent), board.layout === 'layered-lr' ? 'lr' : 'tb', { layer: 3 * FRAME.gap, row: FRAME.gap });
   } else {
     const stored = layoutLevel(level);
     const order = level.map((e) => ({ id: e.id, x: stored.get(e.id)!.x, y: stored.get(e.id)!.y, h: stored.get(e.id)!.h }));
@@ -128,19 +146,26 @@ function sizeOf(h: Hierarchy, e: BoardElement, guard: Set<string>, board: Arrang
   // contain itself: stop rather than recurse forever.
   const next = new Set(guard).add(e.id);
   const { boxes, at } = sizeLevel(h, e.id, next, board);
-  if (!boxes.length) return { id: e.id, w: own.w, h: own.h, kids: [] };
-  let w = 0, hh = 0;
+  if (!boxes.length) return { id: e.id, w: own.w, h: own.h, ox: 0, oy: 0, kids: [] };
+  // The content's extent from its origin: drawn rects, so a child's own
+  // reach up or left counts too.
+  let x0 = 0, y0 = 0, x1 = 0, y1 = 0;
   const kids = boxes.map((box) => {
     const p = at.get(box.id)!;
-    w = Math.max(w, p.x + box.w);
-    hh = Math.max(hh, p.y + box.h);
+    x0 = Math.min(x0, p.x + box.ox);
+    y0 = Math.min(y0, p.y + box.oy);
+    x1 = Math.max(x1, p.x + box.ox + box.w);
+    y1 = Math.max(y1, p.y + box.oy + box.h);
     return { box, x: p.x, y: p.y };
   });
   return {
     id: e.id,
-    // Never narrower than the element itself, so a long name still fits its strip.
-    w: Math.max(own.w, w + 2 * FRAME.pad),
-    h: hh + 2 * FRAME.pad + FRAME.head,
+    // Never narrower than the element itself, so a long name still fits its
+    // strip, measured from the slot: growing left must not pull the right edge in.
+    w: Math.max(own.w - x0, x1 - x0 + 2 * FRAME.pad),
+    h: y1 - y0 + 2 * FRAME.pad + FRAME.head,
+    ox: x0,
+    oy: y0,
     kids,
   };
 }
@@ -148,9 +173,12 @@ function sizeOf(h: Hierarchy, e: BoardElement, guard: Set<string>, board: Arrang
 /** Every element, parents before their children (the order to draw them in). */
 export function layoutNested(h: Hierarchy, board: Arrangement = { relations: [] }): NestedBox[] {
   const out: NestedBox[] = [];
+  // (x, y) is the slot; the frame is drawn out from it by however far its
+  // children reach up and left, and its content origin stays put.
   const place = (s: Sized, x: number, y: number, depth: number, offset: { x: number; y: number }) => {
-    out.push({ id: s.id, rect: { x, y, w: s.w, h: s.h }, depth, group: s.kids.length > 0, offset });
-    for (const k of s.kids) place(k.box, x + FRAME.pad + k.x, y + FRAME.head + FRAME.pad + k.y, depth + 1, { x: k.x, y: k.y });
+    const content = { x: x + FRAME.pad, y: y + FRAME.head + FRAME.pad };
+    out.push({ id: s.id, rect: { x: x + s.ox, y: y + s.oy, w: s.w, h: s.h }, depth, group: s.kids.length > 0, offset, content });
+    for (const k of s.kids) place(k.box, content.x + k.x, content.y + k.y, depth + 1, { x: k.x, y: k.y });
   };
   const { boxes, at } = sizeLevel(h, null, new Set(), board);
   for (const b of boxes) {

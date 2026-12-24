@@ -56,7 +56,7 @@ describe('layoutNested', () => {
 
   it('a leaf keeps its own size', () => {
     const [b] = nested([el('a', { x: 0, y: 0, w: 220, h: 100 })]);
-    expect(b).toEqual({ id: 'a', rect: { x: 0, y: 0, w: 220, h: 100 }, depth: 0, group: false, offset: { x: 0, y: 0 } });
+    expect(b).toEqual({ id: 'a', rect: { x: 0, y: 0, w: 220, h: 100 }, depth: 0, group: false, offset: { x: 0, y: 0 }, content: { x: 20, y: 54 } });
   });
 
   it('a leaf with no size gets the default', () => {
@@ -203,6 +203,85 @@ describe('positions dragged in the bird\'s-eye view', () => {
       const origin = parent ? { x: m.get(parent)!.rect.x + FRAME.pad, y: m.get(parent)!.rect.y + FRAME.head + FRAME.pad } : { x: 0, y: 0 };
       expect({ x: b.rect.x - origin.x, y: b.rect.y - origin.y }, b.id).toEqual(b.offset);
     }
+  });
+
+  // g sits at slot 100,100, so its content origin is 120,154; c is 100×50 and
+  // b, a sibling at 0,0 in g's content, stays put while c goes past it.
+  const upLeft: { name: string; c: { x: number; y: number }; g: Rect; cAt: { x: number; y: number } }[] = [
+    { name: 'up: the frame top follows the child', c: { x: 0, y: -50 }, g: { x: 100, y: 50, w: 240, h: 220 }, cAt: { x: 120, y: 104 } },
+    { name: 'left: the frame side follows the child', c: { x: -70, y: 0 }, g: { x: 30, y: 100, w: 310, h: 170 }, cAt: { x: 50, y: 154 } },
+    { name: 'both at once', c: { x: -70, y: -50 }, g: { x: 30, y: 50, w: 310, h: 220 }, cAt: { x: 50, y: 104 } },
+  ];
+  it.each(upLeft)('a frame grows $name', ({ c, g, cAt }) => {
+    const els = [
+      el('g', { birdsEye: { x: 100, y: 100 } }),
+      el('b', { parentId: 'g', w: 200, h: 96, birdsEye: { x: 0, y: 0 } }),
+      el('c', { parentId: 'g', w: 100, h: 50, birdsEye: c }),
+    ];
+    const m = byId(nested(els));
+    expect(m.get('g')!.rect).toEqual(g);
+    expect(m.get('g')!.offset).toEqual({ x: 100, y: 100 });
+    expect(m.get('g')!.content).toEqual({ x: 120, y: 154 });
+    expect({ x: m.get('c')!.rect.x, y: m.get('c')!.rect.y }).toEqual(cAt);
+    expect(m.get('b')!.rect).toEqual({ x: 120, y: 154, w: 200, h: 96 });
+  });
+
+  it('a grandchild above its frame grows every frame round it', () => {
+    const els = [
+      el('g', { birdsEye: { x: 0, y: 200 } }),
+      el('f', { parentId: 'g', birdsEye: { x: 0, y: 0 } }),
+      el('c', { parentId: 'f', w: 100, h: 50, birdsEye: { x: 0, y: -100 } }),
+    ];
+    const m = byId(nested(els));
+    const c = m.get('c')!.rect;
+    for (const id of ['f', 'g']) expect(inside(c, m.get(id)!.rect), id).toBe(true);
+    // f's content starts at 20,254+54 = 20,308; c is 100 above it.
+    expect(c.y).toBe(208);
+  });
+
+  // g holds b (200×96 at 0,0) and c (100×50 at 0,120); h follows it unpinned.
+  // Growing up or left is drawn over the gap before g and leaves h where it
+  // was; growing right or down still pushes it, as before.
+  type Layout = 'grid' | 'layered-lr' | 'layered-tb';
+  const follow: { name: string; layout: Layout; move: 'b' | 'c'; to: { x: number; y: number }; h: { x: number; y: number } }[] = [
+    { name: 'grid: unmoved', layout: 'grid', move: 'c', to: { x: 0, y: 120 }, h: { x: 280, y: 0 } },
+    { name: 'grid: left stays', layout: 'grid', move: 'c', to: { x: -70, y: 120 }, h: { x: 280, y: 0 } },
+    { name: 'grid: up stays', layout: 'grid', move: 'b', to: { x: 0, y: -60 }, h: { x: 280, y: 0 } },
+    { name: 'grid: right pushes', layout: 'grid', move: 'c', to: { x: 150, y: 120 }, h: { x: 330, y: 0 } },
+    { name: 'layered-lr: unmoved', layout: 'layered-lr', move: 'c', to: { x: 0, y: 120 }, h: { x: 70, y: 284 } },
+    { name: 'layered-lr: left stays', layout: 'layered-lr', move: 'c', to: { x: -70, y: 120 }, h: { x: 70, y: 284 } },
+    { name: 'layered-lr: up stays', layout: 'layered-lr', move: 'b', to: { x: 0, y: -60 }, h: { x: 70, y: 284 } },
+    { name: 'layered-lr: down pushes', layout: 'layered-lr', move: 'c', to: { x: 0, y: 200 }, h: { x: 70, y: 364 } },
+    { name: 'layered-tb: unmoved', layout: 'layered-tb', move: 'c', to: { x: 0, y: 120 }, h: { x: 280, y: 97 } },
+    { name: 'layered-tb: left stays', layout: 'layered-tb', move: 'c', to: { x: -70, y: 120 }, h: { x: 280, y: 97 } },
+    { name: 'layered-tb: up stays', layout: 'layered-tb', move: 'b', to: { x: 0, y: -60 }, h: { x: 280, y: 97 } },
+    { name: 'layered-tb: right pushes', layout: 'layered-tb', move: 'c', to: { x: 150, y: 120 }, h: { x: 330, y: 97 } },
+  ];
+  it.each(follow)('the box after a grown frame: $name', ({ layout, move, to, h }) => {
+    const at = { b: { x: 0, y: 0 }, c: { x: 0, y: 120 }, [move]: to };
+    const els = [
+      el('g', { x: 0, y: 0 }), el('h', { x: 400, y: 0, w: 100, h: 50 }),
+      el('b', { parentId: 'g', w: 200, h: 96, birdsEye: at.b }), el('c', { parentId: 'g', w: 100, h: 50, birdsEye: at.c }),
+    ];
+    const r = byId(layoutNested(buildHierarchy(els), { layout, relations: [] })).get('h')!.rect;
+    expect({ x: r.x, y: r.y }).toEqual(h);
+  });
+
+  // Nothing else holds g's right edge, so moving its only child left pulls
+  // that edge in from 240 to g's own 200 and h closes up: presets keep no
+  // memory of earlier places.
+  it('the box after a frame closes up when a drag pulls the frame in', () => {
+    const els = (c: { x: number; y: number }) => [
+      el('g', { x: 0, y: 0, w: 200 }), el('h', { x: 400, y: 0, w: 100, h: 50 }),
+      el('c', { parentId: 'g', w: 200, h: 96, birdsEye: c }),
+    ];
+    const hx = (c: { x: number; y: number }) => byId(nested(els(c))).get('h')!.rect.x;
+    expect([hx({ x: 0, y: 0 }), hx({ x: -70, y: 0 })]).toEqual([280, 240]);
+  });
+
+  it("a frame as wide as its own name keeps its right edge when a child goes left", () => {
+    const els = [el('g', { x: 0, y: 0, w: 600 }), el('c', { parentId: 'g', w: 100, h: 50, birdsEye: { x: -70, y: 0 } })];
+    expect(byId(nested(els)).get('g')!.rect).toEqual({ x: -70, y: 0, w: 670, h: 124 });
   });
 
   it('a frame grows to hold a child dragged outward', () => {

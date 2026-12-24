@@ -96,7 +96,7 @@ elements:
     level: container
     catalogId: generic.worker
     name: Mailer
-    birdsEye: { x: 600, y: 0 }
+    birdsEye: { x: 600, y: -40 }   # negative: dragged above its frame's content, which grows up to hold it
   - id: billing-1
     parentId: orders-system
     level: container

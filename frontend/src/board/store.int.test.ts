@@ -191,9 +191,9 @@ describe('placing catalog components', () => {
       want: { x: 40, y: 40, birdsEye: { x: 200, y: 152 } },
     },
     {
-      name: "bird's-eye, near a frame's corner: never outside its content",
+      name: "bird's-eye, above and left of the board's origin: kept there",
       drop: { kind: 'birdseye', parentId: null, at: { x: -50, y: -28 } },
-      want: { birdsEye: { x: 0, y: 0 } },
+      want: { birdsEye: { x: -50, y: -28 } },
     },
     {
       name: "bird's-eye, on a frame: inside it, beside its children on their level",
