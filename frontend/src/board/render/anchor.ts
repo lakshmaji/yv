@@ -11,14 +11,14 @@ import type { Board, BoardElement } from '../../types';
 import { buildHierarchy } from '../model/hierarchy';
 import { MAX_COORD } from '../model/edits';
 import type { Point } from './geometry';
-import { FRAME, layoutNested } from './nested';
+import { layoutNested } from './nested';
 
 /** A settled position is usually found in two or three layouts; this bounds the rest. */
 const TRIES = 8;
 
 const stored = (p: Point): Point => ({
-  x: Math.min(MAX_COORD, Math.max(0, Math.round(p.x))),
-  y: Math.min(MAX_COORD, Math.max(0, Math.round(p.y))),
+  x: Math.min(MAX_COORD, Math.max(-MAX_COORD, Math.round(p.x))),
+  y: Math.min(MAX_COORD, Math.max(-MAX_COORD, Math.round(p.y))),
 });
 
 /**
@@ -35,9 +35,8 @@ const gain = (dAt: number, dDrawn: number) => {
 /**
  * The `birdsEye` offset that draws element `id` with its top-left at `target`
  * (world units), starting from `guess`. `elements` must hold the element (a
- * new one included). Where the target cannot be reached — above or left of
- * the frame's content, which a frame never grows into — it gets as near as it
- * can.
+ * new one included). Where the target cannot be reached it gets as near as
+ * it can.
  */
 export function anchorBirdsEye(
   board: Pick<Board, 'layout' | 'relations'>,
@@ -73,5 +72,5 @@ export function anchorBirdsEye(
 export function contentPoint(board: Pick<Board, 'layout' | 'relations' | 'elements'>, parentId: string | null, at: Point): Point {
   const frame = parentId === null ? undefined : layoutNested(buildHierarchy(board.elements), board).find((b) => b.id === parentId);
   if (!frame) return at;
-  return { x: frame.rect.x + FRAME.pad + at.x, y: frame.rect.y + FRAME.head + FRAME.pad + at.y };
+  return { x: frame.content.x + at.x, y: frame.content.y + at.y };
 }

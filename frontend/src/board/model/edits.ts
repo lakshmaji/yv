@@ -101,7 +101,7 @@ export const MAX_VIA = 64;
  * a board that export then refuses.
  */
 export const MAX_COORD = 1_000_000;
-const coord = (v: number, min = -MAX_COORD) => Math.min(MAX_COORD, Math.max(min, Math.round(v)));
+const coord = (v: number) => Math.min(MAX_COORD, Math.max(-MAX_COORD, Math.round(v)));
 
 /**
  * A route as the board keeps it: sides checked, positions along a side
@@ -225,9 +225,9 @@ export function applyEdit(b: Board, op: EditOp): Board {
         ...b,
         elements: replaceWhere(b.elements, op.id, (e) => {
           const { birdsEye: _, ...rest } = e;
-          // Never above or left of the frame's contents: the frame grows
-          // right and down to hold its children, not up and left.
-          return at ? { ...rest, birdsEye: { x: coord(at.x, 0), y: coord(at.y, 0) } } : rest;
+          // Negative is above or left of the frame's content: the frame
+          // grows that way to hold it.
+          return at ? { ...rest, birdsEye: { x: coord(at.x), y: coord(at.y) } } : rest;
         }),
       };
     }

@@ -223,6 +223,32 @@ describe("rearranging in bird's-eye", () => {
     expect(store.board()!.elements.find((e) => e.id === 'checkout-handler')!.birdsEye).toBeUndefined();
   });
 
+  // Up and left as freely as right and down: past the frame's top-left edge
+  // (or, at the top level, the board's), the frame grows that way.
+  const outward: { name: string; id: string; handle: () => HTMLElement }[] = [
+    { name: 'a leaf past the top-left of its frame', id: 'checkout-handler', handle: () => leaf('checkout-handler')! },
+    { name: 'a top-level frame above and left of the board', id: 'shop', handle: () => head('shop') },
+  ];
+  it.each(outward)('dragging $name follows the pointer and its frame grows round it', ({ id, handle }) => {
+    store.setMode('edit');
+    birdseye();
+    const before = slot(id);
+    const k = Number(document.querySelector('.hud-zoom')!.textContent!.replace('%', '')) / 100;
+    drag(handle(), -3000 * k, -3000 * k);
+    const after = slot(id);
+    expect(after.x - before.x).toBeCloseTo(-3000, -1);
+    expect(after.y - before.y).toBeCloseTo(-3000, -1);
+    const el = store.board()!.elements.find((e) => e.id === id)!;
+    expect(el.birdsEye!.x).toBeLessThan(0);
+    expect(el.birdsEye!.y).toBeLessThan(0);
+    // Every frame round it still holds it.
+    for (let p = el.parentId; p; p = store.board()!.elements.find((e) => e.id === p)!.parentId) {
+      const f = slot(p);
+      expect(f.x, p).toBeLessThan(after.x);
+      expect(f.y, p).toBeLessThan(after.y);
+    }
+  });
+
   // WebKit turns an unprevented press on a box's text into a text selection
   // or a native drag, which cancels the pointer events: the box never moves.
   const presses: { name: string; view: 'levels' | 'birdseye'; target: () => HTMLElement }[] = [

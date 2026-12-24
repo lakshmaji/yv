@@ -9,7 +9,11 @@ const frame = (id: string, x: number, y: number, w: number, h: number) =>
 const leaf = (id: string, x: number, y: number) => ({ id, rect: { x, y, w: 200, h: 96 } }) as SceneNode;
 
 // Parents first, as the scene draws them.
-const nodes = [frame('outer', 0, 0, 600, 400), frame('inner', 100, 100, 300, 200), leaf('leaf', 450, 50)];
+const nodes = [
+  frame('outer', 0, 0, 600, 400), frame('inner', 100, 100, 300, 200), leaf('leaf', 450, 50),
+  // A child reaches 200 above and left of its content origin at 800,552.
+  { ...frame('grown', 600, 498, 400, 300), content: { x: 800, y: 552 } },
+];
 
 // Levels view: shop (0,0) holds api (0,0); shop expanded.
 const levels = layoutOpen(buildHierarchy([
@@ -28,6 +32,7 @@ describe('dropAt', () => {
     { name: 'levels: top-left late in the gap snaps to its far side', birdseye: false, p: { x: 335, y: 300 }, want: { kind: 'level', parentId: null, at: { x: 200, y: 178 } } },
     { name: "bird's-eye: off every frame is the top level", birdseye: true, p: { x: 900, y: 900 }, want: { kind: 'birdseye', parentId: null, at: { x: 800, y: 852 } } },
     { name: "bird's-eye: the innermost frame, inside its content", birdseye: true, p: { x: 150, y: 170 }, want: { kind: 'birdseye', parentId: 'inner', at: { x: -70, y: -32 } } },
+    { name: "bird's-eye: a frame grown up and left measures from its content, not its corner", birdseye: true, p: { x: 900, y: 600 }, want: { kind: 'birdseye', parentId: 'grown', at: { x: 0, y: 0 } } },
     { name: "bird's-eye: a leaf is not a frame", birdseye: true, p: { x: 460, y: 60 }, want: { kind: 'birdseye', parentId: 'outer', at: { x: 340, y: -42 } } },
   ];
   it.each(cases)('$name', ({ birdseye, p, want }) => expect(dropAt(birdseye ? null : levels, { nodes }, p)).toEqual(want));

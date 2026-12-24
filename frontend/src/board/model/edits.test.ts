@@ -30,9 +30,14 @@ describe('applyEdit succeeds', () => {
       check: (b) => expect(b.elements.find((e) => e.id === 'api')!.birdsEye).toEqual({ x: 11, y: 4 }),
     },
     {
-      name: 'setBirdsEye clamps above-left of the frame to 0',
+      name: 'setBirdsEye keeps above-left of the frame: the frame grows that way',
       op: { type: 'setBirdsEye', id: 'api', at: { x: -30, y: -1 } },
-      check: (b) => expect(b.elements.find((e) => e.id === 'api')!.birdsEye).toEqual({ x: 0, y: 0 }),
+      check: (b) => expect(b.elements.find((e) => e.id === 'api')!.birdsEye).toEqual({ x: -30, y: -1 }),
+    },
+    {
+      name: 'setBirdsEye clamps past the negative bound, as Go validates',
+      op: { type: 'setBirdsEye', id: 'api', at: { x: -2e6, y: -1_000_000 } },
+      check: (b) => expect(b.elements.find((e) => e.id === 'api')!.birdsEye).toEqual({ x: -1_000_000, y: -1_000_000 }),
     },
     {
       name: 'setBirdsEye keeps the boundary and clamps past it, as Go validates',

@@ -44,9 +44,19 @@ describe('anchorBirdsEye', () => {
     expect(Math.abs(drawn.x - (start.x + 300)) + Math.abs(drawn.y - (start.y + 120))).toBeGreaterThan(20);
   });
 
-  it('never stores a position above or left of the content', () => {
-    const start = rectOf('grid', elements, 'c');
-    expect(anchorBirdsEye({ layout: 'grid', relations }, elements, 'c', { x: start.x - 500, y: start.y - 500 }, { x: -500, y: -500 })).toEqual({ x: 0, y: 0 });
+  // The frames grow up and left to hold it, so the box still lands on the target.
+  const outward: { name: string; id: string; by: { x: number; y: number } }[] = [
+    { name: 'a leaf above and left of its frame', id: 'c', by: { x: -500, y: -500 } },
+    { name: 'a top-level box above and left of the board origin', id: 'a', by: { x: -300, y: -200 } },
+  ];
+  it.each(outward)('$name: stored negative, drawn on the target', ({ id, by }) => {
+    const start = rectOf('grid', elements, id);
+    const target = { x: start.x + by.x, y: start.y + by.y };
+    const at = anchorBirdsEye({ layout: 'grid', relations }, elements, id, target, by);
+    expect(at.x).toBeLessThan(0);
+    expect(at.y).toBeLessThan(0);
+    const drawn = rectOf('grid', withOffset(id, at), id);
+    expect({ x: drawn.x, y: drawn.y }).toEqual(target);
   });
 });
 
@@ -67,5 +77,11 @@ describe('contentPoint', () => {
   ];
   it.each(cases)('$name', ({ parentId, at, want }) => {
     expect(contentPoint(board, parentId, at)).toEqual(want());
+  });
+
+  it('a frame grown up and left keeps its content origin, not its corner', () => {
+    const grown = { layout: 'grid' as const, relations: [], elements: [el('g', { birdsEye: { x: 100, y: 100 } }), el('c', { parentId: 'g', birdsEye: { x: -60, y: -40 } })] };
+    // g's content origin is its slot + (pad 20, head 34 + pad 20), wherever its frame is drawn.
+    expect(contentPoint(grown, 'g', { x: 0, y: 0 })).toEqual({ x: 120, y: 154 });
   });
 });

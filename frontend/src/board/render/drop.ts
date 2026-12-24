@@ -34,9 +34,8 @@ export function dropAt(levels: OpenLayout | null, scene: Pick<Scene, 'nodes'> | 
   if (levels) return { kind: 'level', ...levelPoint(levels, p, corner) };
   const frame = (scene?.nodes ?? []).filter((n) => n.frame && contains(n.rect, p)).pop();
   if (!frame) return { kind: 'birdseye', parentId: null, at: corner };
-  return {
-    kind: 'birdseye',
-    parentId: frame.id,
-    at: { x: corner.x - frame.rect.x - FRAME.pad, y: corner.y - frame.rect.y - FRAME.head - FRAME.pad },
-  };
+  // A frame a child has grown up or left is drawn out past its content
+  // origin, so the origin is not derivable from its rect.
+  const origin = frame.content ?? { x: frame.rect.x + FRAME.pad, y: frame.rect.y + FRAME.head + FRAME.pad };
+  return { kind: 'birdseye', parentId: frame.id, at: { x: corner.x - origin.x, y: corner.y - origin.y } };
 }

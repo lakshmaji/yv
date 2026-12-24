@@ -24,7 +24,7 @@ const (
 	MaxFileBytes = 4 << 20
 	MaxElements  = 2000
 	MaxRelations = 5000
-	// MaxCoord bounds a stored bird's-eye position: far beyond any real
+	// MaxCoord bounds a stored bird's-eye position either way from 0: far beyond any real
 	// board, small enough that a hand-edited file cannot blow up a layout.
 	MaxCoord = 1_000_000
 	// MaxVia bounds the corners of one hand-drawn arrow.
@@ -196,8 +196,10 @@ func (v *validator) board(b *models.Board) {
 		if e.W < 0 || e.H < 0 {
 			v.add("%s: size must not be negative", where)
 		}
-		if p := e.BirdsEye; p != nil && (p.X < 0 || p.Y < 0 || p.X > MaxCoord || p.Y > MaxCoord) {
-			v.add("%s: birdsEye must be between 0 and %d", where, MaxCoord)
+		// Negative is above or left of the parent frame's content, which
+		// grows that way to hold it.
+		if p := e.BirdsEye; p != nil && (math.IsNaN(p.X) || math.IsNaN(p.Y) || math.Abs(p.X) > MaxCoord || math.Abs(p.Y) > MaxCoord) {
+			v.add("%s: birdsEye must be within ±%d", where, MaxCoord)
 		}
 		v.color(where, "fill", e.Fill)
 		v.color(where, "stroke", e.Stroke)
