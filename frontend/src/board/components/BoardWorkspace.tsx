@@ -67,6 +67,19 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
         class="board-view"
         classList={{ 'no-board': !s.board(), 'collapse-left': hideLeft(), 'collapse-right': panels.collapsed('right') }}
       >
+        <header class="board-header">
+          <Show when={s.board()} fallback={<span class="board-title">yv board</span>}>
+            <div class="header-trail">
+              <PanelToggle panels={panels} side="left" />
+              <Breadcrumbs />
+            </div>
+            <span class="panel-toggles">
+              <PanelToggle panels={panels} side="bottom" />
+              <PanelToggle panels={panels} side="right" />
+            </span>
+            <Toolbar />
+          </Show>
+        </header>
         <div class="board-side" hidden={hideLeft()}>
           <BoardList />
           <Show when={s.board()}>
@@ -75,17 +88,6 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
           </Show>
         </div>
         <div class="board-center">
-          <header class="board-header">
-            <Show when={s.board()} fallback={<span class="board-title">yv board</span>}>
-              <PanelToggle panels={panels} side="left" />
-              <Breadcrumbs />
-              <Toolbar />
-              <span class="panel-toggles">
-                <PanelToggle panels={panels} side="bottom" />
-                <PanelToggle panels={panels} side="right" />
-              </span>
-            </Show>
-          </header>
           <Notice />
           <Show
             when={s.board()}

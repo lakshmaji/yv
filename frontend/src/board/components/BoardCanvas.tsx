@@ -509,12 +509,9 @@ export default function BoardCanvas(props: { active: () => boolean }) {
       <Legend />
       <StylePanel />
       <ArrowPanel />
-      <div class="board-hud">
-        <span class="hud-renderer" title={renderMode === 'html-in-canvas'
-          ? 'Drawn with HTML-in-Canvas'
-          : 'This webview has no HTML-in-Canvas, so boxes are HTML laid over a canvas'}>
-          {renderMode === 'html-in-canvas' ? 'HTML-in-Canvas' : 'HTML overlay'}
-        </span>
+      <div class="board-hud" title={renderMode === 'html-in-canvas'
+        ? 'Drawn with HTML-in-Canvas'
+        : 'This webview has no HTML-in-Canvas, so boxes are HTML laid over a canvas'}>
         <span class="hud-zoom">{Math.round(camera().k * 100)}%</span>
         <button class="hud-btn" onClick={fit} title="Fit to view">Fit</button>
       </div>

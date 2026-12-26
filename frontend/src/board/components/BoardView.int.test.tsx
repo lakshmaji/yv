@@ -204,6 +204,16 @@ describe('keyboard', () => {
   });
 });
 
+describe('header', () => {
+  it('is one bar over all three columns, holding the crumbs and the tools', async () => {
+    await openSample();
+    const header = document.querySelector('.board-view > .board-header')!;
+    expect(header.querySelector('.header-trail > .crumbs')).not.toBeNull();
+    expect(header.querySelector('.board-toolbar')).not.toBeNull();
+    expect(document.querySelectorAll('.board-header')).toHaveLength(1);
+  });
+});
+
 describe('renderer', () => {
   afterEach(() => {
     delete (HTMLCanvasElement.prototype as { content?: string }).content;

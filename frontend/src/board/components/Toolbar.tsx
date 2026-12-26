@@ -34,33 +34,40 @@ export default function Toolbar() {
           title="Every level at once, each group framed round what is inside it (drag to rearrange in Edit mode; Esc goes back)"
         >⊞ Bird's-eye</button>
       </div>
-      <div class="seg" role="group" aria-label="Box style">
-        <button
-          classList={{ on: (s.board()?.nodeStyle ?? 'card') === 'card' }}
-          aria-pressed={(s.board()?.nodeStyle ?? 'card') === 'card'}
-          onClick={() => s.edit({ type: 'setNodeStyle', style: 'card' })}
-          title="Boxes with the icon in the corner"
-        >▭ Cards</button>
-        <button
-          classList={{ on: s.board()?.nodeStyle === 'icon' }}
-          aria-pressed={s.board()?.nodeStyle === 'icon'}
-          onClick={() => s.edit({ type: 'setNodeStyle', style: 'icon' })}
-          title="Icons only, named underneath — like an AWS architecture diagram"
-        >◈ Icons</button>
+      {/* Groups wrap as one, so a narrow window never splits a pair of tools. */}
+      <div class="tool-group">
+        <div class="seg" role="group" aria-label="Box style">
+          <button
+            classList={{ on: (s.board()?.nodeStyle ?? 'card') === 'card' }}
+            aria-pressed={(s.board()?.nodeStyle ?? 'card') === 'card'}
+            onClick={() => s.edit({ type: 'setNodeStyle', style: 'card' })}
+            title="Boxes with the icon in the corner"
+          >▭ Cards</button>
+          <button
+            classList={{ on: s.board()?.nodeStyle === 'icon' }}
+            aria-pressed={s.board()?.nodeStyle === 'icon'}
+            onClick={() => s.edit({ type: 'setNodeStyle', style: 'icon' })}
+            title="Icons only, named underneath — like an AWS architecture diagram"
+          >◈ Icons</button>
+        </div>
+        <label class="fill-check" title="Fill every component with its own colour in card style (containers and icons stay unfilled); a box's own colour still wins">
+          <input
+            type="checkbox"
+            checked={!!s.board()?.fillComponents}
+            onChange={(e) => s.edit({ type: 'setLook', fillComponents: e.currentTarget.checked })}
+          />
+          Use fill colour
+        </label>
       </div>
-      <label class="fill-check" title="Fill every component with its own colour in card style (containers and icons stay unfilled); a box's own colour still wins">
-        <input
-          type="checkbox"
-          checked={!!s.board()?.fillComponents}
-          onChange={(e) => s.edit({ type: 'setLook', fillComponents: e.currentTarget.checked })}
-        />
-        Use fill colour
-      </label>
-      <ArrangeMenu />
-      <button class="icon-btn" disabled={!s.focus() || s.view() === 'birdseye'} onClick={() => s.up()} title="Up a level (Esc)">↑</button>
-      <button class="icon-btn" disabled={!s.canUndo()} onClick={() => s.undo()} title={`Undo (${mod}Z)`}>↶</button>
-      <button class="icon-btn" disabled={!s.canRedo()} onClick={() => s.redo()} title={`Redo (${mod}⇧Z)`}>↷</button>
-      <button class="text-btn" onClick={exportBoard} title="Export as YAML">Export</button>
+      <div class="tool-group divided">
+        <ArrangeMenu />
+        <button class="icon-btn" disabled={!s.focus() || s.view() === 'birdseye'} onClick={() => s.up()} title="Up a level (Esc)">↑</button>
+        <button class="icon-btn" disabled={!s.canUndo()} onClick={() => s.undo()} title={`Undo (${mod}Z)`}>↶</button>
+        <button class="icon-btn" disabled={!s.canRedo()} onClick={() => s.redo()} title={`Redo (${mod}⇧Z)`}>↷</button>
+      </div>
+      <div class="tool-group divided">
+        <button class="text-btn" onClick={exportBoard} title="Export as YAML">Export</button>
+      </div>
       <Show when={warn()}>
         {(w) => (
           <ExportDialog

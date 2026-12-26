@@ -38,6 +38,12 @@ describe('board styles', () => {
     // .inspector is display: flex, which outranks the user agent's [hidden].
     { name: 'a folded inspector is not displayed', selector: '.board-side[hidden], .inspector[hidden]', property: 'display', want: 'none' },
     { name: 'a focused custom colour swatch is ringed', selector: '.swatch-custom:focus-within', property: 'outline', want: '2px solid var(--accent)' },
+    { name: 'the header spans every column', selector: '.board-view > .board-header', property: 'grid-column', want: '1 / -1' },
+    { name: 'a long crumb is cut short', selector: '.crumb', property: 'text-overflow', want: 'ellipsis' },
+    // The app tabs float over the middle of the first row.
+    { name: 'the crumbs stop short of the app tabs', selector: '.header-trail', property: 'max-width', want: 'calc(50vw - 96px)' },
+    // .icon-btn is muted, and would win over a single class.
+    { name: 'a shown panel\'s toggle is not muted', selector: '.icon-btn.panel-toggle', property: 'color', want: 'var(--text)' },
   ];
   it.each(cases)('$name', ({ selector, property, want }) => {
     expect(rule(selector).get(property)).toBe(want);
