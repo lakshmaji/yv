@@ -3,12 +3,15 @@
 import { For, Show } from 'solid-js';
 import { newId } from '../model/ids';
 import { useBoard } from './context';
+import PanelResizer from './PanelResizer';
+import type { PanelSizes } from './panelSizes';
 import FrameLog from './FrameLog';
 import PacketInspector from './PacketInspector';
 import ReplayControls from './ReplayControls';
 
-export default function ReplayDock() {
+export default function ReplayDock(p: { sizes: PanelSizes }) {
   const s = useBoard();
+  let body: HTMLDivElement | undefined;
   const workflows = () => s.board()?.workflows ?? [];
 
   const newWorkflow = () => {
@@ -25,6 +28,7 @@ export default function ReplayDock() {
 
   return (
     <section class="replay-dock" aria-label="Workflows and replay">
+      <PanelResizer side="bottom" sizes={p.sizes} label="Resize the replay log" measure={() => body?.getBoundingClientRect().height} />
       <div class="dock-bar">
         <label class="dock-workflow">
           <span class="field-label">Workflow</span>
@@ -75,7 +79,7 @@ export default function ReplayDock() {
         </Show>
       </div>
       <ReplayControls />
-      <div class="dock-body">
+      <div ref={body} class="dock-body">
         <FrameLog />
         <PacketInspector />
       </div>

@@ -6,15 +6,17 @@
 .board-view {
   grid-area: main;
   display: grid;
-  --board-left: 236px;
-  --board-right: 320px;
-  grid-template-columns: var(--board-left) minmax(0, 1fr) var(--board-right);
+  /* The workspace sets the sizes; folding a panel overrides its width. */
+  --board-left: var(--board-left-size, 220px);
+  --board-right: var(--board-right-size, 300px);
+  /* The centre keeps 320px: on a narrow window the sides give way. */
+  grid-template-columns: minmax(0, var(--board-left)) minmax(320px, 1fr) minmax(0, var(--board-right));
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
   background: var(--bg);
 }
-.board-view.no-board { grid-template-columns: var(--board-left) minmax(0, 1fr); }
+.board-view.no-board { grid-template-columns: minmax(0, var(--board-left)) minmax(0, 1fr); }
 /* A folded panel gives its whole column back to the canvas. */
 .board-view.collapse-left { --board-left: 0px; }
 .board-view.collapse-right { --board-right: 0px; }
@@ -26,6 +28,12 @@
 .board-view > .board-side { grid-column: 1; grid-row: 2; }
 .board-view > .board-center { grid-column: 2; grid-row: 2; }
 .board-view > .inspector { grid-column: 3; grid-row: 2; }
+/* A handle over each panel's inner edge; the dock's is along its top. */
+.panel-resizer { position: relative; z-index: 5; touch-action: none; }
+.panel-resizer:hover, .panel-resizer:focus-visible { background: var(--accent); opacity: .5; outline: none; }
+.panel-resizer[data-side='left'] { grid-column: 1; grid-row: 2; justify-self: end; width: 6px; margin-right: -3px; cursor: col-resize; }
+.panel-resizer[data-side='right'] { grid-column: 3; grid-row: 2; justify-self: start; width: 6px; margin-left: -3px; cursor: col-resize; }
+.panel-resizer[data-side='bottom'] { position: absolute; left: 0; right: 0; top: -3px; height: 6px; cursor: row-resize; }
 .panel-toggle { display: inline-flex; align-items: center; }
 .panel-toggle svg { display: block; }
 /* Two classes: .icon-btn's muted colour would otherwise win, and a shown
@@ -62,11 +70,12 @@
 }
 
 /* Centre column */
-.board-center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* Clipped: nothing in the middle may spill over the side panels. */
+.board-center { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 /* A column, not a grid: the notice is absent most of the time, and a fixed
    row template would shift the canvas into its row when it is. */
-.board-center > .board-canvas { flex: 1; }
-.board-center > .board-notice, .board-center > .replay-dock { flex-shrink: 0; }
+.board-center > .board-canvas { flex: 1; min-height: 160px; }
+.board-center > .board-notice { flex-shrink: 0; }
 /* Two rows in the 68px of the runner's column headers. The app tabs float
    over the middle of the first, so the crumbs stop short of it; the toolbar
    has the second to itself and does not wrap down to the 900px minimum. */
@@ -101,7 +110,8 @@
 .board-welcome h2 { color: var(--text); font-size: 18px; }
 
 /* Replay dock */
-.replay-dock { border-top: 1px solid var(--border); background: var(--surface); display: grid; grid-template-rows: auto auto 200px; min-height: 0; }
+.replay-dock { position: relative; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--border); background: var(--surface); }
+.dock-bar, .replay-controls { flex-shrink: 0; }
 .dock-bar { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px 4px; flex-wrap: wrap; }
 .dock-workflow, .dock-runs { display: flex; flex-direction: column; gap: 2px; min-width: 180px; }
 .dock-spacer { flex: 1; }
@@ -112,16 +122,17 @@
 .replay-controls { display: flex; align-items: center; gap: 4px; padding: 4px 12px; }
 .replay-controls .play { font-size: 15px; color: var(--accent); }
 .replay-controls select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: inherit; padding: 2px; }
-.scrubber { position: relative; flex: 1; height: 26px; margin: 0 8px; }
+.scrubber { position: relative; flex: 1; min-width: 48px; height: 26px; margin: 0 8px; }
 .scrubber input { position: absolute; inset: 0; width: 100%; margin: 0; z-index: 2; }
 .ticks { position: absolute; left: 7px; right: 7px; top: 19px; height: 6px; }
 .tick { position: absolute; width: 2px; height: 6px; background: var(--border); cursor: pointer; transform: translateX(-1px); }
 .tick.async { background: var(--yellow); }
 .tick.error { background: var(--red); height: 8px; }
 .tick.current { background: var(--accent); }
-.frame-counter { font-family: var(--mono); font-size: 11px; color: var(--muted); min-width: 170px; text-align: right; }
+.frame-counter { flex: 0 1 170px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: right; }
 
-.dock-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; border-top: 1px solid var(--border); }
+/* As tall as dragged, but it gives way before the canvas drops below its minimum. */
+.dock-body { flex: 0 1 var(--board-dock-size, 200px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; border-top: 1px solid var(--border); }
 .frame-log { list-style: none; overflow-y: auto; font-family: var(--mono); font-size: 11px; border-right: 1px solid var(--border); }
 .frame-log li { display: grid; grid-template-columns: 34px 70px 1fr 52px; gap: 6px; padding: 2px 10px; cursor: pointer; }
 .frame-log li:hover { background: var(--card); }

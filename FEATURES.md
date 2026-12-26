@@ -123,7 +123,8 @@ breadcrumbs and `Esc` go back up.
 - **Fold the panels away.** The buttons in the top corners of the board hide
   the boards and components list, the inspector and the replay panel (play
   controls included), giving the canvas the room. yv remembers which are
-  folded.
+  folded. Drag a panel's inner edge to resize it, or focus the edge and use
+  the arrow keys; double-click it to go back.
 - **Export and import** boards as YAML — see the [board format](./docs/board.md).
 
 On webviews that support Chrome's HTML-in-Canvas API the boxes are drawn into

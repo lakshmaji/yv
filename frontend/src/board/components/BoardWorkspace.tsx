@@ -11,6 +11,8 @@ import { boardKeydown } from './keyboard';
 import Notice from './Notice';
 import Palette from './Palette';
 import { localPanels, type PanelControl } from './panels';
+import PanelResizer from './PanelResizer';
+import { createPanelSizes } from './panelSizes';
 import type { BoardSide } from '../../types';
 import DesignsPanel from './DesignsPanel';
 import ReplayDock from './ReplayDock';
@@ -53,6 +55,9 @@ function PanelToggle(p: { panels: PanelControl; side: BoardSide }) {
 export default function BoardWorkspace(p: { store: BoardStore; active: () => boolean; panels?: PanelControl }) {
   const s = p.store;
   const panels = p.panels ?? localPanels();
+  const sizes = createPanelSizes();
+  let view: HTMLDivElement | undefined;
+  const drawnWidth = (panel: string) => () => view?.querySelector(panel)?.getBoundingClientRect().width;
   // With no board open the list of boards is the only way in, so it stays.
   const hideLeft = () => !!s.board() && panels.collapsed('left');
   const onKey = (e: KeyboardEvent) => {
@@ -64,8 +69,14 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
   return (
     <BoardContext.Provider value={s}>
       <div
+        ref={view}
         class="board-view"
         classList={{ 'no-board': !s.board(), 'collapse-left': hideLeft(), 'collapse-right': panels.collapsed('right') }}
+        style={{
+          '--board-left-size': `${sizes.size('left')}px`,
+          '--board-right-size': `${sizes.size('right')}px`,
+          '--board-dock-size': `${sizes.size('bottom')}px`,
+        }}
       >
         <header class="board-header">
           <Show when={s.board()} fallback={<span class="board-title">yv board</span>}>
@@ -106,13 +117,19 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
           >
             <BoardCanvas active={p.active} />
             <Show when={!panels.collapsed('bottom')}>
-              <ReplayDock />
+              <ReplayDock sizes={sizes} />
             </Show>
           </Show>
         </div>
         {/* Hidden, not unmounted, when folded: a JSON field's unsaved draft lives in the inspector. */}
         <Show when={s.board()}>
           <Inspector hidden={panels.collapsed('right')} />
+        </Show>
+        <Show when={!hideLeft()}>
+          <PanelResizer side="left" sizes={sizes} label="Resize the boards and components" measure={drawnWidth('.board-side')} />
+        </Show>
+        <Show when={s.board() && !panels.collapsed('right')}>
+          <PanelResizer side="right" sizes={sizes} label="Resize the inspector" measure={drawnWidth('.inspector')} />
         </Show>
       </div>
     </BoardContext.Provider>

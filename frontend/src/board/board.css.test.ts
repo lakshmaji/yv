@@ -39,6 +39,13 @@ describe('board styles', () => {
     { name: 'a folded inspector is not displayed', selector: '.board-side[hidden], .inspector[hidden]', property: 'display', want: 'none' },
     { name: 'a focused custom colour swatch is ringed', selector: '.swatch-custom:focus-within', property: 'outline', want: '2px solid var(--accent)' },
     { name: 'the header spans every column', selector: '.board-view > .board-header', property: 'grid-column', want: '1 / -1' },
+    // Dragged wide on a narrow window, the sides give way before the canvas does.
+    { name: 'the centre column keeps a usable width', selector: '.board-view', property: 'grid-template-columns', want: 'minmax(0, var(--board-left)) minmax(320px, 1fr) minmax(0, var(--board-right))' },
+    { name: 'a tall replay log leaves the canvas room', selector: '.board-center > .board-canvas', property: 'min-height', want: '160px' },
+    { name: 'a touch drag of a handle does not scroll', selector: '.panel-resizer', property: 'touch-action', want: 'none' },
+    // At 380px the controls are wider than the column: nothing may spill over the inspector.
+    { name: 'the centre column clips its contents', selector: '.board-center', property: 'overflow', want: 'hidden' },
+    { name: 'the frame counter gives way', selector: '.frame-counter', property: 'min-width', want: '0' },
     { name: 'a long crumb is cut short', selector: '.crumb', property: 'text-overflow', want: 'ellipsis' },
     // The app tabs float over the middle of the first row.
     { name: 'the crumbs stop short of the app tabs', selector: '.header-trail', property: 'max-width', want: 'calc(50vw - 96px)' },
