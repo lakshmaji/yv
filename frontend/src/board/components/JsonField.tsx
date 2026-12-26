@@ -13,6 +13,9 @@ export interface JsonFieldProps {
 
 const show = (v: unknown) => (v === undefined ? '' : JSON.stringify(v, null, 2));
 
+/** How tall a box grows to show its text before it scrolls. */
+const MAX_ROWS = 12;
+
 export default function JsonField(p: JsonFieldProps) {
   const [text, setText] = createSignal(show(p.value));
   const [error, setError] = createSignal<string | null>(null);
@@ -44,7 +47,7 @@ export default function JsonField(p: JsonFieldProps) {
       <textarea
         class="json-field"
         classList={{ invalid: !!error() }}
-        rows={p.rows ?? 4}
+        rows={Math.max(p.rows ?? 4, Math.min(MAX_ROWS, text().split('\n').length))}
         spellcheck={false}
         placeholder={p.placeholder}
         value={text()}

@@ -49,6 +49,9 @@ describe('board styles', () => {
     { name: 'the dock\'s selects fit its one row', selector: '.dock-bar label select', property: 'width', want: 'auto' },
     { name: 'a narrow replay bar wraps rather than shrink the scrubber away', selector: '.replay-controls', property: 'flex-wrap', want: 'wrap' },
     { name: 'the scrubber asks for a length worth dragging', selector: '.scrubber', property: 'flex', want: '1 1 160px' },
+    // The header holds the ✕ back to the board: it must not scroll away.
+    { name: 'the inspector does not scroll as a whole', selector: '.inspector', property: 'overflow-y', want: undefined },
+    { name: 'its fields scroll', selector: '.inspector > .inspector-body', property: 'overflow-y', want: 'auto' },
     { name: 'a long crumb is cut short', selector: '.crumb', property: 'text-overflow', want: 'ellipsis' },
     // The app tabs float over the middle of the first row.
     { name: 'the crumbs stop short of the app tabs', selector: '.header-trail', property: 'max-width', want: 'calc(50vw - 96px)' },

@@ -53,7 +53,9 @@
   overflow: hidden;
 }
 .board-side { border-right: 1px solid var(--border); }
-.inspector { border-left: 1px solid var(--border); overflow-y: auto; }
+.inspector { border-left: 1px solid var(--border); }
+/* Only the fields scroll, so the header and its ✕ stay put. */
+.inspector > .inspector-body { flex: 1; min-height: 0; overflow-y: auto; }
 
 .panel-head {
   display: flex; align-items: center; justify-content: space-between;

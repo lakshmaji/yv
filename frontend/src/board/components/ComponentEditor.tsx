@@ -186,7 +186,7 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
             </label>
             <label class="field">
               <span class="field-label">Description</span>
-              <textarea rows={2} value={c().description ?? ''} onInput={(e) => patch({ description: e.currentTarget.value })} />
+              <textarea rows={3} value={c().description ?? ''} onInput={(e) => patch({ description: e.currentTarget.value })} />
             </label>
           </div>
         </div>

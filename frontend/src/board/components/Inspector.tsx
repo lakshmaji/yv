@@ -65,7 +65,7 @@ function ElementInspector(p: { id: string }) {
             <input value={e().technology ?? ''} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { technology: ev.currentTarget.value || undefined } }, key('tech'))} />
           </label>
           <label class="field"><span class="field-label">Description</span>
-            <textarea rows={2} value={e().description ?? ''} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { description: ev.currentTarget.value || undefined } }, key('desc'))} />
+            <textarea rows={3} value={e().description ?? ''} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { description: ev.currentTarget.value || undefined } }, key('desc'))} />
           </label>
           <label class="field"><span class="field-label">C4 level</span>
             <select value={e().level} onChange={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { level: ev.currentTarget.value as C4Level } })}>
@@ -265,7 +265,7 @@ function BoardInspector() {
             <input value={b().name} onInput={(e) => s.edit({ type: 'renameBoard', name: e.currentTarget.value }, 'board:name')} />
           </label>
           <label class="field"><span class="field-label">Description</span>
-            <textarea rows={2} value={b().description ?? ''}
+            <textarea rows={3} value={b().description ?? ''}
               onInput={(e) => s.edit({ type: 'renameBoard', name: b().name, description: e.currentTarget.value || undefined }, 'board:desc')} />
           </label>
           <p class="muted small">{b().elements.length} elements · {b().relations.length} connections · {b().workflows?.length ?? 0} workflows</p>
