@@ -1,11 +1,14 @@
-// What jsdom cannot show: board.css rules whose effect is layout or focus.
+// What jsdom cannot show: board rules whose effect is layout or focus.
 // The rules are asserted as written; what they do was checked in WebKit.
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error: the frontend has no Node types; vitest runs on Node, and
 // a ?raw import of a .css file comes back empty under vitest.
 import { readFileSync } from 'node:fs';
 
-const css: string = readFileSync(new URL('./board.css', import.meta.url), 'utf8');
+// In the order BoardView imports them.
+const css: string = ['./layout.css', './board.css']
+  .map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'))
+  .join('\n');
 
 /** The declarations of every rule whose selector list is exactly `selector`, merged in source order. */
 function rule(selector: string): Map<string, string> {
@@ -20,7 +23,7 @@ function rule(selector: string): Map<string, string> {
   return out;
 }
 
-describe('board.css', () => {
+describe('board styles', () => {
   const cases: { name: string; selector: string; property: string; want: string | undefined }[] = [
     // At 1200px the centre column is narrower than the toolbar: it wraps rather than run under the inspector.
     { name: 'the toolbar wraps', selector: '.board-toolbar', property: 'flex-wrap', want: 'wrap' },

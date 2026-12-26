@@ -6,6 +6,8 @@ import { go } from '../../wails';
 import { bootBoard } from '../bootstrap';
 import BoardWorkspace from './BoardWorkspace';
 import { requireOk, settingsPanels } from './panels';
+// layout.css first: at equal specificity, board.css's controls win over it.
+import '../layout.css';
 import '../board.css';
 
 export default function BoardView(p: { active: () => boolean }) {
