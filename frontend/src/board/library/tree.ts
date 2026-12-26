@@ -53,6 +53,20 @@ export function contentsOf(folders: readonly Folder[], boards: readonly Filed[],
   };
 }
 
+/** "2 folders and 1 board"; "nothing" when there is neither. */
+export function contentsLabel({ folders, boards }: { folders: number; boards: number }): string {
+  const count = (n: number, word: string) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
+  return [count(folders, 'folder'), count(boards, 'board')].filter(Boolean).join(' and ') || 'nothing';
+}
+
+/** Every folder a board filed in `from` could move to, by its path. */
+export function destinations(folders: readonly Folder[], from: string | null): { id: string; label: string }[] {
+  return folders
+    .filter((f) => f.id !== from)
+    .map((f) => ({ id: f.id, label: folderPath(folders, f.id).map((p) => p.name).join(' › ') }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
 /** name, or name numbered from 2 until it is not taken. */
 export function freeName(name: string, taken: ReadonlySet<string>): string {
   let next = name;

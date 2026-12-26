@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Folder } from '../db/folders';
-import { boardsIn, childFolders, contentsOf, folderPath, freeName, planFolderCopy, subtree, type Filed } from './tree';
+import {
+  boardsIn, childFolders, contentsLabel, contentsOf, destinations, folderPath, freeName, planFolderCopy, subtree, type Filed,
+} from './tree';
 
 // pay ─┬─ checkout ── retries
 //      └─ refunds
@@ -61,6 +63,36 @@ describe('subtree and contentsOf', () => {
   it.each(cases)('$name', ({ id, tree, contents }) => {
     expect(ids(subtree(folders, id))).toEqual(tree);
     expect(contentsOf(folders, boards, id)).toEqual(contents);
+  });
+});
+
+describe('contentsLabel', () => {
+  const cases: { name: string; folders: number; boards: number; want: string }[] = [
+    { name: 'neither', folders: 0, boards: 0, want: 'nothing' },
+    { name: 'one board', folders: 0, boards: 1, want: '1 board' },
+    { name: 'folders only', folders: 2, boards: 0, want: '2 folders' },
+    { name: 'both', folders: 1, boards: 3, want: '1 folder and 3 boards' },
+  ];
+  it.each(cases)('$name', ({ folders: f, boards: b, want }) => {
+    expect(contentsLabel({ folders: f, boards: b })).toBe(want);
+  });
+});
+
+describe('destinations', () => {
+  const cases: { name: string; from: string | null; want: string[] }[] = [
+    {
+      name: 'every other folder, by its path',
+      from: 'checkout',
+      want: ['Payments', 'Payments › checkout › retries', 'Payments › refunds', 'Shop'],
+    },
+    {
+      name: 'from home, every folder',
+      from: null,
+      want: ['Payments', 'Payments › checkout', 'Payments › checkout › retries', 'Payments › refunds', 'Shop'],
+    },
+  ];
+  it.each(cases)('$name', ({ from, want }) => {
+    expect(destinations(folders, from).map((d) => d.label)).toEqual(want);
   });
 });
 

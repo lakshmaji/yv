@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 // In the order BoardView imports them.
-const css: string = ['./layout.css', './board.css']
+const css: string = ['./layout.css', './board.css', './projects.css']
   .map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'))
   .join('\n');
 
@@ -55,7 +55,11 @@ describe('board styles', () => {
     // Twenty boards used to push the palette out and the list's header off screen.
     { name: 'the board list leaves the palette room', selector: '.board-list', property: 'max-height', want: '35%' },
     { name: 'a long board list scrolls', selector: '.board-list > ul', property: 'overflow-y', want: 'auto' },
-    { name: 'a long crumb is cut short', selector: '.crumb', property: 'text-overflow', want: 'ellipsis' },
+    { name: 'a long crumb is cut short', selector: '.crumb, .crumb-folder', property: 'text-overflow', want: 'ellipsis' },
+    { name: 'the project grid scrolls', selector: '.projects', property: 'overflow-y', want: 'auto' },
+    // Hidden with visibility or display, a card's buttons could not be tabbed to.
+    { name: 'a card\'s actions are faded, not hidden', selector: '.card-actions', property: 'opacity', want: '0' },
+    { name: 'its actions show with focus inside', selector: '.card:hover .card-actions, .card:focus-within .card-actions', property: 'opacity', want: '1' },
     // The app tabs float over the middle of the first row.
     { name: 'the crumbs stop short of the app tabs', selector: '.header-trail', property: 'max-width', want: 'calc(50vw - 96px)' },
     // .icon-btn is muted, and would win over a single class.

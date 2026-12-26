@@ -306,11 +306,14 @@ describe('icons and palette groups', () => {
 
   const groupNames = () => [...document.querySelectorAll('.palette .palette-provider')].map((b) => b.textContent?.replace(/[▾▸\d]/g, '').trim());
   const itemNames = () => [...document.querySelectorAll('.palette-item .palette-label')].map((n) => n.textContent);
+  // Scoped to the palette: the project the sample is filed in is named "AWS shop".
+  const awsGroup = (expanded: boolean) =>
+    within(document.querySelector<HTMLElement>('.palette')!).getByRole('button', { name: /AWS/, expanded });
 
   it('AWS components sit in their own group, which collapses and expands', async () => {
     await openSample();
     expect(groupNames()).toEqual(['AWS', 'Kubernetes', 'Generic', 'Tech stack']);
-    const aws = screen.getByRole('button', { name: /AWS/, expanded: true });
+    const aws = awsGroup(true);
     expect(itemNames()).toContain('S3');
     fireEvent.click(aws);
     expect(aws.getAttribute('aria-expanded')).toBe('false');
@@ -322,14 +325,14 @@ describe('icons and palette groups', () => {
 
   it('a search shows only matching groups, even a collapsed one', async () => {
     await openSample();
-    fireEvent.click(screen.getByRole('button', { name: /AWS/, expanded: true }));
+    fireEvent.click(awsGroup(true));
     fireEvent.input(screen.getByPlaceholderText(/Search/), { target: { value: 'cognito' } });
     expect(groupNames()).toEqual(['AWS']);
     expect(itemNames()).toEqual(['Cognito']);
     fireEvent.input(screen.getByPlaceholderText(/Search/), { target: { value: '' } });
     // Back to browsing: the collapse the user chose is still there.
     expect(itemNames()).not.toContain('S3');
-    fireEvent.click(screen.getByRole('button', { name: /AWS/, expanded: false }));
+    fireEvent.click(awsGroup(false));
   });
 });
 

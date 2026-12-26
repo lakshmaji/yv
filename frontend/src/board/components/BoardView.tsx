@@ -9,6 +9,7 @@ import { requireOk, settingsPanels } from './panels';
 // layout.css first: at equal specificity, board.css's controls win over it.
 import '../layout.css';
 import '../board.css';
+import '../projects.css';
 
 export default function BoardView(p: { active: () => boolean }) {
   const [store] = createResource(() => bootBoard(go));

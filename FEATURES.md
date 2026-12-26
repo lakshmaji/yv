@@ -11,6 +11,17 @@ A board opens on its top level — people and systems. Click a box to open it an
 see the containers inside, then the components inside those, down to code;
 breadcrumbs and `Esc` go back up.
 
+- **Projects and folders.** Boards are kept in projects, and a project can hold
+  folders inside folders. With no board open the tab is a grid: your projects,
+  and inside one its folders and boards, each with a small picture of its top
+  level. The left panel lists the open project the same way, and the
+  breadcrumbs run from **Projects** down to the level you are on. Rename,
+  duplicate, move a board and delete (it asks first, and says what goes with
+  it) from the cards. Duplicating a project or folder copies everything in it,
+  which is how to start a new version of a whole architecture. An empty folder
+  offers a blank board and the two samples. Boards you already had are in a
+  project called **My boards**. These projects belong to the Board; the ones on
+  the Commands tab are separate.
 - **Prebuilt components.** A palette of AWS services (Route 53, CloudFront, WAF,
   API Gateway, ALB/NLB, EKS, ECS, Lambda, RDS, DynamoDB, ElastiCache, S3, SQS,
   SNS, EventBridge, Kinesis, MSK, Cognito, Step Functions…) and generic ones
@@ -121,7 +132,7 @@ breadcrumbs and `Esc` go back up.
   The replay runs in simulated time, so consumers working at once are drawn at
   once — the stepped packet with a halo, every other running lane as a dot.
 - **Fold the panels away.** The buttons in the top corners of the board hide
-  the boards and components list, the inspector and the replay panel (play
+  the folders and components list, the inspector and the replay panel (play
   controls included), giving the canvas the room. yv remembers which are
   folded. Drag a panel's inner edge to resize it, or focus the edge and use
   the arrow keys; double-click it to go back.

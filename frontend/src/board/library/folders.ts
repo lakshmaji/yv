@@ -44,11 +44,15 @@ export function createFolderLibrary({ db, persister, boards, refreshBoards, boar
     return id;
   };
 
-  /** A new folder inside the current one; at home, a new project. */
+  /** A new folder inside the current one; at home, a new project, which is entered. */
   const createFolder = async (name: string) => {
     const trimmed = name.trim();
     if (!trimmed) return fail('a folder needs a name');
-    return insert(trimmed, folder());
+    const parent = folder();
+    const id = await insert(trimmed, parent);
+    // Its samples are waiting in it.
+    if (parent === null) await openFolder(id);
+    return id;
   };
 
   /** Where a new board goes: the current folder, or at home a project of its own. */

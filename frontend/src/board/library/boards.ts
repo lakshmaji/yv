@@ -39,6 +39,9 @@ export function createBoardLibrary(deps: BoardLibraryDeps) {
     setBoards(await repo.listBoards(db));
   };
 
+  /** A board as stored, without opening it: for a card's picture. */
+  const read = (id: string) => repo.loadBoard(db, id);
+
   const open = async (id: string) => {
     await flush();
     const b = await repo.loadBoard(db, id);
@@ -130,5 +133,5 @@ export function createBoardLibrary(deps: BoardLibraryDeps) {
     }
   };
 
-  return { boards, refresh, open, close, create, createSample, rename, remove, importFile, exportCurrent };
+  return { boards, refresh, read, open, close, create, createSample, rename, remove, importFile, exportCurrent };
 }

@@ -90,13 +90,12 @@
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 32px 1fr; align-items: center;
   min-width: 0; min-height: 68px; padding: 0 8px 6px; background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.board-title { grid-row: 2; font-weight: 600; padding: 0 6px; }
 .header-trail { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 8px; min-width: 0; max-width: calc(50vw - 96px); }
 .panel-toggles { grid-column: 2; grid-row: 1; }
 .crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
-.crumb { font: inherit; background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px 4px; border-radius: 4px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.crumb:hover { background: var(--card); color: var(--text); }
-.crumb.current { color: var(--text); font-weight: 600; }
+.crumb, .crumb-folder { font: inherit; background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px 4px; border-radius: 4px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crumb:hover, .crumb-folder:hover { background: var(--card); color: var(--text); }
+.crumb.current, .crumb-folder.current { color: var(--text); font-weight: 600; }
 .crumb-sep { flex-shrink: 0; color: var(--muted); }
 /* Still wraps if a font runs wide: nowrap is for the buttons only, or the
    Arrange menu's help would not wrap either. */
