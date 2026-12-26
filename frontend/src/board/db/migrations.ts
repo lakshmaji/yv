@@ -235,6 +235,31 @@ export const migrations: Migration[] = [
         CHECK (edge_style IN ('straight', 'orthogonal', 'curved', 'bus'));
     `,
   },
+  {
+    version: 13,
+    name: 'projects and folders',
+    sql: `
+      -- A folder with no parent is a project. Deleting one takes everything
+      -- inside it: folders, boards and, through them, their contents.
+      CREATE TABLE folders (
+        id         text PRIMARY KEY,
+        parent_id  text REFERENCES folders(id) ON DELETE CASCADE,
+        name       text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX folders_parent ON folders(parent_id);
+
+      -- Nullable because saveBoard's upsert names no folder, and Postgres
+      -- checks NOT NULL before it finds the row is there.
+      ALTER TABLE boards ADD COLUMN folder_id text REFERENCES folders(id) ON DELETE CASCADE;
+      CREATE INDEX boards_folder ON boards(folder_id);
+
+      -- Boards from before folders move into one project.
+      INSERT INTO folders (id, name) SELECT 'my-boards', 'My boards' WHERE EXISTS (SELECT 1 FROM boards);
+      UPDATE boards SET folder_id = (SELECT id FROM folders WHERE id = 'my-boards');
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

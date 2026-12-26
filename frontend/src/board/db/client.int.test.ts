@@ -154,6 +154,27 @@ describe('migrations', () => {
     await db.close();
   });
 
+  const v12: { name: string; boards: string[]; folders: unknown[]; filed: unknown[] }[] = [
+    {
+      name: 'files every board in one project', boards: ['a', 'b'],
+      folders: [{ id: 'my-boards', parent_id: null, name: 'My boards' }],
+      filed: [{ id: 'a', folder_id: 'my-boards' }, { id: 'b', folder_id: 'my-boards' }],
+    },
+    { name: 'makes no project when there are no boards', boards: [], folders: [], filed: [] },
+  ];
+  it.each(v12)('upgrading a v12 database $name', async ({ boards, folders, filed }) => {
+    const db = new PGlite();
+    await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
+    for (const m of migrations.filter((m) => m.version <= 12)) await db.exec(m.sql);
+    await db.query(`INSERT INTO schema_version (version) SELECT generate_series(1, 12)`);
+    for (const id of boards) await db.query(`INSERT INTO boards (id, name) VALUES ($1, $1)`, [id]);
+
+    await expect(migrate(db)).resolves.toBe(latestVersion);
+    expect((await db.query(`SELECT id, parent_id, name FROM folders`)).rows).toEqual(folders);
+    expect((await db.query(`SELECT id, folder_id FROM boards ORDER BY id`)).rows).toEqual(filed);
+    await db.close();
+  });
+
   it('versions are 1..n with no gaps', () => {
     expect(migrations.map((m) => m.version)).toEqual(migrations.map((_, i) => i + 1));
   });
@@ -164,7 +185,7 @@ describe('migrations', () => {
     await expect(migrate(db)).rejects.toThrow(/understands up to/);
   });
 
-  const tables = ['boards', 'elements', 'relations', 'workflows', 'transforms', 'runs', 'designs'];
+  const tables = ['boards', 'elements', 'relations', 'workflows', 'transforms', 'runs', 'designs', 'folders'];
   it.each(tables)('creates table %s', async (table) => {
     const db = await fresh();
     const { rows } = await db.query<{ n: number }>(

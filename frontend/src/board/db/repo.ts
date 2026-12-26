@@ -1,4 +1,5 @@
-// The only module that writes SQL. Everything above it deals in Board objects.
+// A board's SQL (folders' is in folders.ts). Everything above deals in Board
+// objects.
 //
 // Edits are applied in memory by the pure reducer in model/edits.ts; the repo
 // persists the result with saveBoard, which replaces the board's rows in one
@@ -17,6 +18,8 @@ export interface BoardSummary {
   description: string;
   updatedAt: string;
   elementCount: number;
+  /** The folder it is filed in; null at home. */
+  folderId: string | null;
 }
 
 export interface RunSummary {
@@ -29,9 +32,9 @@ export interface RunSummary {
 
 export async function listBoards(db: Tx): Promise<BoardSummary[]> {
   const { rows } = await db.query<{
-    id: string; name: string; description: string; updated_at: Date; n: number;
+    id: string; name: string; description: string; updated_at: Date; n: number; folder_id: string | null;
   }>(`
-    SELECT b.id, b.name, b.description, b.updated_at,
+    SELECT b.id, b.name, b.description, b.updated_at, b.folder_id,
            (SELECT count(*)::int FROM elements e WHERE e.board_id = b.id) AS n
     FROM boards b ORDER BY b.updated_at DESC, b.name`);
   return rows.map((r) => ({
@@ -40,6 +43,7 @@ export async function listBoards(db: Tx): Promise<BoardSummary[]> {
     description: r.description,
     updatedAt: new Date(r.updated_at).toISOString(),
     elementCount: r.n,
+    folderId: r.folder_id,
   }));
 }
 
@@ -52,15 +56,19 @@ export async function deleteBoard(db: Tx, id: string): Promise<void> {
   await db.query(`DELETE FROM boards WHERE id = $1`, [id]);
 }
 
-/** Inserts a board that must not exist yet. */
-export async function insertBoard(db: PGliteInterface, board: Board): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx.query(
-      `INSERT INTO boards (id, name, description, node_style, layout, edge_style, edge_colors, fill_components) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      boardRow(board),
-    );
-    await writeContents(tx, board);
-  });
+/** Inserts a board that must not exist yet, filed in folderId. */
+export async function insertBoard(db: PGliteInterface, board: Board, folderId: string | null = null): Promise<void> {
+  await db.transaction((tx) => writeBoard(tx, board, folderId));
+}
+
+/** insertBoard inside a transaction of the caller's. */
+export async function writeBoard(tx: Transaction, board: Board, folderId: string | null): Promise<void> {
+  await tx.query(
+    `INSERT INTO boards (id, name, description, node_style, layout, edge_style, edge_colors, fill_components, folder_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [...boardRow(board), folderId],
+  );
+  await writeContents(tx, board);
 }
 
 /** Renames a stored board without touching its contents. False when it does not exist. */

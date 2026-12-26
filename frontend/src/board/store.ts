@@ -22,6 +22,7 @@ import { newId } from './model/ids';
 import type { Scope } from './model/scope';
 import { autoArrangeOps } from './autoArrange';
 import { createBoardLibrary } from './library/boards';
+import { createFolderLibrary } from './library/folders';
 import { createOpenBoxes } from './openBoxes';
 import { contentOrigin } from './render/expand';
 import { anchorBirdsEye, contentPoint } from './render/anchor';
@@ -590,10 +591,18 @@ export function createBoardStore(deps: BoardStoreDeps) {
       if (first) await selectWorkflow(first.id);
     };
 
-    const library = createBoardLibrary({ db, persister, bridge, board, flush, show, edit, setNotice, fail });
+    const library = createBoardLibrary({
+      db, persister, bridge, board, flush, show, edit, setNotice, fail,
+      folderFor: (name) => filing.folderFor(name),
+      onOpen: (id) => filing.followBoard(id),
+    });
+    const filing = createFolderLibrary({
+      db, persister, board, flush, fail,
+      boards: library.boards, refreshBoards: library.refresh, close: library.close,
+    });
 
     const refresh = async () => {
-      await library.refresh();
+      await Promise.all([library.refresh(), filing.refresh()]);
       await loadDesigns();
     };
 
@@ -606,6 +615,9 @@ export function createBoardStore(deps: BoardStoreDeps) {
       setMode, tool, setTool, setView: (v: View) => setView(v), openFromBirdseye, setSelection: (s: Scope | null) => setSelection(s), setNotice, setFollow, setAutoRerun,
       // actions
       ...library, refresh,
+      folders: filing.folders, folder: filing.folder, openFolder: filing.openFolder, createFolder: filing.createFolder,
+      renameFolder: filing.renameFolder, removeFolder: filing.removeFolder, duplicateFolder: filing.duplicateFolder,
+      duplicateBoard: filing.duplicateBoard, moveBoard: filing.moveBoard,
       edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, transformIds,
       drill, up, focusTo, arrangeOpenLevel, autoArrange, expanded: openBoxes.open, expandedOrigins: openBoxes.origins,
       toggleExpanded: (id: string) => openBoxes.toggle(id, contentOrigin(hierarchy(), id)),
