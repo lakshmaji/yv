@@ -1,5 +1,5 @@
 // The bottom dock: choose and run a workflow, reopen past runs, and drive
-// the time machine.
+// the time machine. One row until there is a run to replay.
 import { For, Show } from 'solid-js';
 import { newId } from '../model/ids';
 import { useBoard } from './context';
@@ -28,7 +28,9 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
 
   return (
     <section class="replay-dock" aria-label="Workflows and replay">
-      <PanelResizer side="bottom" sizes={p.sizes} label="Resize the replay log" measure={() => body?.getBoundingClientRect().height} />
+      <Show when={s.trace()}>
+        <PanelResizer side="bottom" sizes={p.sizes} label="Resize the replay log" measure={() => body?.getBoundingClientRect().height} />
+      </Show>
       <div class="dock-bar">
         <label class="dock-workflow">
           <span class="field-label">Workflow</span>
@@ -62,6 +64,9 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
             </select>
           </label>
         </Show>
+        <Show when={!s.trace()}>
+          <span class="muted small">Run a workflow to replay it here.</span>
+        </Show>
         <span class="dock-spacer" />
         <label class="toggle" title="Re-run the replay after each edit, keeping your place">
           <input type="checkbox" checked={s.autoRerun()} onChange={(e) => s.setAutoRerun(e.currentTarget.checked)} /> live re-run
@@ -78,11 +83,13 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
           )}
         </Show>
       </div>
-      <ReplayControls />
-      <div ref={body} class="dock-body">
-        <FrameLog />
-        <PacketInspector />
-      </div>
+      <Show when={s.trace()}>
+        <ReplayControls />
+        <div ref={body} class="dock-body">
+          <FrameLog />
+          <PacketInspector />
+        </div>
+      </Show>
     </section>
   );
 }

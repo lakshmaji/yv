@@ -45,7 +45,9 @@ const cases: { name: string; handle: string; to: { clientX: number; clientY: num
 ];
 
 describe('dragging a panel handle', () => {
-  it.each(cases)('resizes $name until the button is let go', ({ handle: name, to, property, initial, want }) => {
+  it.each(cases)('resizes $name until the button is let go', async ({ handle: name, to, property, initial, want }) => {
+    // The replay log, and so its handle, is there once a workflow has run.
+    await store.runWorkflow(store.board()!.workflows![0].id);
     expect(sizeVar(property)).toBe(initial);
     // The press is prevented: unprevented, WebKit would select text and cancel the pointer.
     expect(fireEvent.pointerDown(handle(name), { button: 0, clientX: 100, clientY: 100 })).toBe(false);
@@ -76,8 +78,16 @@ describe('a focused handle', () => {
   });
 });
 
+describe('the replay log before a run', () => {
+  it('has no handle: there is nothing to resize', () => {
+    expect(screen.queryByRole('separator', { name: 'Resize the replay log' })).toBeNull();
+  });
+});
+
 describe('a folded panel', () => {
-  it('has no handle', () => {
+  it('has no handle', async () => {
+    await store.runWorkflow(store.board()!.workflows![0].id);
+    expect(screen.queryAllByRole('separator')).toHaveLength(3);
     fireEvent.click(screen.getByLabelText('Hide the boards and components'));
     fireEvent.click(screen.getByLabelText('Hide the inspector'));
     fireEvent.click(screen.getByLabelText('Hide the replay panel'));

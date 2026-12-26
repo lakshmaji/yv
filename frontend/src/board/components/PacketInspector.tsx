@@ -29,7 +29,7 @@ export default function PacketInspector() {
 
   return (
     <div class="packet-inspector">
-      <Show when={frame()} fallback={<p class="muted">Run a workflow to replay it here.</p>}>
+      <Show when={frame()}>
         {(f) => (
           <>
             <div class="pi-head">

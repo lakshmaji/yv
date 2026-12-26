@@ -514,8 +514,22 @@ describe('collapsible panels', () => {
     expect(shown()).toEqual(want);
   });
 
+  it('the replay dock is one row until there is a run', async () => {
+    await openSample();
+    expect(document.querySelector('.replay-dock .dock-body')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Step forward' })).toBeNull();
+    expect(screen.getByText('Run a workflow to replay it here.')).toBeTruthy();
+    fireEvent.click(screen.getByText('▶ Run'));
+    await waitFor(() => expect(store.trace()).not.toBeNull());
+    expect(document.querySelectorAll('.replay-dock .frame-log li').length).toBeGreaterThan(5);
+    expect(screen.getByRole('button', { name: 'Step forward' })).toBeTruthy();
+    expect(screen.queryByText('Run a workflow to replay it here.')).toBeNull();
+  });
+
   it('a folded replay panel is gone, play controls and all, and comes back as it was', async () => {
     await openSample();
+    fireEvent.click(screen.getByText('▶ Run'));
+    await waitFor(() => expect(store.trace()).not.toBeNull());
     const workflow = store.activeWorkflow();
     toggle(/Hide the replay panel/);
     expect(document.querySelector('.replay-dock')).toBeNull();

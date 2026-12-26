@@ -46,6 +46,9 @@ describe('board styles', () => {
     // At 380px the controls are wider than the column: nothing may spill over the inspector.
     { name: 'the centre column clips its contents', selector: '.board-center', property: 'overflow', want: 'hidden' },
     { name: 'the frame counter gives way', selector: '.frame-counter', property: 'min-width', want: '0' },
+    { name: 'the dock\'s selects fit its one row', selector: '.dock-bar label select', property: 'width', want: 'auto' },
+    { name: 'a narrow replay bar wraps rather than shrink the scrubber away', selector: '.replay-controls', property: 'flex-wrap', want: 'wrap' },
+    { name: 'the scrubber asks for a length worth dragging', selector: '.scrubber', property: 'flex', want: '1 1 160px' },
     { name: 'a long crumb is cut short', selector: '.crumb', property: 'text-overflow', want: 'ellipsis' },
     // The app tabs float over the middle of the first row.
     { name: 'the crumbs stop short of the app tabs', selector: '.header-trail', property: 'max-width', want: 'calc(50vw - 96px)' },
