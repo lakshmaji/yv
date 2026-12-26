@@ -52,6 +52,9 @@ describe('board styles', () => {
     // The header holds the ✕ back to the board: it must not scroll away.
     { name: 'the inspector does not scroll as a whole', selector: '.inspector', property: 'overflow-y', want: undefined },
     { name: 'its fields scroll', selector: '.inspector > .inspector-body', property: 'overflow-y', want: 'auto' },
+    // Twenty boards used to push the palette out and the list's header off screen.
+    { name: 'the board list leaves the palette room', selector: '.board-list', property: 'max-height', want: '35%' },
+    { name: 'a long board list scrolls', selector: '.board-list > ul', property: 'overflow-y', want: 'auto' },
     { name: 'a long crumb is cut short', selector: '.crumb', property: 'text-overflow', want: 'ellipsis' },
     // The app tabs float over the middle of the first row.
     { name: 'the crumbs stop short of the app tabs', selector: '.header-trail', property: 'max-width', want: 'calc(50vw - 96px)' },

@@ -230,10 +230,13 @@
 .export-warning p { font-size: 12px; color: var(--text); }
 
 /* ── designs: drawn logos and icons ────────────────────────────────────── */
-.designs { border-top: 1px solid var(--border); padding: 0 8px 8px; max-height: 40%; overflow-y: auto; flex-shrink: 0; }
-.designs .panel-head { padding: 0; }
-.designs-empty { padding: 4px 6px 4px 20px; }
-.designs-grid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; padding: 4px 0 0 14px; }
+.designs { border-top: 1px solid var(--border); padding-bottom: 8px; max-height: 40%; overflow-y: auto; flex-shrink: 0; }
+/* Its heading is the other panel heads', made a toggle, and stays on scroll. */
+.designs .panel-head { position: sticky; top: 0; z-index: 1; padding: 0; background: var(--surface); }
+.designs .palette-provider { margin: 0; padding: 8px 12px; border-radius: 0; }
+.designs .palette-new { margin-left: 28px; }
+.designs-empty { padding: 4px 12px 4px 28px; }
+.designs-grid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; padding: 4px 8px 0 22px; }
 .designs-grid li { position: relative; }
 .design-tile { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
 .design-tile:hover { background: var(--card); }
