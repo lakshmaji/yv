@@ -1,12 +1,39 @@
 // Where a component dragged from the palette lands, as the store wants it:
 // a world point turned into the level it goes on and its place there.
 import { levelPoint, type OpenLayout } from './expand';
-import { contains, type Point } from './geometry';
+import { contains, overlaps, type Point, type Rect } from './geometry';
 import { FRAME } from './nested';
 import type { Scene } from './scene';
 
 /** A new card's size: a drop puts its middle under the pointer. */
 export const CARD = { w: 200, h: 96 } as const;
+
+/** Room left between a card added by click and its neighbours. */
+const GAP = 24;
+/** How many cards out from the middle to look before giving up. */
+const REACH = 6;
+
+/**
+ * Where click-to-add puts a card: at `want`, or on the nearest spot of a grid
+ * of cards round it that no drawn box covers. A spot wholly inside `within`,
+ * the part of the board in view, wins over a nearer one outside it.
+ */
+export function openSpot(want: Point, taken: readonly Rect[], within: Rect): Point {
+  const cells: { at: Point; far: number; down: number; right: number }[] = [];
+  for (let i = -REACH; i <= REACH; i++) {
+    for (let j = -REACH; j <= REACH; j++) {
+      const dx = i * (CARD.w + GAP);
+      const dy = j * (CARD.h + GAP);
+      cells.push({ at: { x: want.x + dx, y: want.y + dy }, far: Math.hypot(dx, dy), down: dy, right: dx });
+    }
+  }
+  // Nearest first; of two as near, the one below, then the one to the right.
+  cells.sort((a, b) => a.far - b.far || b.down - a.down || b.right - a.right);
+  const free = cells.filter(({ at }) => !taken.some((r) => overlaps({ ...at, ...CARD }, r)));
+  const seen = ({ at }: { at: Point }) =>
+    at.x >= within.x && at.y >= within.y && at.x + CARD.w <= within.x + within.w && at.y + CARD.h <= within.y + within.h;
+  return (free.find(seen) ?? free[0])?.at ?? want;
+}
 
 /**
  * Where a drag from the palette was released, as the new card's top-left.

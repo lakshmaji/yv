@@ -31,6 +31,7 @@ import ToolStrip from './ToolStrip';
 import NodeCard from './NodeCard';
 import NodeMenu, { createNodeMenu } from './NodeMenu';
 import { createOpenEcho } from './openEcho';
+import { clickSpot } from './clickPlacement';
 import { boxMenu } from './boxActions';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
@@ -427,11 +428,10 @@ export default function BoardCanvas(props: { active: () => boolean }) {
     return dropAt(levels(), scene(), toWorld(c));
   });
 
-  // Where the palette's click-to-add puts things: the middle of the view.
   s.setPlacementHint(() => {
-    const v = size();
-    const p = screenToWorld(camera(), { x: v.w / 2, y: v.h / 2 });
-    return { x: p.x - CARD.w / 2 + Math.round(Math.random() * 40), y: p.y - CARD.h / 2 + Math.round(Math.random() * 40) };
+    const spot = clickSpot(host, camera(), size(), scene()?.nodes.map((n) => n.rect) ?? [], levels());
+    setCamera(spot.camera);
+    return spot.at;
   });
 
   const surface = renderMode === 'html-in-canvas' ? HtmlInCanvasSurface : DomOverlaySurface;

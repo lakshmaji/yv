@@ -42,6 +42,16 @@ export function pan(c: Camera, dx: number, dy: number): Camera {
   return { ...c, tx: c.tx + dx, ty: c.ty + dy };
 }
 
+/** The camera panned no further than it takes to show r, `margin` from the edge. */
+export function reveal(c: Camera, r: Rect, v: Viewport, margin = 24): Camera {
+  if (v.w <= 0 || v.h <= 0) return c;
+  // Screen pixels past each side; a rect wider than the view shows its start.
+  const by = (lo: number, hi: number, size: number) => Math.max(margin - lo, Math.min(0, size - margin - hi));
+  const a = worldToScreen(c, r);
+  const b = worldToScreen(c, { x: r.x + r.w, y: r.y + r.h });
+  return pan(c, by(a.x, b.x, v.w), by(a.y, b.y, v.h));
+}
+
 /** Smoothstep easing for the drill-down tween. */
 export const ease = (t: number) => t * t * (3 - 2 * t);
 

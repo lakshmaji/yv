@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampZoom, fitRect, lerpCamera, MAX_ZOOM, MIN_ZOOM, pan, screenToWorld, worldToScreen, zoomAt, type Camera } from './camera';
+import { clampZoom, fitRect, lerpCamera, MAX_ZOOM, MIN_ZOOM, pan, reveal, screenToWorld, worldToScreen, zoomAt, type Camera } from './camera';
 
 const cam: Camera = { tx: 10, ty: 20, k: 2 };
 
@@ -9,6 +9,23 @@ describe('transforms', () => {
     const back = screenToWorld(cam, worldToScreen(cam, p));
     expect(back.x).toBeCloseTo(p.x);
     expect(back.y).toBeCloseTo(p.y);
+  });
+});
+
+describe('reveal', () => {
+  // A 400×300 view at 2×: world 0..200 × 0..150 shows.
+  const at: Camera = { tx: 0, ty: 0, k: 2 };
+  const cases: { name: string; rect: { x: number; y: number; w: number; h: number }; tx: number; ty: number }[] = [
+    { name: 'leaves a rect in view alone', rect: { x: 20, y: 20, w: 50, h: 50 }, tx: 0, ty: 0 },
+    { name: 'pans left to one off the right', rect: { x: 180, y: 20, w: 50, h: 50 }, tx: -84, ty: 0 },
+    { name: 'pans down to one above', rect: { x: 20, y: -30, w: 50, h: 50 }, tx: 0, ty: 84 },
+    { name: 'shows the start of one too wide', rect: { x: 100, y: 20, w: 400, h: 50 }, tx: -176, ty: 0 },
+  ];
+  it.each(cases)('$name', ({ rect, tx, ty }) => {
+    expect(reveal(at, rect, { w: 400, h: 300 })).toEqual({ tx, ty, k: 2 });
+  });
+  it('does nothing before the view has a size', () => {
+    expect(reveal(at, { x: 900, y: 900, w: 10, h: 10 }, { w: 0, h: 0 })).toEqual(at);
   });
 });
 
