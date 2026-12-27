@@ -17,6 +17,8 @@ export function renderMarkdown(md: string): string {
     // A form navigates the window when submitted, as a link does.
     FORBID_TAGS: ['style', 'form'],
     FORBID_ATTR: ['style', 'class', 'id'],
+    // The app finds its own elements by data- attributes.
+    ALLOW_DATA_ATTR: false,
   });
 }
 

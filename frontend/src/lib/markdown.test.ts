@@ -45,9 +45,11 @@ describe('renderMarkdown', () => {
 
   // The app's own stylesheet places things over the whole window by class and
   // id, so a committed description could draw a dialog of its own with them.
+  // Its code finds things by data- attributes: ⌘S presses [data-save].
   it.each([
     { name: 'a class', markdown: '<div class="modal-overlay">hijack</div>', html: '<div>hijack</div>' },
     { name: 'an id', markdown: '<div id="spotlight-overlay">hijack</div>', html: '<div>hijack</div>' },
+    { name: 'a data attribute', markdown: '<div data-save="">hijack</div>', html: '<div>hijack</div>' },
   ])('strips $name', ({ markdown, html }) => {
     expect(renderMarkdown(markdown)).toBe(html);
   });
