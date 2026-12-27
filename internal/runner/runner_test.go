@@ -423,6 +423,17 @@ func TestBuildEnv(t *testing.T) {
 	}
 }
 
+// Tools ask the terminal how wide it is.
+func TestRunShellCommandHasASizedTerminal(t *testing.T) {
+	var out []string
+	code, err := NewRunner().runShellCommand(context.Background(), "size", "stty size", t.TempDir(), []string{"PATH=/usr/bin:/bin"}, func(s string) {
+		out = append(out, s)
+	})
+	if err != nil || code != 0 || len(out) != 1 || out[0] != "40 100" {
+		t.Errorf("stty size = %d, %v, %q, want 40 100", code, err, out)
+	}
+}
+
 // Variables passed to a command must actually reach the child shell.
 func TestRunShellCommandUsesEnv(t *testing.T) {
 	cases := []struct {

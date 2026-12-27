@@ -16,6 +16,10 @@ import (
 	"yv/internal/models"
 )
 
+// paneSize is about what the output pane shows at the default window. A PTY
+// left at 0×0 has tools lay out to nothing.
+var paneSize = pty.Winsize{Rows: 40, Cols: 100}
+
 // ptmxBufPool reuses 32 KB read buffers across PTY sessions to reduce allocations.
 var ptmxBufPool = sync.Pool{New: func() any { return make([]byte, 32*1024) }}
 
@@ -339,7 +343,7 @@ func (r *Runner) runShellCommand(ctx context.Context, cmdID, shellCmd, workDir s
 	}
 	c.Env = environ
 
-	ptmx, startErr := pty.Start(c)
+	ptmx, startErr := pty.StartWithSize(c, &paneSize)
 	if startErr != nil {
 		return -1, fmt.Errorf("pty start: %w", startErr)
 	}
