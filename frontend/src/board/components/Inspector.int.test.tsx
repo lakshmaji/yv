@@ -1,6 +1,6 @@
 // The inspector's fields under jsdom: the box sizes they ask for. Layout itself
 // is asserted in board.css.test.ts and was checked in WebKit.
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openBoardDb, type BoardDb } from '../db/client';
 import { createPersister } from '../db/persist';
@@ -57,6 +57,21 @@ describe('a delete armed on one thing', () => {
     store.setSelection({ kind, id: then });
     expect(screen.queryByRole('button', { name: 'Yes, delete' })).toBeNull();
     expect(screen.getByRole('button', { name: label })).toBeTruthy();
+  });
+});
+
+// The board file holds no such transform: export refused the whole board.
+describe('a transform with no ops and no script', () => {
+  it('says so until it has one', async () => {
+    store.setSelection({ kind: 'element', id: 'customer' });
+    const inspector = document.querySelector('.inspector') as HTMLElement;
+    const hint = () => inspector.querySelector('.transform-empty');
+    fireEvent.click(within(inspector).getByRole('button', { name: '+ Add' }));
+    expect(hint()).toBeNull();
+    fireEvent.click(within(inspector).getByTitle('Remove op'));
+    expect(hint()?.textContent).toBe('Add an op or a script: a board file cannot hold an empty transform.');
+    fireEvent.input(inspector.querySelector('.transform textarea')!, { target: { value: 'return packet;' } });
+    expect(hint()).toBeNull();
   });
 });
 

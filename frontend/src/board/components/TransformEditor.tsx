@@ -152,6 +152,9 @@ export function TransformList(p: {
                 </div>
               )}
             </Index>
+            <Show when={!t().ops?.length && !t().script}>
+              <p class="muted small transform-empty">Add an op or a script: a board file cannot hold an empty transform.</p>
+            </Show>
             <button class="text-btn" onClick={() => updateOps(i, [...(t().ops ?? []), { op: 'log', args: OP_EXAMPLES.log }])}>
               + op
             </button>
