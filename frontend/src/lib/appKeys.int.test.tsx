@@ -13,6 +13,7 @@ import {
 } from '../store';
 import { anyModalOpen, appKeydown } from './appKeys';
 import { dismissNotice, notice, notify } from './notify';
+import { offerFind } from './viewFind';
 
 function press(key: string, mods: KeyboardEventInit = { metaKey: true }) {
   const e = new KeyboardEvent('keydown', { key, cancelable: true, ...mods });
@@ -99,6 +100,16 @@ describe('the app shortcuts', () => {
     expect(press('Tab', {}).defaultPrevented).toBe(true);
     expect(document.activeElement?.id).toBe('field');
     document.body.innerHTML = '';
+  });
+
+  // Its find box would open underneath the search and take the typing.
+  it('does not ask the view behind the search to find', () => {
+    const find = vi.fn(() => true);
+    const withdraw = offerFind(find);
+    setSpotlightOpen(true);
+    press('f');
+    expect([find.mock.calls.length, spotlightOpen()]).toEqual([0, true]);
+    withdraw();
   });
 
   it('leaves Tab to the page when nothing is over it', () => {

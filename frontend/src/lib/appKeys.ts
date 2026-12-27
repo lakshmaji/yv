@@ -60,7 +60,7 @@ export function appKeydown(e: KeyboardEvent): void {
   // ⌘F asks the view in front first: on an open board it finds a component.
   if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f')) {
     e.preventDefault();
-    if (dialogShowing() || (e.key === 'f' && findInView())) return;
+    if (dialogShowing() || (e.key === 'f' && !spotlightOpen() && findInView())) return;
     setSearchQuery('');
     setSpotlightOpen(true);
     return;
