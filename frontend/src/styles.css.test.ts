@@ -90,3 +90,17 @@ describe('the shortcut editor', () => {
     expect(cssRule(css, selector).get(property)).toBe(want);
   });
 });
+
+describe('a dialog button that cannot be pressed yet', () => {
+  // Disabled, it looked like any other one and brightened under the pointer.
+  const cases: { name: string; selector: string; property: string; want: string | undefined }[] = [
+    { name: 'is faded', selector: '.btn-primary:disabled, .btn-cancel:disabled', property: 'opacity', want: '.4' },
+    { name: 'has no pointer', selector: '.btn-primary:disabled, .btn-cancel:disabled', property: 'cursor', want: 'default' },
+    { name: 'brightens only when it can be pressed', selector: '.btn-primary:hover:not(:disabled)', property: 'filter', want: 'brightness(1.15)' },
+    { name: 'never brightens whatever its state', selector: '.btn-primary:hover', property: 'filter', want: undefined },
+    { name: 'keeps its muted text', selector: '.btn-cancel:hover', property: 'color', want: undefined },
+  ];
+  it.each(cases)('$name', ({ selector, property, want }) => {
+    expect(cssRule(css, selector).get(property)).toBe(want);
+  });
+});

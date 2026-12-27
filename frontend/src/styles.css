@@ -539,7 +539,7 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .btn-primary:hover { filter: brightness(1.15); }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.15); }
 
     .btn-cancel {
       background: transparent;
@@ -550,7 +550,8 @@
       font-size: 12px;
       cursor: pointer;
     }
-    .btn-cancel:hover { color: var(--text); }
+    .btn-cancel:hover:not(:disabled) { color: var(--text); }
+    .btn-primary:disabled, .btn-cancel:disabled { opacity: .4; cursor: default; }
 
     .btn-danger {
       background: transparent;
