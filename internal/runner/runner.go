@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"strings"
@@ -333,6 +334,24 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 	return "started"
 }
 
+// checkFolder names a folder that cannot be run in: left to exec, it is reported
+// as a failure to run the shell ("fork/exec /bin/zsh: no such file").
+func checkFolder(dir string) error {
+	if dir == "" {
+		return nil // the app's own
+	}
+	info, err := os.Stat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("folder %s does not exist", dir)
+	case err != nil:
+		return fmt.Errorf("cannot run in %s: %w", dir, err)
+	case !info.IsDir():
+		return fmt.Errorf("%s is not a folder", dir)
+	}
+	return nil
+}
+
 // runShellCommand runs one shell command synchronously, streaming output via emit.
 // It uses a PTY so the child process sees a terminal and stays line-buffered.
 // Cancelling ctx sends SIGTERM to its process group, and SIGKILL if that has not
@@ -342,6 +361,9 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 func (r *Runner) runShellCommand(ctx context.Context, key, shellCmd, workDir string, environ []string, emit func(string)) (exitCode int, err error) {
 	if errors.Is(context.Cause(ctx), errStopped) {
 		return -1, nil // stopped before it could start
+	}
+	if err := checkFolder(workDir); err != nil {
+		return -1, err
 	}
 	shell := defaultShell()
 	// Use a non-login shell so ~/.zprofile is never sourced during command

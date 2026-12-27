@@ -269,3 +269,27 @@ func waitForRuns(t *testing.T, r *Runner) {
 		t.Fatal("a run was still going")
 	}
 }
+
+// Left to exec, a missing folder reads "fork/exec /bin/zsh: no such file".
+func TestARunInAFolderThatCannotBeUsedSaysWhy(t *testing.T) {
+	r, dir := newTestRunner(t)
+	file := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(dir, "gone")
+	tests := []struct {
+		name, folder, want string
+	}{
+		{name: "missing", folder: gone, want: "folder " + gone + " does not exist"},
+		{name: "a file", folder: file, want: file + " is not a folder"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := r.runShellCommand(context.Background(), "k", "true", tc.folder, buildEnv(testEnv), func(string) {})
+			if err == nil || err.Error() != tc.want {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}

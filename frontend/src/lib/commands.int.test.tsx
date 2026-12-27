@@ -188,6 +188,20 @@ describe('output', () => {
   });
 });
 
+describe('a run that could not start', () => {
+  const cases = [
+    { name: 'shows why', stopped: false, lines: ['ERROR: folder /gone does not exist'] },
+    { name: 'says nothing when it was stopped', stopped: true, lines: [] as string[] },
+  ];
+
+  it.each(cases)('$name', async ({ stopped, lines }) => {
+    fake.script = [['done', { exitCode: -1, error: 'folder /gone does not exist' }]];
+    if (stopped) fake.onRun = () => updateCmdState(c1, (s) => ({ ...s, stopped: true }));
+    await runCommand(serve, 'p');
+    expect(getCmdState(c1).lines).toEqual(lines);
+  });
+});
+
 describe('a command with post-commands', () => {
   const hooked = { ...serve, id: 'h', postCommands: [{ command: 'notify' }] };
   const cases: { name: string; script: NonNullable<typeof fake.script>; lines: string[]; exitCode: number | null; running: boolean; step: number }[] = [

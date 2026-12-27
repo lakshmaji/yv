@@ -67,8 +67,12 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
     output.flush();
     teardownListeners(key);
     const wasStopped = getCmdState(key).stopped;
+    // Why a run never started (a missing folder, say) reaches the screen only
+    // here: nothing was printed.
+    const reason = !wasStopped && result.error ? ['ERROR: ' + result.error] : [];
     updateCmdState(key, prev => ({
       ...prev,
+      lines: reason.length ? [...prev.lines, ...reason] : prev.lines,
       running: false,
       exitCode: result.exitCode,
       collapsed: wasStopped ? true : prev.collapsed,
