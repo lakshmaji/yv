@@ -214,6 +214,25 @@ describe('renameVersion', () => {
   });
 });
 
+describe('changing a level', () => {
+  // Version 2 of the API has nothing inside; version 1 still has components.
+  const emptied = () => apply(board(), [
+    { type: 'newVersion', id: 'api' },
+    { type: 'deleteElement', id: 'ctrl' },
+    { type: 'deleteElement', id: 'repo' },
+  ]);
+
+  it('keeps a box no deeper than what any of its versions holds', () => {
+    expect(() => applyEdit(emptied(), { type: 'updateElement', id: 'api', patch: { level: 'code' } }))
+      .toThrow('in version 1, Controller is a component and cannot sit inside a code');
+  });
+
+  it('allows a level every version fits', () => {
+    const b = applyEdit(emptied(), { type: 'updateElement', id: 'api', patch: { level: 'component' } });
+    expect(el(b, 'api').level).toBe('component');
+  });
+});
+
 describe('takenIds and catalogUses', () => {
   const b = apply(board(), [
     { type: 'updateElement', id: 'api', patch: { catalogId: 'custom.gate' } },

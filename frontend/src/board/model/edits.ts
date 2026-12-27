@@ -278,9 +278,13 @@ export function applyEdit(b: Board, op: EditOp): Board {
       for (const c of [el.fill, el.stroke]) must(!c || HEX_COLOR.test(c), `a colour is #rgb or #rrggbb, not ${c}`);
       must(el.name.trim(), 'an element needs a name');
       checkParent({ ...b, elements: b.elements }, el);
-      // Children may not end up shallower than their newly-deeper parent.
-      for (const c of b.elements.filter((c) => c.parentId === el.id)) {
-        must(levelIndex(c.level) >= levelIndex(el.level), `${c.name} is a ${c.level} and cannot sit inside a ${el.level}`);
+      // Children may not end up shallower than their newly-deeper parent, in
+      // any version: a stored one is checked (and drawn) like the board.
+      const inside = [{ where: '', elements: b.elements }, ...(el.versions ?? []).map((v) => ({ where: `in ${v.name}, `, elements: v.elements ?? [] }))];
+      for (const { where, elements: kids } of inside) {
+        for (const c of kids.filter((c) => c.parentId === el.id)) {
+          must(levelIndex(c.level) >= levelIndex(el.level), `${where}${c.name} is a ${c.level} and cannot sit inside a ${el.level}`);
+        }
       }
       return { ...b, elements };
     }
