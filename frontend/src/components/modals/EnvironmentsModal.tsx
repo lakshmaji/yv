@@ -14,6 +14,7 @@ import {
   ENV_BG_PRESETS, ENV_TEXT_PRESETS, envChipStyle, swatchStyle,
 } from '../../lib/envColors';
 import type { Environment, EnvVar, ProjectEnvs } from '../../types';
+import { takeFocus } from '../../lib/takeFocus';
 
 /** Same rule the Go side enforces — kept here to fail fast in the UI. */
 const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -148,7 +149,7 @@ export default function EnvironmentsModal() {
   return (
     <Show when={envModalOpen()}>
       <div class="modal-overlay" onClick={handleOverlayClick}>
-        <div class="modal-box env-modal">
+        <div class="modal-box env-modal" tabindex="-1" ref={takeFocus}>
           <div class="modal-title">Environments</div>
           <div class="env-modal-hint">
             Variables of the active environment are injected into every command of this project.

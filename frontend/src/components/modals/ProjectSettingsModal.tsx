@@ -9,6 +9,7 @@ import { go } from '../../wails';
 import { ENV_BG_PRESETS, ENV_TEXT_PRESETS } from '../../lib/envColors';
 import { createDiscardGuard } from '../../lib/discardGuard';
 import DiscardConfirm from './DiscardConfirm';
+import { takeFocus } from '../../lib/takeFocus';
 
 export default function ProjectSettingsModal() {
   const [name, setName] = createSignal('');
@@ -104,7 +105,7 @@ export default function ProjectSettingsModal() {
   return (
     <Show when={settingsProjectId()}>
       <div class="modal-overlay" onClick={handleOverlayClick}>
-        <div class="modal-box">
+        <div class="modal-box" tabindex="-1" ref={takeFocus}>
           <div class="modal-title">Project Settings</div>
           <div class="modal-field-label">Name</div>
           <input

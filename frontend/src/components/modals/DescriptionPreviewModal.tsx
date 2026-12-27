@@ -1,6 +1,7 @@
 import { Show, createEffect } from 'solid-js';
 import { selectedProject, previewingCmd, setPreviewingCmd } from '../../store';
 import { followLink, renderMarkdown } from '../../lib/markdown';
+import { takeFocus } from '../../lib/takeFocus';
 import { commandName } from '../../lib/commandName';
 import { runtime } from '../../wails';
 
@@ -34,7 +35,7 @@ export default function DescriptionPreviewModal() {
     <Show when={cmd()}>
       {(c) => (
         <div class="modal-overlay" onClick={handleOverlayClick}>
-          <div class="modal-box description-preview-box">
+          <div class="modal-box description-preview-box" tabindex="-1" ref={takeFocus}>
             <div class="modal-title">{commandName(c())}</div>
             <div
               class="modal-body description-preview-body"
