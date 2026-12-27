@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 
 const go = vi.hoisted(() => {
-  const state = { saved: [] as unknown[] };
+  const state = { saved: [] as unknown[], result: 'ok' };
   (window as unknown as { go: unknown }).go = { main: { App: {
     SaveProjects: async (p: unknown) => {
       state.saved.push(JSON.parse(JSON.stringify(p)));
-      return 'ok';
+      return state.result;
     },
   } } };
   (window as unknown as { runtime: unknown }).runtime = {};
@@ -22,6 +22,7 @@ const command = (id: string) => ({ id, label: id.toUpperCase(), command: `run ${
 // jsdom lays nothing out: each row is 30px tall, in the order it is in the list.
 beforeEach(() => {
   go.saved = [];
+  go.result = 'ok';
   setProjects([{ id: 'p', name: 'shop', workingDir: '/shop', groups: [], commands: ['a', 'b', 'c', 'd'].map(command) }]);
   setSelectedId('p');
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -58,5 +59,20 @@ describe('ordering the steps of a shortcut', () => {
     fireEvent.click(screen.getByText('Save'));
     await vi.waitFor(() => expect(projects[0].shortcuts).toHaveLength(1));
     expect(projects[0].shortcuts![0].commandIds).toEqual(['d', 'b', 'a']);
+  });
+
+  it('keeps what was chosen when the save fails', async () => {
+    go.result = 'error: disk full';
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    setProjects(0, 'shortcuts', [{ id: 's', name: 'ship', commandIds: ['a'] }]);
+    setEditingShortcut('s');
+    render(() => <ShortcutModal />);
+    fireEvent.click(document.querySelector('[data-cmdid="c"] input')!);
+    fireEvent.input(screen.getByPlaceholderText(/Shortcut name/), { target: { value: 'ship all' } });
+    fireEvent.click(screen.getByText('Save'));
+    await vi.waitFor(() => expect(alert).toHaveBeenCalled());
+    expect(projects[0].shortcuts![0].name).toBe('ship');
+    expect(screen.getByPlaceholderText<HTMLInputElement>(/Shortcut name/).value).toBe('ship all');
+    expect(document.querySelector<HTMLInputElement>('[data-cmdid="c"] input')!.checked).toBe(true);
   });
 });

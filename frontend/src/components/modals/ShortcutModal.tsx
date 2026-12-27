@@ -1,4 +1,4 @@
-import { Show, For, createSignal, createEffect, onMount } from 'solid-js';
+import { Show, For, createSignal, createEffect, on } from 'solid-js';
 import { selectedProject, editingShortcut, setEditingShortcut } from '../../store';
 import { saveShortcut } from '../../lib/projectEdits';
 import { uid } from '../../lib/utils';
@@ -20,7 +20,9 @@ export default function ShortcutModal() {
     return proj.shortcuts?.find(s => s.id === id) || null;
   };
 
-  createEffect(() => {
+  // Loaded when the dialog opens, not when the project changes underneath: a
+  // save that fails puts it back, and must not put the form back with it.
+  createEffect(on(editingShortcut, () => {
     const id = editingShortcut();
     if (!id) return;
     const proj = selectedProject();
@@ -42,7 +44,7 @@ export default function ShortcutModal() {
     } else {
       setOrderedCmds(proj.commands.map(c => ({ cmd: c, checked: false })));
     }
-  });
+  }));
 
   function close() {
     setEditingShortcut(null);

@@ -1,4 +1,4 @@
-import { Show, createSignal, createEffect, For } from 'solid-js';
+import { Show, createSignal, createEffect, on, For } from 'solid-js';
 import {
   projects, setProjects, settingsProjectId, setSettingsProjectId,
   selectedId, setSelectedId, setSelectedGroup, projectRunningCount,
@@ -19,7 +19,9 @@ export default function ProjectSettingsModal() {
     return id ? projects.find(p => p.id === id) || null : null;
   };
 
-  createEffect(() => {
+  // Loaded when the dialog opens: an import that reloads the projects while it
+  // is open must not replace what has been typed.
+  createEffect(on(settingsProjectId, () => {
     const p = project();
     if (p) {
       setName(p.name || '');
@@ -27,7 +29,7 @@ export default function ProjectSettingsModal() {
       setLabelBgColor(p.labelBgColor || '');
       setLabelTxColor(p.labelTxColor || '');
     }
-  });
+  }));
 
   function close() {
     setConfirmingDelete(false);
