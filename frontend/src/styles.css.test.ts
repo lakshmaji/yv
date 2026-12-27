@@ -51,6 +51,20 @@ describe('command and shortcut rows', () => {
   });
 });
 
+describe('the shortcuts section', () => {
+  // Uncapped, a handful of shortcuts pushed the command list and the add form
+  // out of the window, where nothing could scroll to them.
+  const cases: { name: string; selector: string; property: string; want: string }[] = [
+    { name: 'takes no more than its share of the panel', selector: '#shortcuts-section', property: 'max-height', want: '40%' },
+    { name: 'stacks its header over its list', selector: '#shortcuts-section', property: 'flex-direction', want: 'column' },
+    { name: 'scrolls what does not fit', selector: '#shortcuts-list', property: 'overflow-y', want: 'auto' },
+    { name: 'lets the list be shorter than its cards', selector: '#shortcuts-list', property: 'min-height', want: '0' },
+  ];
+  it.each(cases)('$name', ({ selector, property, want }) => {
+    expect(cssRule(css, selector).get(property)).toBe(want);
+  });
+});
+
 describe('the shortcut editor', () => {
   // A long command name kept its width and made the list scroll sideways.
   const cases: { name: string; selector: string; property: string; want: string }[] = [
