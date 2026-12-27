@@ -72,13 +72,9 @@ func (m *Monitor) collectStats() (models.ResourceStats, bool) {
 
 	entries := m.runner.GetProcessSnapshot()
 
-	pids := make([]string, 0, len(entries)+1)
-	pids = append(pids, strconv.Itoa(appPid))
-	for _, e := range entries {
-		pids = append(pids, strconv.Itoa(e.PID))
-	}
-
-	out, err := exec.Command("ps", "-o", "pid=,rss=,pcpu=", "-p", strings.Join(pids, ",")).Output()
+	// Every process, to add up each command's group: the work is often done by
+	// children of the shell, such as npm's node or a Gradle build's java.
+	out, err := exec.Command("ps", "-A", "-o", "pid=,pgid=,rss=,pcpu=").Output()
 	if err != nil {
 		return models.ResourceStats{}, false
 	}
@@ -91,8 +87,10 @@ func (m *Monitor) collectStats() (models.ResourceStats, bool) {
 		stats.AppCPU = row.cpu
 	}
 
+	groups := byGroup(parsed)
 	for _, e := range entries {
-		row := parsed[e.PID]
+		// Each command leads its own session, so its group has its PID.
+		row := groups[e.PID]
 		cmdStats := models.ProcessStats{
 			CmdID:     e.CmdID,
 			Label:     e.Label,
@@ -110,26 +108,42 @@ func (m *Monitor) collectStats() (models.ResourceStats, bool) {
 }
 
 type psRow struct {
-	rss int64
-	cpu float64
+	pgid int
+	rss  int64
+	cpu  float64
 }
 
-// parsePsOutput parses the output of `ps -o pid=,rss=,pcpu=` into a pid→stats map.
-// Extracted as a pure function so it can be unit-tested without shelling out.
+// byGroup adds up the usage of each process group.
+func byGroup(rows map[int]psRow) map[int]psRow {
+	groups := make(map[int]psRow)
+	for _, row := range rows {
+		g := groups[row.pgid]
+		g.pgid = row.pgid
+		g.rss += row.rss
+		g.cpu += row.cpu
+		groups[row.pgid] = g
+	}
+	return groups
+}
+
+// parsePsOutput parses the output of `ps -o pid=,pgid=,rss=,pcpu=` into a
+// pid→stats map. Extracted as a pure function so it can be unit-tested without
+// shelling out.
 func parsePsOutput(out string) map[int]psRow {
 	result := make(map[int]psRow)
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) < 3 {
+		if len(fields) < 4 {
 			continue
 		}
 		pid, err := strconv.Atoi(fields[0])
 		if err != nil {
 			continue
 		}
-		rssKB, _ := strconv.ParseInt(fields[1], 10, 64)
-		cpu, _ := strconv.ParseFloat(fields[2], 64)
-		result[pid] = psRow{rss: rssKB * 1024, cpu: cpu}
+		pgid, _ := strconv.Atoi(fields[1])
+		rssKB, _ := strconv.ParseInt(fields[2], 10, 64)
+		cpu, _ := strconv.ParseFloat(fields[3], 64)
+		result[pid] = psRow{pgid: pgid, rss: rssKB * 1024, cpu: cpu}
 	}
 	return result
 }
