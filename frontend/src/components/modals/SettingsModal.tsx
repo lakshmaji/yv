@@ -63,7 +63,12 @@ export default function SettingsModal() {
 
   // Snapshot on open so Cancel discards cleanly.
   createEffect(() => {
-    if (!settingsModalOpen()) return;
+    if (!settingsModalOpen()) {
+      // Escape closes the dialog without going through close(), and a clip
+      // left mid-roar would keep playing over the app.
+      stopPreview();
+      return;
+    }
 
     const current = appSettings();
     setEnabled(current.metricsEnabled);
@@ -87,7 +92,6 @@ export default function SettingsModal() {
     void refreshDefaultName();
   });
 
-  // A clip left mid-roar would keep playing over the app once the modal is gone.
   onCleanup(stopPreview);
 
   async function pickScanDir() {
