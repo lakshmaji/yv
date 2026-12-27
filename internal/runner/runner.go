@@ -249,7 +249,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			// The main command begins after the pre-hooks, so it is timed
 			// separately from the outer run.
 			mainStart := time.Now()
-			exitCode, err := r.runShellCommand(runCtx, key, cmd.Command, workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, shellScript(nil, cmd.Command), workDir, environ, emit)
 			result := models.CommandResult{ExitCode: exitCode}
 			if err != nil {
 				result.ExitCode = -1

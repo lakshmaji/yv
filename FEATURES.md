@@ -254,6 +254,7 @@ Metrics collection is **off by default**. Turn it on in Settings if you want it.
 Each command can have:
 
 - **Label** — the name shown in the UI
+- **Command** — one line or several; the first line that fails ends the run
 - **Group** — which column it lives in
 - **Working directory** — overrides the project path (also settable per group)
 - **Pre-hooks** — shell commands that run before the main command (e.g. `direnv exec .`)
