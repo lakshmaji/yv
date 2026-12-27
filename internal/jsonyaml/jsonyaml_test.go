@@ -57,6 +57,49 @@ func TestMarshalUsesJSONTagKeys(t *testing.T) {
 	}
 }
 
+// yaml.v3 writes a multi-line string whose first line is blank or indented as a
+// block it cannot read back, or reads back without the blank line.
+func TestMultiLineStringsSurviveARoundTrip(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+	}{
+		{name: "a blank first line", in: "\necho hi"},
+		{name: "two blank first lines", in: "\n\necho hi"},
+		{name: "an indented first line", in: "  cd web\nbun install"},
+		{name: "a tab on the first line", in: "\tcd web\nbun install"},
+		{name: "a blank line before an indented one", in: "\n  echo hi"},
+		{name: "a newline alone", in: "\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Inside a list, as commands are: the block's indentation is what breaks.
+			data, err := Marshal([]sample{{PreCmds: []string{tc.in}}})
+			if err != nil {
+				t.Fatalf("Marshal(%q): %v", tc.in, err)
+			}
+			var got []sample
+			if err := Unmarshal(data, &got); err != nil {
+				t.Fatalf("Unmarshal of %q written as %q: %v", tc.in, data, err)
+			}
+			if want := []sample{{PreCmds: []string{tc.in}}}; !reflect.DeepEqual(got, want) {
+				t.Errorf("round trip of %q = %+v, want %+v", tc.in, got, want)
+			}
+		})
+	}
+}
+
+// Only what a block would spoil is quoted: scripts stay readable in the file.
+func TestAnOrdinaryScriptIsWrittenAsABlock(t *testing.T) {
+	data, err := Marshal(sample{PreCmds: []string{"cd web\n  bun install"}})
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	if want := "- |-\n"; !strings.Contains(string(data), want) {
+		t.Errorf("Marshal = %q, want it to contain %q", data, want)
+	}
+}
+
 func TestUnmarshal(t *testing.T) {
 	tests := []struct {
 		name    string

@@ -11,6 +11,9 @@ package jsonyaml
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -27,7 +30,37 @@ func Marshal(v any) ([]byte, error) {
 	if err := yaml.Unmarshal(j, &tree); err != nil {
 		return nil, err
 	}
-	return yaml.Marshal(tree)
+	return yaml.Marshal(quoteIndented(tree))
+}
+
+// indented is a multi-line string whose first line is blank or indented.
+// yaml.v3 writes one as a block that it cannot read back, or that loses the
+// blank line.
+type indented string
+
+// MarshalYAML writes it in double quotes instead.
+func (s indented) MarshalYAML() (any, error) {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Style: yaml.DoubleQuotedStyle, Value: string(s)}, nil
+}
+
+// quoteIndented marks, in a decoded tree, the strings that need the quotes.
+// It changes the tree in place.
+func quoteIndented(v any) any {
+	switch v := v.(type) {
+	case string:
+		if first, _ := utf8.DecodeRuneInString(v); strings.Contains(v, "\n") && unicode.IsSpace(first) {
+			return indented(v)
+		}
+	case map[string]any:
+		for key, value := range v {
+			v[key] = quoteIndented(value)
+		}
+	case []any:
+		for i, value := range v {
+			v[i] = quoteIndented(value)
+		}
+	}
+	return v
 }
 
 // Unmarshal decodes YAML into out through the same JSON round trip.

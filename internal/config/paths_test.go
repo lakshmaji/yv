@@ -70,6 +70,36 @@ func TestAnExportedConfigWorksWhereverItIsCloned(t *testing.T) {
 	}
 }
 
+// A hook typed under a blank line, or pasted indented, must not spoil the file
+// for everyone who clones it.
+func TestAnExportedHookThatStartsBlankOrIndentedReadsBack(t *testing.T) {
+	isolateHome(t)
+	mine := models.Project{
+		ID: "shop", Name: "Shop",
+		Commands: []models.CommandConfig{{
+			ID: "up", Command: "make up",
+			PreCommands:  []string{"\nnvm use", "    export A=1\n    export B=2"},
+			PostCommands: []models.PostCommand{{Command: "\techo up\necho ready"}},
+		}},
+	}
+	data, err := marshalForFile(mine, "/repo/yv.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root := writeTree(t, map[string]string{"shop/yv.yaml": string(data)})
+	got, err := readProjectFile(filepath.Join(root, "shop", "yv.yaml"))
+	if err != nil {
+		t.Fatalf("reading back %q: %v", data, err)
+	}
+	if !reflect.DeepEqual(got.Commands[0].PreCommands, mine.Commands[0].PreCommands) {
+		t.Errorf("preCommands = %q, want %q", got.Commands[0].PreCommands, mine.Commands[0].PreCommands)
+	}
+	if !reflect.DeepEqual(got.Commands[0].PostCommands, mine.Commands[0].PostCommands) {
+		t.Errorf("postCommands = %+v, want %+v", got.Commands[0].PostCommands, mine.Commands[0].PostCommands)
+	}
+}
+
 func TestExportKeepsPathsElsewhere(t *testing.T) {
 	p := models.Project{ID: "shop", WorkingDir: "/Users/me/code/shop"}
 	tests := []struct {
