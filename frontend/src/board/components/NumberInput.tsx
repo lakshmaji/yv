@@ -7,19 +7,29 @@ export default function NumberInput(p: {
   value: number;
   /** A number the field now reads as. Not called while it is half typed. */
   onNumber: (n: number) => void;
+  /** What an emptied field means. Without one, emptying it changes nothing. */
+  empty?: number;
   min?: string;
 }) {
   let el!: HTMLInputElement;
+  // A half-typed number has no text to read either, and means none.
+  const reads = () => (el.value !== '' ? el.valueAsNumber : el.validity.badInput ? undefined : p.empty);
+  let shown = false;
   createEffect(() => {
     const v = p.value;
-    if (el.value === '' || el.valueAsNumber !== v) el.value = String(v);
+    // At first the field is empty, whatever an emptied one means.
+    if (!shown || reads() !== v) el.value = String(v);
+    shown = true;
   });
   return (
     <input
       type="number"
       min={p.min}
       ref={el}
-      onInput={() => el.value !== '' && p.onNumber(Number(el.value))}
+      onInput={() => {
+        const n = reads();
+        if (n !== undefined) p.onNumber(n);
+      }}
       // Left half typed, or refused: show what is stored.
       onBlur={() => (el.value = String(p.value))}
     />

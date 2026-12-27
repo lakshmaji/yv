@@ -182,7 +182,7 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
             <div class="ce-row">
               <label class="field">
                 <span class="field-label">Latency (ms)</span>
-                <NumberInput min="0" value={c().latencyMs ?? 0} onNumber={(n) => patch({ latencyMs: n })} />
+                <NumberInput min="0" empty={0} value={c().latencyMs ?? 0} onNumber={(n) => patch({ latencyMs: n })} />
               </label>
               <label class="field">
                 <span class="field-label">Protocols</span>

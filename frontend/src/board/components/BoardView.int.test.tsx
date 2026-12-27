@@ -459,6 +459,21 @@ describe("the user's own components", () => {
     expect(card('Ledger DB').querySelector('img.glyph')?.getAttribute('src')).toBe(PNG);
   });
 
+  // An emptied latency kept the number it had.
+  it('saves an emptied latency as none', async () => {
+    await openSample();
+    await makeLedger();
+    for (const [typed, stored] of [['20', 20], ['', 0]] as const) {
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Ledger DB' }));
+      fireEvent.input(field('Latency (ms)'), { target: { value: typed } });
+      // What pressing Save does first.
+      fireEvent.blur(field('Latency (ms)'));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(document.querySelector('.component-editor')).toBeNull());
+      expect(list[0].latencyMs).toBe(stored);
+    }
+  });
+
   it('shows every reason Go refused a save, and a refused picture', async () => {
     await openSample();
     fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
