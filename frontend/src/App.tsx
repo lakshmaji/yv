@@ -72,6 +72,7 @@ import {
 import { offerArrived, offerExpired, offerFailed } from './lib/incomingOffers';
 import { runKey } from './lib/runKey';
 import { flushBeforeQuit } from './lib/quitFlush';
+import { guardBackdrops } from './lib/backdrops';
 
 /**
  * Pushes the current column widths onto the body grid.
@@ -150,6 +151,7 @@ export default function App() {
   let unsubPeers: Array<() => void> = [];
 
   onMount(() => {
+    onCleanup(guardBackdrops());
     document.addEventListener('keydown', appKeydown);
     unsubFullscreen = runtime.EventsOn('fullscreen-changed', (isFs: boolean) => {
       document.body.classList.toggle('fullscreen', isFs);

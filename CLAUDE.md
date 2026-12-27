@@ -287,6 +287,10 @@ namespace. A new bound type needs an alias there and a mirror in
   and delete and Change Path did nothing from the SolidJS migration until this.
   Test such edits in a `*.int.test.tsx`: the node test projects load Solid's
   server build, where direct writes work.
+- **A drag out of a dialog is a click on its backdrop** in every engine, and
+  closed dialogs mid-typing. `lib/backdrops.ts` drops such clicks for all of
+  them (`.modal-overlay`, `#spotlight-overlay`), so a new dialog only has to
+  use one of those.
 - **`window.alert` and `confirm` show nothing on macOS**: Wails implements no
   dialog panel for its webview, so alert returns at once and confirm returns
   false. Messages go through `notify()` (`lib/notify.ts`).
