@@ -4748,6 +4748,13 @@
       overflow-wrap: anywhere;
     }
 
+    .scan-hit-same {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+      overflow-wrap: anywhere;
+    }
+
     .scan-badge {
       font-size: 9px;
       text-transform: uppercase;

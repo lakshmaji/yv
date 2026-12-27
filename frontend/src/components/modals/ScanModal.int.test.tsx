@@ -60,6 +60,27 @@ describe('a scan overtaken by another', () => {
   });
 });
 
+describe('two files for one project', () => {
+  const found = (path: string) => ({
+    path, dir: path.replace('/yv.yaml', ''), hash: path, exists: false,
+    project: { id: 'shop', name: 'Shop', workingDir: '/x', groups: [], commands: [{ id: 'up', label: 'Up', command: 'make up', group: '' }] },
+  });
+
+  it('lets only one of them be ticked, and says why', () => {
+    setScanHits([found('/code/shop/yv.yaml'), found('/code/shop-copy/yv.yaml')]);
+    setScanModalOpen(true);
+    render(() => <ScanModal />);
+    const ticks = () => screen.getAllByRole<HTMLInputElement>('checkbox').map((c) => c.checked);
+    expect(ticks()).toEqual([true, false]);
+    expect(screen.getByText('Same project as /code/shop-copy/yv.yaml: only one can be imported.')).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('checkbox')[1]);
+    expect(ticks()).toEqual([false, true]);
+    fireEvent.click(screen.getByText('Select all'));
+    expect(ticks()).toEqual([true, false]);
+  });
+});
+
 describe('the review of a found config', () => {
   it('says where a command runs when not in the config folder', () => {
     setScanHits([{

@@ -154,7 +154,8 @@ means:
   `up`, and each runs and stops on its own. The dashboard's "by command" charts add
   them together, so prefix them with the project id (`checkout-api-up`) if you want
   them apart.
-- Two repos sharing an `id` will overwrite each other. Use the repository name.
+- Two repos sharing an `id` will overwrite each other. Use the repository name. When a
+  scan finds two files with one `id`, as in two clones of a repo, only one can be ticked.
 
 Nothing is ever replaced without you being asked, and the dialog shows every command
 in the file before you agree.

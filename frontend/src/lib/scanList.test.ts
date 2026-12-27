@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { defaultSelection, needsDecision, ordered, runsElsewhere, usable } from './scanList';
+import { defaultSelection, needsDecision, onePerProject, ordered, runsElsewhere, sameProject, toggled, usable } from './scanList';
 import type { ScanHit } from '../types';
+
+/** A hit whose file defines the project `id`. */
+const of = (id: string, over: Partial<ScanHit>) =>
+  hit({ project: { id, name: id, workingDir: '/dev', groups: [], commands: [] }, ...over });
 
 function hit(over: Partial<ScanHit> = {}): ScanHit {
   return {
@@ -71,13 +75,44 @@ describe('defaultSelection', () => {
 
   it('picks only the new ones out of a mixed scan', () => {
     const sel = defaultSelection([
-      hit({ path: '/new1' }),
-      hit({ path: '/new2' }),
-      hit({ path: '/replace', exists: true }),
-      hit({ path: '/same', unchanged: true }),
-      hit({ path: '/bad', error: 'x' }),
+      of('a', { path: '/new1' }),
+      of('b', { path: '/new2' }),
+      of('c', { path: '/replace', exists: true }),
+      of('d', { path: '/same', unchanged: true }),
+      of('e', { path: '/bad', error: 'x' }),
     ]);
     expect([...sel].sort()).toEqual(['/new1', '/new2']);
+  });
+});
+
+// Two clones of a repo, or its worktrees, define one project: importing
+// replaces by id, so whichever came last used to win without a word.
+describe('files defining the same project', () => {
+  const clone = of('app', { path: '/a/yv.yaml' });
+  const other = of('app', { path: '/b/yv.yaml' });
+  const docs = of('docs', { path: '/c/yv.yaml' });
+  const hits = [clone, other, docs, of('app', { path: '/bad/yv.yaml', error: 'x' })];
+
+  it('arrives with one of them ticked', () => {
+    expect([...defaultSelection(hits)]).toEqual(['/a/yv.yaml', '/c/yv.yaml']);
+  });
+
+  it('are all one choice to Select all', () => {
+    expect([...onePerProject(hits)]).toEqual(['/a/yv.yaml', '/c/yv.yaml']);
+  });
+
+  const toggles: { name: string; from: string[]; tick: ScanHit; to: string[] }[] = [
+    { name: 'ticking one unticks the other', from: ['/a/yv.yaml', '/c/yv.yaml'], tick: other, to: ['/c/yv.yaml', '/b/yv.yaml'] },
+    { name: 'unticking one ticks nothing', from: ['/a/yv.yaml'], tick: clone, to: [] },
+    { name: 'another project keeps its tick', from: ['/b/yv.yaml'], tick: docs, to: ['/b/yv.yaml', '/c/yv.yaml'] },
+  ];
+  it.each(toggles)('$name', ({ from, tick, to }) => {
+    expect([...toggled(new Set(from), tick, hits)]).toEqual(to);
+  });
+
+  it('names the others that could be imported instead', () => {
+    expect(sameProject(clone, hits).map((h) => h.path)).toEqual(['/b/yv.yaml']);
+    expect(sameProject(docs, hits)).toEqual([]);
   });
 });
 

@@ -6,7 +6,7 @@ import { stopRemoved } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { shortenPath, countOf } from '../../lib/utils';
 import { commandName } from '../../lib/commandName';
-import { defaultSelection, needsDecision, ordered, runsElsewhere, usable } from '../../lib/scanList';
+import { defaultSelection, needsDecision, onePerProject, ordered, runsElsewhere, sameProject, toggled, usable } from '../../lib/scanList';
 import type { ImportRecord, ScanHit } from '../../types';
 
 export default function ScanModal() {
@@ -39,7 +39,7 @@ export default function ScanModal() {
     const dir = appSettings().scanDir || '';
     setRoot(dir);
     setHits(ordered(pending));
-    setSelected(defaultSelection(pending));
+    setSelected(defaultSelection(ordered(pending)));
     setExpanded(new Set<string>());
     setPrompted(pending.length > 0);
     setNotice('');
@@ -98,12 +98,6 @@ export default function ScanModal() {
     void rescan(dir);
   }
 
-  function toggle(path: string) {
-    const next = new Set(selected());
-    next.has(path) ? next.delete(path) : next.add(path);
-    setSelected(next);
-  }
-
   function toggleExpanded(path: string) {
     const next = new Set(expanded());
     next.has(path) ? next.delete(path) : next.add(path);
@@ -115,7 +109,7 @@ export default function ScanModal() {
   const selectable = createMemo(() => pending().filter(usable));
 
   function selectAll() {
-    setSelected(new Set(selectable().map((h) => h.path)));
+    setSelected(onePerProject(selectable()));
   }
   function selectNone() {
     setSelected(new Set<string>());
@@ -207,7 +201,7 @@ export default function ScanModal() {
                       type="checkbox"
                       disabled={!usable(hit)}
                       checked={selected().has(hit.path)}
-                      onChange={() => toggle(hit.path)}
+                      onChange={() => setSelected(toggled(selected(), hit, pending()))}
                     />
                     <div class="scan-hit-body" onClick={() => usable(hit) && toggleExpanded(hit.path)}>
                       <div class="scan-hit-head">
@@ -231,6 +225,11 @@ export default function ScanModal() {
                         </Show>
                       </div>
                       <div class="scan-hit-path" title={hit.path}>{shortenPath(hit.path)}</div>
+                      <Show when={sameProject(hit, pending())[0]}>
+                        {(other) => (
+                          <div class="scan-hit-same">Same project as {shortenPath(other().path)}: only one can be imported.</div>
+                        )}
+                      </Show>
                       <Show when={hit.error}>
                         <div class="scan-hit-error">{hit.error}</div>
                       </Show>

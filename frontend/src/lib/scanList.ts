@@ -34,11 +34,36 @@ export function ordered(hits: ScanHit[]): ScanHit[] {
  * has never seen is additive, replacing one they have been editing is not.
  */
 export function defaultSelection(hits: ScanHit[]): Set<string> {
-  const sel = new Set<string>();
+  return onePerProject(hits.filter((h) => !h.exists && !h.unchanged));
+}
+
+// Importing replaces by project id, so of two files with one id (two clones of
+// a repo, or its worktrees) only one can be imported.
+
+/** The importable rows, the first file of each project only. */
+export function onePerProject(hits: ScanHit[]): Set<string> {
+  const ids = new Set<string>();
+  const paths = new Set<string>();
   for (const h of hits) {
-    if (usable(h) && !h.exists && !h.unchanged) sel.add(h.path);
+    if (!usable(h) || ids.has(h.project.id)) continue;
+    ids.add(h.project.id);
+    paths.add(h.path);
   }
-  return sel;
+  return paths;
+}
+
+/** The other importable files that define the same project as `hit`. */
+export function sameProject(hit: ScanHit, hits: ScanHit[]): ScanHit[] {
+  if (!usable(hit)) return [];
+  return hits.filter((h) => h.path !== hit.path && usable(h) && h.project.id === hit.project.id);
+}
+
+/** Ticks or unticks a row; ticking it unticks its project's other files. */
+export function toggled(selected: ReadonlySet<string>, hit: ScanHit, hits: ScanHit[]): Set<string> {
+  const next = new Set(selected);
+  if (next.delete(hit.path)) return next;
+  for (const other of sameProject(hit, hits)) next.delete(other.path);
+  return next.add(hit.path);
 }
 
 /**
