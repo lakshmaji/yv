@@ -5,6 +5,16 @@ const FIELDS = 'input:not([type="hidden"]):not(:disabled), textarea:not(:disable
 /** What a dialog with no fields is gone round by. */
 const ACTIONS = 'button:not(:disabled), a[href]';
 
+/** Focuses the first of `stops` that takes it, going by `step` from `start`:
+ *  one folded away in a closed <details> will not. */
+function focusFrom(stops: HTMLElement[], start: number, step: number): void {
+  for (let i = 0; i < stops.length; i++) {
+    const stop = stops.at((start + i * step) % stops.length);
+    stop?.focus();
+    if (document.activeElement === stop) return;
+  }
+}
+
 /** Tab or Shift+Tab pressed while `dialog` is in front. */
 export function keepTabIn(dialog: Element, e: KeyboardEvent): void {
   const step = e.shiftKey ? -1 : 1;
@@ -13,7 +23,7 @@ export function keepTabIn(dialog: Element, e: KeyboardEvent): void {
   // It moves after this event, so a move out of the dialog is undone then.
   if (fields.length && dialog.contains(document.activeElement)) {
     setTimeout(() => {
-      if (dialog.isConnected && !dialog.contains(document.activeElement)) fields.at(step > 0 ? 0 : -1)?.focus();
+      if (dialog.isConnected && !dialog.contains(document.activeElement)) focusFrom(fields, step > 0 ? 0 : -1, step);
     });
     return;
   }
@@ -23,5 +33,5 @@ export function keepTabIn(dialog: Element, e: KeyboardEvent): void {
   const stops = fields.length ? fields : [...dialog.querySelectorAll<HTMLElement>(ACTIONS)];
   const at = stops.indexOf(document.activeElement as HTMLElement);
   const from = at < 0 && step < 0 ? 0 : at;
-  stops.at((from + step) % stops.length)?.focus();
+  focusFrom(stops, from + step, step);
 }
