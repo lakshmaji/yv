@@ -33,6 +33,18 @@ describe('revealing a search result', () => {
   });
 });
 
+describe('a click on the panel', () => {
+  // It moved the focus to the page, where ↑ ↓ ↵ did nothing.
+  it('keeps the typing in the field', () => {
+    setSpotlightOpen(true);
+    render(() => <Spotlight />);
+    const input = screen.getByRole('textbox');
+    input.blur();
+    fireEvent.click(screen.getByText('navigate'));
+    expect(document.activeElement).toBe(input);
+  });
+});
+
 describe('the pointer over the results', () => {
   // The browser reports a move under a resting pointer when the list scrolls,
   // which used to take the selection back from the arrow keys.

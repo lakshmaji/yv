@@ -87,7 +87,8 @@ export default function Spotlight() {
 
   return (
     <div id="spotlight-overlay" ref={overlay} onClick={handleOverlayClick} onMouseMove={list.track}>
-      <div id="spotlight-panel">
+      {/* A click on the panel keeps the typing, and ↑ ↓ ↵, in the field. */}
+      <div id="spotlight-panel" onClick={() => inputRef?.focus()}>
         <div class="spotlight-search">
           <span class="spotlight-icon">⌕</span>
           <input
