@@ -1,10 +1,18 @@
 package share
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"sync"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
+
+	"yv/internal/models"
 )
 
 // ConnTTL is how long an accepted connection lasts. It has to cover the sender
@@ -153,5 +161,186 @@ func (r *connReq) Decline() {
 	select {
 	case r.decision <- false:
 	default:
+	}
+}
+
+// handleConnect serves a connection request: put it in front of this device's
+// user, wait for them to type the code the sender is reading out, and open the
+// connection if it matches. Reports whether the exchange completed, which is
+// what decides between a graceful close and a reset.
+//
+// Only the hash of the code arrives, so this device cannot show it — its user
+// can only have got it from the person asking to connect. That is the whole
+// mechanism: the code proves a conversation happened between two people, which
+// is precisely what a stranger on the same Wi-Fi cannot produce.
+func (n *Node) handleConnect(s network.Stream, remote peer.ID, offer models.ShareOffer, codeHash string) bool {
+	// A request with no code behind it could only ever be accepted by guessing
+	// nothing, so it is refused rather than shown.
+	if codeHash == "" {
+		_ = s.SetWriteDeadline(time.Now().Add(offerTimeout))
+		_, err := s.Write([]byte{respDecline})
+		return err == nil
+	}
+
+	req := &connReq{
+		peer:     remote,
+		fromName: offer.FromName,
+		codeHash: codeHash,
+		decision: make(chan bool, 1),
+	}
+	n.connPending.Store(offer.TransferID, req)
+	defer n.connPending.Delete(offer.TransferID)
+
+	n.emit(EventConnectRequest, map[string]string{
+		"requestId": offer.TransferID,
+		"peerId":    remote.String(),
+		"fromName":  offer.FromName,
+	})
+
+	var accepted, answered bool
+	select {
+	case accepted = <-req.decision:
+		answered = true
+	case <-time.After(n.decisionWait):
+	case <-n.context().Done():
+		return false
+	}
+
+	// Whatever happened, the prompt is finished with — including on a timeout,
+	// where nobody pressed anything and the dialog would otherwise sit there.
+	n.emit(EventConnectClosed, map[string]string{"requestId": offer.TransferID})
+
+	resp := respNoAnswer
+	switch {
+	case accepted:
+		n.conns.Open(remote, time.Now())
+		resp = respAccept
+	case answered:
+		resp = respDecline
+	}
+
+	_ = s.SetWriteDeadline(time.Now().Add(offerTimeout))
+	_, err := s.Write([]byte{resp})
+	return err == nil
+}
+
+// AnswerConnect delivers a code typed into the connection prompt.
+//
+// Returns whether it matched and how many attempts are left, so the dialog can
+// count down rather than silently dropping the request on the fifth try.
+func (n *Node) AnswerConnect(requestID, code string) (matched bool, remaining int, found bool) {
+	v, ok := n.connPending.Load(requestID)
+	if !ok {
+		return false, 0, false
+	}
+	req, ok := v.(*connReq)
+	if !ok {
+		return false, 0, false
+	}
+	matched, remaining = req.Answer(code)
+	return matched, remaining, true
+}
+
+// DeclineConnect refuses a pending connection request.
+func (n *Node) DeclineConnect(requestID string) bool {
+	v, ok := n.connPending.Load(requestID)
+	if !ok {
+		return false
+	}
+	req, ok := v.(*connReq)
+	if !ok {
+		return false
+	}
+	req.Decline()
+	return true
+}
+
+// DismissConnect closes an established connection, so a device that was let in
+// earlier has to ask again.
+func (n *Node) DismissConnect(peerID string) {
+	id, err := peer.Decode(peerID)
+	if err != nil {
+		return
+	}
+	n.conns.Forget(id)
+}
+
+// RequestConnect asks a peer to open a conversation, before anything has been
+// chosen to send.
+//
+// The code is generated and displayed here, on the sending side, and read out
+// to the other person. Only its hash is sent, so the receiving device cannot
+// display it — its user has to be told, which is what makes possession of the
+// code evidence that two people actually spoke.
+//
+// Blocks until that user answers. Returns nil once they have typed the code
+// correctly, and ErrDeclined if they refused, ran out of attempts, or never
+// answered.
+func (n *Node) RequestConnect(ctx context.Context, peerID, code string) error {
+	h := n.hostRef()
+	if h == nil {
+		return errors.New("discovery is not running")
+	}
+
+	id, err := peer.Decode(peerID)
+	if err != nil {
+		return fmt.Errorf("bad peer id: %w", err)
+	}
+
+	defer n.beginTransfer(id)()
+
+	s, err := h.NewStream(ctx, id, ShareProto)
+	if err != nil {
+		if isUnsupported(err) {
+			return ErrOldVersion
+		}
+		return fmt.Errorf("open stream: %w", err)
+	}
+	ok := false
+	defer func() {
+		if ok {
+			_ = s.Close()
+			return
+		}
+		_ = s.Reset()
+	}()
+
+	if err := s.SetWriteDeadline(time.Now().Add(offerTimeout)); err != nil {
+		return err
+	}
+	// The code itself never leaves this machine.
+	offer := models.ShareOffer{
+		TransferID: fmt.Sprintf("%d", time.Now().UnixNano()),
+		Kind:       models.OfferKindConnect,
+		PIN:        HashPIN(code),
+	}
+	if err := json.NewEncoder(s).Encode(offer); err != nil {
+		return fmt.Errorf("send connect request: %w", err)
+	}
+
+	// The same allowance the payload path gives: there is a person at the other
+	// end reading eight characters off a screen and typing them.
+	if err := s.SetReadDeadline(time.Now().Add(decisionTimeout)); err != nil {
+		return err
+	}
+	var resp [1]byte
+	if _, err := io.ReadFull(s, resp[:]); err != nil {
+		return fmt.Errorf("await response: %w", err)
+	}
+
+	switch resp[0] {
+	case respAccept:
+		ok = true
+		return nil
+	case respDecline, respBadPIN:
+		// Both mean the same thing to the sender: they said no. Which of the two
+		// it was is the other user's business, not ours.
+		ok = true
+		return ErrDeclined
+	case respNoAnswer:
+		ok = true
+		return ErrNoAnswer
+	default:
+		return fmt.Errorf("unexpected response %#x", resp[0])
 	}
 }
