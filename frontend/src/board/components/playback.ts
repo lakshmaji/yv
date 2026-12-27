@@ -1,15 +1,17 @@
 // Driving a playing replay: how far it is from this frame to the next, which
-// the scene draws the packet with.
+// the scene draws the packet with. It holds its place while the board is not
+// showing: the board stays mounted behind the other tab, and nobody sees it.
 import { createEffect, createSignal, onCleanup, untrack } from 'solid-js';
 import { frameInterval, type Timeline, type TimelineAction } from '../replay/timeline';
 
 export function createPlayback(
   s: { timeline: () => Timeline; replay: (a: TimelineAction) => void },
+  active: () => boolean,
   reduced: () => boolean,
 ): () => number {
   const [progress, setProgress] = createSignal(1);
   createEffect(() => {
-    if (!s.timeline().playing || typeof requestAnimationFrame !== 'function') {
+    if (!s.timeline().playing || !active() || typeof requestAnimationFrame !== 'function') {
       setProgress(1);
       return;
     }

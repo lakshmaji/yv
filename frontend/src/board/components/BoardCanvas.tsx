@@ -46,7 +46,7 @@ export default function BoardCanvas(props: { active: () => boolean }) {
   let host!: HTMLDivElement;
   const [size, setSize] = createSignal({ w: 0, h: 0 });
   const [camera, setCamera] = createSignal<Camera>(identity);
-  const progress = createPlayback(s, reduced);
+  const progress = createPlayback(s, props.active, reduced);
   const [connect, setConnect] = createSignal<{ from: string; to: Point } | null>(null);
   let userMoved = false;
 

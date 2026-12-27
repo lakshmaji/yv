@@ -24,14 +24,15 @@ afterEach(() => {
 
 /** A replay of ten frames, playing, at one beat every 700 ms. */
 function playing() {
+  const [active, setActive] = createSignal(true);
   const [timeline, setTimeline] = createSignal(initialTimeline(10));
   const replay = (a: TimelineAction) => void setTimeline((t) => timelineReducer(t, a));
   const dispose = createRoot((dispose) => {
-    createPlayback({ timeline, replay }, () => false);
+    createPlayback({ timeline, replay }, active, () => false);
     return dispose;
   });
   replay({ type: 'play' });
-  return { timeline, replay, dispose };
+  return { timeline, replay, setActive, dispose };
 }
 
 /** Runs the screen for `ms`, and returns the most loops waiting at any frame. */
@@ -66,6 +67,20 @@ describe('a playing replay', () => {
     else run(10_000);
     run(100);
     expect(waiting.size).toBe(0);
+    p.dispose();
+  });
+
+  it('holds its place while the board is hidden, and goes on when it shows', () => {
+    const p = playing();
+    run(1500);
+    p.setActive(false);
+    run(100);
+    expect(waiting.size).toBe(0);
+    run(5000);
+    expect(p.timeline().cursor).toBe(2);
+    p.setActive(true);
+    expect(run(1500)).toBe(1);
+    expect(p.timeline().cursor).toBe(4);
     p.dispose();
   });
 
