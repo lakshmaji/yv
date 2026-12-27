@@ -2748,6 +2748,11 @@
       gap: 3px;
       width: 27px;
       flex-shrink: 0;
+      /* They stay in view while the weeks scroll under them. */
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background: var(--surface);
     }
     .heat-weekday {
       display: flex;

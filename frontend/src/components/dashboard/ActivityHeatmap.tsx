@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { ActivityHeatmap as ActivityHeatmapData } from '../../types';
 import { buildHeatmapGrid, cellTooltip, coveredSpan, HEAT_COLORS, type HeatCell } from '../../lib/heatmap';
 
@@ -14,6 +14,18 @@ export default function ActivityHeatmap(props: Props) {
   const [hovered, setHovered] = createSignal<string>('');
 
   const grid = createMemo(() => buildHeatmapGrid(props.data?.days ?? [], new Date(), 365));
+
+  // A window too narrow for the year scrolls it: it opens on today, not on
+  // what happened a year ago.
+  let scroller!: HTMLDivElement;
+  onMount(() => {
+    const toToday = () => (scroller.scrollLeft = scroller.scrollWidth);
+    toToday();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(toToday);
+    observer.observe(scroller);
+    onCleanup(() => observer.disconnect());
+  });
 
   // One delegated handler for the whole grid rather than 365 listeners.
   function handlePointerOver(e: PointerEvent | FocusEvent) {
@@ -32,6 +44,7 @@ export default function ActivityHeatmap(props: Props) {
 
       <div
         class="heatmap-scroll"
+        ref={scroller}
         onPointerOver={handlePointerOver}
         onFocusIn={handlePointerOver}
         onPointerLeave={() => setHovered('')}
