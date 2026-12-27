@@ -166,6 +166,18 @@ describe('buildHeatmapGrid', () => {
     expect([...cols].sort((a, b) => a - b)).toEqual(cols);
   });
 
+  // A week column is narrower than a month's name, so two names need two
+  // columns between them; only a partial first month is ever closer.
+  it.each([
+    { name: 'a first month sharing its column with the next is not named', today: new Date(2026, 11, 27), span: 365,
+      want: [{ col: 0, label: 'Jan' }, { col: 5, label: 'Feb' }] },
+    { name: 'nor one a column before it', today: new Date(2024, 2, 15), span: 22, want: [{ col: 1, label: 'Mar' }] },
+    { name: 'two columns are room for both', today: new Date(2024, 2, 15), span: 30,
+      want: [{ col: 0, label: 'Feb' }, { col: 2, label: 'Mar' }] },
+  ])('$name', ({ today, span, want }) => {
+    expect(buildHeatmapGrid([], today, span).monthLabels.slice(0, 2)).toEqual(want);
+  });
+
   // The layout places month labels by week index into a grid with one column
   // per week, and pads every week to seven rows so the weekday labels line up.
   // Both only hold if the grid keeps these shapes, and neither is visible from

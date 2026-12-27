@@ -108,6 +108,10 @@ export function buildHeatmapGrid(days: ActivityDay[], today: Date, span = 365): 
 
     if (cursor.getMonth() !== lastMonth) {
       lastMonth = cursor.getMonth();
+      // A column is narrower than a name: a month with under two of them
+      // before the next one starts, only ever the first, goes unnamed.
+      const before = monthLabels[monthLabels.length - 1];
+      if (before && weeks.length - before.col < 2) monthLabels.pop();
       monthLabels.push({
         col: weeks.length,
         label: cursor.toLocaleString('en-US', { month: 'short' }),
