@@ -1,0 +1,126 @@
+package share
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
+	mdns "github.com/libp2p/go-libp2p/p2p/discovery/mdns"
+)
+
+// Start brings up the libp2p host, registers the stream handlers, and begins
+// advertising and browsing. Calling Start on a running Node is a no-op, so the
+// Discovery view can mount more than once without leaking hosts.
+//
+// wailsCtx is taken here rather than in New because the Wails runtime context
+// does not exist until the app has started, whereas the Node is constructed
+// alongside the other stores.
+func (n *Node) Start(wailsCtx context.Context) error {
+	n.mu.Lock()
+	if n.started {
+		n.mu.Unlock()
+		return nil
+	}
+	n.started = true
+	n.wails = wailsCtx
+	n.mu.Unlock()
+
+	// Published under the lock: a sweepLoop or handler goroutine left over from
+	// a previous Start may still be reading these while this one writes them.
+	// Stop -> Start is not exotic here, it is what leaving and re-entering the
+	// Discovery view does.
+	ctx, cancel := context.WithCancel(context.Background())
+	n.mu.Lock()
+	n.ctx, n.cancel = ctx, cancel
+	n.mu.Unlock()
+
+	h, err := libp2p.New(
+		libp2p.ListenAddrStrings(
+			"/ip4/0.0.0.0/udp/0/quic-v1",
+			"/ip4/0.0.0.0/tcp/0",
+		),
+	)
+	if err != nil {
+		n.teardown()
+		return fmt.Errorf("libp2p host: %w", err)
+	}
+	n.host = h
+
+	h.SetStreamHandler(HelloProto, n.handleHello)
+	h.SetStreamHandler(ShareProto, n.handleShare)
+	h.SetStreamHandler(FileProto, n.handleFiles)
+
+	h.Network().Notify(&network.NotifyBundle{
+		DisconnectedF: func(_ network.Network, c network.Conn) {
+			n.onDisconnected(c.RemotePeer())
+		},
+	})
+
+	svc := mdns.NewMdnsService(h, ServiceTag, n)
+	if err := svc.Start(); err != nil {
+		n.teardown()
+		return fmt.Errorf("mdns: %w", err)
+	}
+	n.mdns = svc
+
+	go n.sweepLoop(ctx)
+	return nil
+}
+
+// Stop closes everything and forgets all peers. The frontend clears its own
+// list on unmount, so no peer:lost storm is emitted here.
+func (n *Node) Stop() {
+	n.mu.Lock()
+	if !n.started {
+		n.mu.Unlock()
+		return
+	}
+	n.started = false
+	n.mu.Unlock()
+
+	n.teardown()
+}
+
+// context returns the context of the current Start, or a cancelled one when the
+// node is stopped. Guarded because handler goroutines can still be in flight
+// while Stop runs.
+func (n *Node) context() context.Context {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.ctx == nil {
+		return stoppedCtx
+	}
+	return n.ctx
+}
+
+// stoppedCtx stands in for "this node is not running": already cancelled, so
+// every select on it takes the shutdown branch immediately.
+var stoppedCtx = func() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
+}()
+
+func (n *Node) teardown() {
+	if n.cancel != nil {
+		n.cancel()
+	}
+	if n.mdns != nil {
+		_ = n.mdns.Close()
+		n.mdns = nil
+	}
+	if n.host != nil {
+		_ = n.host.Close()
+		n.host = nil
+	}
+
+	n.mu.Lock()
+	n.peers = make(map[peer.ID]*peerRec)
+	n.mu.Unlock()
+
+	// Connections do not survive discovery being switched off: the codes that
+	// opened them are gone from every screen by then.
+	n.conns = newConnTable()
+}
