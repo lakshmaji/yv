@@ -293,3 +293,38 @@ func TestARunInAFolderThatCannotBeUsedSaysWhy(t *testing.T) {
 		})
 	}
 }
+
+func TestPostCommandsSayWhyTheyStopped(t *testing.T) {
+	tests := []struct {
+		name  string
+		posts []models.PostCommand
+		code  int
+		says  []string
+	}{
+		{
+			name:  "a timeout is named",
+			posts: []models.PostCommand{{Command: "sleep 30", Timeout: 1}, {Command: "echo never"}},
+			code:  -1,
+			says:  []string{"[POST] 1/2: sleep 30", "[POST] 1/2: timed out after 1s"},
+		},
+		{
+			name:  "a failure stops the rest",
+			posts: []models.PostCommand{{Command: "exit 3"}, {Command: "echo never"}},
+			code:  3,
+			says:  []string{"[POST] 1/2: exit 3"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, dir := newTestRunner(t)
+			var out []string
+			got := r.runPostCommands(context.Background(), "k", tc.posts, dir, buildEnv(testEnv), func(s string) { out = append(out, s) })
+			if got.ExitCode != tc.code {
+				t.Errorf("exit = %d, want %d", got.ExitCode, tc.code)
+			}
+			if !slices.Equal(out, tc.says) {
+				t.Errorf("output = %q, want %q", out, tc.says)
+			}
+		})
+	}
+}

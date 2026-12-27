@@ -282,51 +282,10 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			}
 		}()
 
-		// 3. Run post-hooks sequentially with timeout.
-		const defaultTimeoutSec = 120
-		postExitCode := 0
-		postErrStr := ""
-
-		for i, postCmd := range cmd.PostCommands {
-			if postCtx.Err() != nil {
-				postExitCode = -1
-				postErrStr = "main command failed or stopped"
-				break
-			}
-
-			timeoutSec := postCmd.Timeout
-			if timeoutSec <= 0 {
-				timeoutSec = defaultTimeoutSec
-			}
-
-			emit(fmt.Sprintf("[POST] %d/%d: %s", i+1, len(cmd.PostCommands), postCmd.Command))
-
-			tCtx, cancel := context.WithTimeout(postCtx, time.Duration(timeoutSec)*time.Second)
-			exitCode, err := r.runShellCommand(tCtx, key+":post", postCmd.Command, workDir, environ, emit)
-			cancel()
-
-			if postCtx.Err() != nil {
-				postExitCode = -1
-				postErrStr = "main command failed or stopped"
-				break
-			}
-			if err != nil {
-				postExitCode = -1
-				postErrStr = err.Error()
-				break
-			}
-			if exitCode != 0 {
-				postExitCode = exitCode
-				break
-			}
-		}
-
+		// 3. Run post-hooks in turn.
+		postResult := r.runPostCommands(postCtx, key, cmd.PostCommands, workDir, environ, emit)
 		if ctx != nil {
-			result := models.CommandResult{ExitCode: postExitCode}
-			if postErrStr != "" {
-				result.Error = postErrStr
-			}
-			wailsRuntime.EventsEmit(ctx, postDoneEvent, result)
+			wailsRuntime.EventsEmit(ctx, postDoneEvent, postResult)
 		}
 		<-mainDone // the run lasts as long as its command
 	}()
