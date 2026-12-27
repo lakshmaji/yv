@@ -65,6 +65,9 @@ export interface CmdState {
   stopped: boolean;
   running: boolean;
   trimmedCount: number;
+  /** When the current run was handed to Go, and how long the last one took. */
+  startedAt?: number;
+  tookMs?: number;
 }
 
 export interface ShortcutState {

@@ -35,6 +35,7 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
     stopped: false,
     running: true,
     trimmedCount: 0,
+    tookMs: undefined,
   });
 
   const runID = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
@@ -75,6 +76,7 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
       lines: reason.length ? [...prev.lines, ...reason] : prev.lines,
       running: false,
       exitCode: result.exitCode,
+      tookMs: prev.startedAt === undefined ? undefined : Date.now() - prev.startedAt,
       collapsed: wasStopped ? true : prev.collapsed,
     }));
     if (!promiseResolved) { promiseResolved = true; resolveDone!(outcome(result.exitCode)); }
@@ -120,6 +122,8 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
       else await setProjectDir(proj.id, picked);
     }
 
+    // Timed from here, not from the folder picker.
+    updateCmdState(key, { startedAt: Date.now() });
     // proj.id lets Go apply the project's active environment variables.
     await go.ExecuteCommand(cmd as any, workingDir, runID, proj.id);
   } catch (err) {

@@ -260,6 +260,7 @@ Each command can have:
 - **Post-commands** — run one after another once the command has started, alongside it (to seed a server, say), each with a timeout; skipped if it fails or is stopped
 - **Interactive mode** — reveals a stdin field while the command is running; Enter sends text, Ctrl+C sends interrupt, Ctrl+D sends EOF
 - **Live resource badge** — CPU and memory usage updated every 3 seconds
+- **Exit status and duration** — once it ends, its output says how it went and how long it took
 
 ---
 

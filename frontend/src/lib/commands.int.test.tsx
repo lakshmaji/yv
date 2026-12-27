@@ -202,6 +202,17 @@ describe('a missing folder', () => {
   });
 });
 
+describe('how long a run took', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('is timed from the start to the result', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    fake.onRun = () => vi.setSystemTime(Date.now() + 4200);
+    await runCommand(serve, 'p');
+    expect(getCmdState(c1).tookMs).toBe(4200);
+  });
+});
+
 describe('output', () => {
   afterEach(() => vi.useRealTimers());
 
