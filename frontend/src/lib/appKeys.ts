@@ -76,11 +76,13 @@ export function appKeydown(e: KeyboardEvent): void {
     setSpotlightOpen(true);
     return;
   }
-  // ⌘B toggles the main project sidebar, VSCode-style. The board folds its own
-  // left panel (board/components/keyboard.ts), and nothing moves under a dialog.
+  // ⌘B toggles the main project sidebar, VSCode-style, and nothing moves under
+  // a dialog. On the Board tab it is left unanswered for the board, which folds
+  // its own left panel (board/components/keyboard.ts).
   if ((e.metaKey || e.ctrlKey) && e.key === 'b') {
+    if (appMode() === 'board') return;
     e.preventDefault();
-    if (appMode() === 'commands' && !dialogShowing()) setSidebarCollapsed(!sidebarCollapsed());
+    if (!dialogShowing()) setSidebarCollapsed(!sidebarCollapsed());
     return;
   }
   // ⌘. (the macOS cancel gesture) stops every running command at once.

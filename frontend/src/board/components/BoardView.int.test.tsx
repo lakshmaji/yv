@@ -244,7 +244,14 @@ describe('keyboard', () => {
     expect(store.board()?.elements.some((el) => el.name === 'Email service')).toBe(true);
   });
 
+  // With the app's own keys listening first, as in the app.
   it('⌘B folds the boards and components away, and back', async () => {
+    setAppMode('board');
+    document.addEventListener('keydown', appKeydown, true);
+    onTestFinished(() => {
+      document.removeEventListener('keydown', appKeydown, true);
+      setAppMode('commands');
+    });
     await openSample();
     const view = () => document.querySelector('.board-view')!.classList.contains('collapse-left');
     fireEvent.keyDown(document, { key: 'b', metaKey: true });
