@@ -53,7 +53,7 @@ const fake = vi.hoisted(() => {
   return state;
 });
 
-import { getCmdState, getShortcutState, projects, setProjects, setSelectedGroup, setSelectedId } from '../store';
+import { getCmdState, getShortcutState, projects, setProjects, setSelectedGroup, setSelectedId, updateCmdState } from '../store';
 import { runCommand, runShortcut } from './commands';
 import { runKey } from './runKey';
 
@@ -101,6 +101,17 @@ describe('a shortcut', () => {
     };
     await runShortcut(projects[0].shortcuts![0]);
     expect(fake.runs).toEqual(bothSteps);
+  });
+
+  // A server that traps SIGTERM exits 0 when stopped; the next step, a deploy
+  // say, then started right after the user pressed Stop.
+  it('goes no further when a step is stopped, though it exits cleanly', async () => {
+    fake.onRun = (cmd) => {
+      if (cmd === 'c1') updateCmdState(c1, (s) => ({ ...s, stopped: true }));
+    };
+    await runShortcut(projects[0].shortcuts![0]);
+    expect(fake.runs.map((r) => r.cmd)).toEqual(['c1']);
+    expect(getShortcutState(runKey('p', 's'))).toMatchObject({ finalState: 'failed', steps: { 0: 'failed', 1: 'skipped' } });
   });
 
   // Its step's listeners were dropped without a word, so it stayed running,

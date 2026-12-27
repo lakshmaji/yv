@@ -49,6 +49,9 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
 
   let resolveDone: (code: number) => void;
   const donePromise = new Promise<number>(resolve => { resolveDone = resolve; });
+  // A stopped run did not succeed, whatever it exits with: a server that traps
+  // the signal exits 0, and a shortcut must not go on to its next step.
+  const outcome = (code: number) => (getCmdState(key).stopped ? -1 : code);
   let promiseResolved = false;
   let mainResult: CommandResult | null = null;
   let postResult: CommandResult | null = null;
@@ -70,7 +73,7 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
       exitCode: result.exitCode,
       collapsed: wasStopped ? true : prev.collapsed,
     }));
-    if (!promiseResolved) { promiseResolved = true; resolveDone!(result.exitCode); }
+    if (!promiseResolved) { promiseResolved = true; resolveDone!(outcome(result.exitCode)); }
   }
 
   const offDone = runtime.EventsOn('done:' + key + ':' + runID, (result: CommandResult) => {
@@ -85,7 +88,7 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
       if (mainResult) settle();
       // A command that keeps running, such as a server, is a finished step
       // once its post-commands are.
-      else if (!promiseResolved) { promiseResolved = true; resolveDone!(result.exitCode); }
+      else if (!promiseResolved) { promiseResolved = true; resolveDone!(outcome(result.exitCode)); }
     });
   }
 
