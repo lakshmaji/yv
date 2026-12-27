@@ -105,6 +105,37 @@ describe('drawing', () => {
     expect(t).toMatchObject({ kind: 'text', text: 'yv', x: 12, y: 90, size: 32, color: '#f85149', bold: true });
   });
 
+  // Unprevented, WebKit selected the canvas under a pen stroke, and moved focus
+  // off the text box as the press that opened it ended: no text could be typed.
+  it.each(['Pen', 'Text', 'Select', 'Eraser'])('a press with the %s tool is prevented', (name) => {
+    openNew();
+    tool(new RegExp(name));
+    expect(pointer('pointerDown', 12, 90)).toBe(false);
+  });
+
+  it('text still being typed is placed by a press elsewhere, where it was typed', async () => {
+    openNew();
+    tool(/Text/);
+    pointer('pointerDown', 12, 90);
+    const input = await screen.findByLabelText('Text to place');
+    input.focus();
+    fireEvent.input(input, { target: { value: 'first' } });
+    pointer('pointerDown', 100, 20);
+    await saveAs('Words');
+    expect((await listDesigns(db))[0].doc.items).toEqual([expect.objectContaining({ text: 'first', x: 12, y: 90 })]);
+  });
+
+  it('saving places text still being typed', async () => {
+    openNew();
+    tool(/Text/);
+    pointer('pointerDown', 12, 90);
+    const input = await screen.findByLabelText('Text to place');
+    input.focus();
+    fireEvent.input(input, { target: { value: 'typed' } });
+    await saveAs('Typed');
+    expect((await listDesigns(db))[0].doc.items).toEqual([expect.objectContaining({ text: 'typed' })]);
+  });
+
   const tools: { name: string; act: () => void; want: string[] }[] = [
     { name: 'the eraser removes what it touches', act: () => { tool(/Eraser/); pointer('pointerDown', 20, 20); pointer('pointerUp', 20, 20); }, want: ['path'] },
     { name: 'select then Delete removes it', act: () => { tool(/Select/); pointer('pointerDown', 20, 20); pointer('pointerUp', 20, 20); fireEvent.keyDown(window, { key: 'Delete' }); }, want: ['path'] },

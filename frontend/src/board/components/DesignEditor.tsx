@@ -55,8 +55,15 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
   let svg!: SVGSVGElement;
   const at = (e: PointerEvent | MouseEvent) => toDesign(svg.getBoundingClientRect(), e.clientX, e.clientY);
 
+  // Takes focus off a field, which also places text being typed.
+  const letGo = () => (document.activeElement as HTMLElement | null)?.blur?.();
+
   const onDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
+    // Unprevented, WebKit selects the canvas as the pen drags, and the press
+    // takes focus off the text box it has just opened, closing it.
+    e.preventDefault();
+    letGo();
     const pt = at(e);
     switch (tool()) {
       case 'pen':
@@ -115,11 +122,12 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
     });
   };
 
-  const placeText = (value: string) => {
-    const t = typing();
+  const placeText = (t: { x: number; y: number }, value: string) => {
+    // A box can blur again as it is removed, its text already placed or dropped.
+    if (typing() !== t) return;
     setTyping(null);
     const text = value.slice(0, MAX_TEXT);
-    if (!t || !text.trim() || full()) return;
+    if (!text.trim() || full()) return;
     const id = newId('t', ids());
     edit({ type: 'add', item: { kind: 'text', id, x: t.x, y: t.y, text, size: textSize(), color: color(), bold: bold() || undefined } });
     setSelected(id);
@@ -147,9 +155,14 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
     return true;
   };
 
-  const close = () => (dirty() ? setConfirmClose(true) : p.onClose());
+  const close = () => {
+    letGo();
+    if (dirty()) setConfirmClose(true);
+    else p.onClose();
+  };
 
   const save = async () => {
+    letGo();
     setSaving(true);
     try {
       if (await s.saveDesign({ id: p.design.id, name: name(), doc: doc() })) {
@@ -258,22 +271,22 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
                 }}
               </Show>
             </svg>
-            <Show when={typing()}>
+            <Show when={typing()} keyed>
               {(t) => (
                 <input
                   class="de-text-input"
                   aria-label="Text to place"
                   maxLength={MAX_TEXT}
-                  style={{ left: `${(t().x / SIZE) * 100}%`, top: `${(t().y / SIZE) * 100}%` }}
+                  style={{ left: `${(t.x / SIZE) * 100}%`, top: `${(t.y / SIZE) * 100}%` }}
                   ref={(el) => queueMicrotask(() => el.focus())}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') placeText(e.currentTarget.value);
+                    if (e.key === 'Enter') placeText(t, e.currentTarget.value);
                     else if (e.key === 'Escape') {
                       e.stopPropagation();
                       setTyping(null);
                     }
                   }}
-                  onBlur={(e) => placeText(e.currentTarget.value)}
+                  onBlur={(e) => placeText(t, e.currentTarget.value)}
                 />
               )}
             </Show>
