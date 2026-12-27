@@ -95,6 +95,12 @@ function sumSeries(series: MetricsSeries[], key: string, label: string): Metrics
   }
 
   const points = [...byT.values()].sort((a, b) => a.t - b.t);
+  // As in Go: the series may not peak together, so their peaks are not added,
+  // but the total peaked at no less than what they averaged together.
+  for (const p of points) {
+    p.rssPeak = Math.max(p.rssPeak, p.rssAvg);
+    p.cpuPeak = Math.max(p.cpuPeak, p.cpuAvg);
+  }
   return {
     key,
     label,

@@ -249,8 +249,10 @@ type minuteAgg struct {
 //     is the total of its concurrently running commands, not their average.
 //  2. Across minutes within one output bucket, values are AVERAGED, weighted by
 //     each minute's sample count N, so a partial minute (say 4 samples at
-//     shutdown) does not count the same as a full 20-sample one. Peaks are
-//     maxed at both stages.
+//     shutdown) does not count the same as a full 20-sample one.
+//
+// Peaks are maxed at both stages. Commands may not peak together, so theirs are
+// not added up, but a minute's peak is never below what they averaged together.
 //
 // Minutes with no data produce no point, so a chart shows a gap rather than a
 // misleading zero.
@@ -335,12 +337,8 @@ func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int
 			b.weight += w
 			b.rssWSum += float64(agg.rssSum) * float64(w)
 			b.cpuWSum += agg.cpuSum * float64(w)
-			if agg.rssPeak > b.rssPeak {
-				b.rssPeak = agg.rssPeak
-			}
-			if agg.cpuPeak > b.cpuPeak {
-				b.cpuPeak = agg.cpuPeak
-			}
+			b.rssPeak = max(b.rssPeak, agg.rssPeak, agg.rssSum)
+			b.cpuPeak = max(b.cpuPeak, agg.cpuPeak, agg.cpuSum)
 		}
 
 		slots := make([]int64, 0, len(buckets))

@@ -185,6 +185,26 @@ func TestFold(t *testing.T) {
 		}
 	})
 
+	t.Run("a peak is never below the total it belongs to", func(t *testing.T) {
+		steady := func(cmd string) models.SampleRecord {
+			return models.SampleRecord{T: t0, CmdID: cmd, Project: "p1", N: 20, RSSAvg: 1000, RSSPeak: 1100, CPUAvg: 50, CPUPeak: 60}
+		}
+		got := Fold(
+			[]models.SampleRecord{steady("c1"), steady("c2")},
+			models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "project"},
+			60, time.UTC,
+		)
+		if len(got) != 1 || len(got[0].Points) != 1 {
+			t.Fatalf("Fold() = %+v, want one series with one point", got)
+		}
+		if pt := got[0].Points[0]; pt.RSSPeak != 2000 || pt.CPUPeak != 100 {
+			t.Errorf("point = %+v, want peaks of 2000 and 100, what the two hold together", pt)
+		}
+		if got[0].PeakRSS != 2000 || got[0].PeakCPU != 100 {
+			t.Errorf("series peaks = %d, %v, want 2000, 100", got[0].PeakRSS, got[0].PeakCPU)
+		}
+	})
+
 	t.Run("minutes within a bucket AVERAGE", func(t *testing.T) {
 		recs := []models.SampleRecord{
 			full(t0, "c1", "p1", 100, 1),

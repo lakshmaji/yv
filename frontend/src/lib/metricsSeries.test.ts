@@ -93,6 +93,14 @@ describe('foldSeries', () => {
     expect(got[1].points[0].rssAvg).toBe(6); // 1 + 2 + 3
   });
 
+  it('never gives Other a peak below its total', () => {
+    const input = [series('big', [pt(0, 1000)]), ...['a', 'b', 'c'].map((key) => series(key, [pt(0, 100, 10)]))];
+    const other = foldSeries(input, 'memory', 2)[1];
+    // Each peaks at 200 (and 20% CPU); together they average 300 (and 30%).
+    expect(other.points[0]).toMatchObject({ rssAvg: 300, rssPeak: 300, cpuAvg: 30, cpuPeak: 30 });
+    expect([other.peakRss, other.peakCpu]).toEqual([300, 30]);
+  });
+
   it('preserves incoming order for the kept series, so colours do not shift', () => {
     const input = [
       series('a', [pt(0, 10)]),
