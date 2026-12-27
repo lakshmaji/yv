@@ -89,6 +89,22 @@ describe('the app shortcuts', () => {
 
   // The search's own input closes it and marks the key answered before the
   // app's handler sees it.
+  it.each([
+    { name: 'a dialog', overlay: '<div class="modal-overlay"><input id="field"></div>' },
+    { name: 'the search', overlay: '<div id="spotlight-overlay"><input id="field"></div>', before: () => setSpotlightOpen(true) },
+  ])('keeps Tab in $name, away from the page behind it', ({ overlay, before }) => {
+    before?.();
+    document.body.innerHTML = `<input id="behind">${overlay}`;
+    document.getElementById('behind')!.focus();
+    expect(press('Tab', {}).defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe('field');
+    document.body.innerHTML = '';
+  });
+
+  it('leaves Tab to the page when nothing is over it', () => {
+    expect(press('Tab', {}).defaultPrevented).toBe(false);
+  });
+
   it('leaves an Escape the search already answered', () => {
     setEditingCmd('c1');
     const e = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });

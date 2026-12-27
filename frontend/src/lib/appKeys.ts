@@ -10,6 +10,7 @@ import {
 } from '../store';
 import { stopAllCommands } from './commands';
 import { escapeCloses } from './discardGuard';
+import { keepTabIn } from './keepTabIn';
 import { dismissNotice, notice } from './notify';
 import { pressSave } from './saveDialog';
 import { findInView } from './viewFind';
@@ -43,6 +44,11 @@ function frontDialog(): Element | undefined {
 }
 
 export function appKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Tab') {
+    const dialog = frontDialog() ?? document.getElementById('spotlight-overlay');
+    if (dialog && !e.defaultPrevented) keepTabIn(dialog, e);
+    return;
+  }
   // ⌘1 / ⌘2 switch between the command runner and the board.
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '1' || e.key === '2')) {
     e.preventDefault();

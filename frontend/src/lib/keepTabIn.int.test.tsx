@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { keepTabIn } from './keepTabIn';
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+});
+
+const at = (id: string) => document.getElementById(id) as HTMLElement;
+const focused = () => document.activeElement?.id ?? '';
+
+const form = '<input id="page"><div id="dialog"><input type="hidden"><input id="name"><textarea id="note"></textarea><button id="save">Save</button></div>';
+const question = '<input id="page"><div id="dialog"><button id="keep">Keep</button><button id="drop">Drop</button></div>';
+
+const cases: { name: string; html: string; from: string; shift: boolean; to: string }[] = [
+  { name: 'from the page it goes to the first field', html: form, from: 'page', shift: false, to: 'name' },
+  { name: 'backwards, to the last', html: form, from: 'page', shift: true, to: 'note' },
+  { name: 'a dialog with no fields gives its first button', html: question, from: 'page', shift: false, to: 'keep' },
+  { name: 'and backwards its last', html: question, from: 'page', shift: true, to: 'drop' },
+  // On macOS the webview would not Tab from one button to the next itself.
+  { name: 'its buttons are gone round', html: question, from: 'keep', shift: false, to: 'drop' },
+  { name: 'past the last one to the first', html: question, from: 'drop', shift: false, to: 'keep' },
+  { name: 'and backwards past the first', html: question, from: 'keep', shift: true, to: 'drop' },
+];
+
+describe('Tab with a dialog in front', () => {
+  it.each(cases)('$name', ({ html, from, shift, to }) => {
+    document.body.innerHTML = html;
+    at(from).focus();
+    const e = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: shift, cancelable: true });
+    keepTabIn(at('dialog'), e);
+    expect([focused(), e.defaultPrevented]).toEqual([to, true]);
+  });
+
+  // jsdom moves no focus on Tab, so the webview's move is made by hand.
+  it.each<{ name: string; moves: string; ends: string }>([
+    { name: 'leaves a move inside the dialog alone', moves: 'save', ends: 'save' },
+    { name: 'brings a move out of it back round', moves: 'page', ends: 'name' },
+  ])('$name', ({ moves, ends }) => {
+    vi.useFakeTimers();
+    document.body.innerHTML = form;
+    at('note').focus();
+    const e = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
+    keepTabIn(at('dialog'), e);
+    at(moves).focus();
+    vi.runAllTimers();
+    expect([focused(), e.defaultPrevented]).toEqual([ends, false]);
+  });
+});
