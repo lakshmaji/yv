@@ -1,7 +1,7 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 import {
   projectEnvs, setProjectEnvs, setEnvModalOpen,
-  activeEnv, selectedId,
+  activeEnv, selectedId, loadProjectEnvs,
 } from '../store';
 import { go } from '../wails';
 import { envChipStyle } from '../lib/envColors';
@@ -26,7 +26,11 @@ export default function EnvSelector() {
     setProjectEnvs(next);
     setOpen(false);
     const result = await go.SaveEnvironments(projectId, next);
-    if (result !== 'ok') alert('Save failed: ' + result);
+    if (result === 'ok') return;
+    alert('Save failed: ' + result);
+    // Commands run with what was saved, so show that, unless another project is
+    // showing by now.
+    if (selectedId() === projectId) await loadProjectEnvs(projectId, go.GetEnvironments);
   }
 
   const label = () => activeEnv()?.name ?? 'No environment';
