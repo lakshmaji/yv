@@ -34,6 +34,10 @@ describe('lineClass', () => {
     ['warning keyword', 'WARNING: deprecated api', 'term-line line-warn'],
     ['stack frame', '    at Object.foo (bar.js:1)', 'term-line line-stack'],
     ['ordinary output', 'Build succeeded', 'term-line'],
+    ['a clean cargo run', 'test result: ok. 3 passed; 0 failed; 0 ignored', 'term-line'],
+    ['a clean dotnet run', 'Passed!  - Failed:     0, Passed:    12, Skipped: 0', 'term-line'],
+    ['ten failed', 'test result: FAILED. 0 passed; 10 failed', 'term-line line-error'],
+    ['an error beside a count of none', 'error: 0 failed to link', 'term-line line-error'],
   ];
 
   it.each(cases)('%s', (_name, input, expected) => {

@@ -1,8 +1,13 @@
+// A count of none is good news: cargo ends a clean run with "0 failed",
+// dotnet with "Failed:     0".
+const COUNT_OF_NONE = /\b0 (errors?|failed|warnings?)\b|\b(errors?|failed|warnings?):\s*0\b/gi;
+
 export function lineClass(line: string): string {
   if (/^\[PRE\] /.test(line)) return 'term-line line-pre';
   if (/^\[POST\] /.test(line)) return 'term-line line-post';
-  if (/\b(error|Error|ERROR|exception|Exception|EXCEPTION|fatal|Fatal|FATAL|failed|Failed|FAILED|ENOENT|EACCES|ECONNREFUSED)\b/.test(line)) return 'term-line line-error';
-  if (/\b(warning|Warning|WARNING|warn|Warn|WARN|deprecated|Deprecated)\b/.test(line)) return 'term-line line-warn';
+  const said = line.replace(COUNT_OF_NONE, '');
+  if (/\b(error|Error|ERROR|exception|Exception|EXCEPTION|fatal|Fatal|FATAL|failed|Failed|FAILED|ENOENT|EACCES|ECONNREFUSED)\b/.test(said)) return 'term-line line-error';
+  if (/\b(warning|Warning|WARNING|warn|Warn|WARN|deprecated|Deprecated)\b/.test(said)) return 'term-line line-warn';
   if (/^\s+at /.test(line)) return 'term-line line-stack';
   return 'term-line';
 }
