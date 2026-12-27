@@ -59,6 +59,9 @@ function closeInfoDialog(): boolean {
 }
 
 export function appKeydown(e: KeyboardEvent): void {
+  // A shortcut's letter, which Caps Lock gives in capitals. With Shift it is
+  // another key.
+  const letter = e.shiftKey ? '' : e.key.toLowerCase();
   if (e.key === 'Tab') {
     const dialog = topDialog();
     if (dialog && !e.defaultPrevented) keepTabIn(dialog, e);
@@ -75,9 +78,9 @@ export function appKeydown(e: KeyboardEvent): void {
   // ⌘F asks the view in front first: on an open board it finds a component.
   // Nor does it open while a Discovery dialog waits behind the board: a result
   // leaves that view, which would unmount it.
-  if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f')) {
+  if ((e.metaKey || e.ctrlKey) && (letter === 'k' || letter === 'f')) {
     e.preventDefault();
-    if (dialogShowing() || (e.key === 'f' && !spotlightOpen() && findInView()) || dialogShowing('commands')) return;
+    if (dialogShowing() || (letter === 'f' && !spotlightOpen() && findInView()) || dialogShowing('commands')) return;
     setSearchQuery('');
     setSpotlightOpen(true);
     return;
@@ -85,7 +88,7 @@ export function appKeydown(e: KeyboardEvent): void {
   // ⌘B toggles the main project sidebar, VSCode-style, and nothing moves under
   // a dialog. On the Board tab it is left unanswered for the board, which folds
   // its own left panel (board/components/keyboard.ts).
-  if ((e.metaKey || e.ctrlKey) && e.key === 'b') {
+  if ((e.metaKey || e.ctrlKey) && letter === 'b') {
     if (appMode() === 'board') return;
     e.preventDefault();
     if (!dialogShowing()) setSidebarCollapsed(!sidebarCollapsed());
@@ -98,7 +101,7 @@ export function appKeydown(e: KeyboardEvent): void {
     return;
   }
   // ⌘↵ and ⌘S save the editor in front; under a device's prompt, nothing.
-  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.repeat && (e.key === 'Enter' || e.key.toLowerCase() === 's')) {
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.repeat && (e.key === 'Enter' || letter === 's')) {
     if (!incomingShare() && !incomingConnect() && pressSave(topDialog())) e.preventDefault();
     return;
   }

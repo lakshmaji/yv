@@ -99,6 +99,11 @@ const cases: { name: string; before?: () => void; dom?: string; key: string; mod
   { name: '⌘F opens the search empty', before: () => setSearchQuery('old'), key: 'f', want: searchQuery, is: '' },
   { name: '⌘B folds the sidebar away', key: 'b', want: sidebarCollapsed, is: true },
   { name: '⌘B leaves the sidebar under a dialog', dom: dialog, key: 'b', want: sidebarCollapsed, is: false },
+  // Caps Lock gives the letter of a shortcut in capitals.
+  { name: '⌘K opens the search with Caps Lock on', key: 'K', want: spotlightOpen, is: true },
+  { name: '⌘F too', key: 'F', want: spotlightOpen, is: true },
+  { name: '⌘B folds the sidebar with Caps Lock on', key: 'B', want: sidebarCollapsed, is: true },
+  { name: '⌘⇧K is another key', key: 'K', mods: { metaKey: true, shiftKey: true }, want: spotlightOpen, is: false },
   { name: '⌘B on the board leaves the runner\'s sidebar', before: () => setAppMode('board'), key: 'b', want: sidebarCollapsed, is: false },
   {
     name: 'Escape closes a dialog', before: () => setEditingCmd('c1'),

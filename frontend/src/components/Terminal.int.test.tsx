@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 
 const clipboard = vi.hoisted(() => {
-  const state = { text: '' };
-  (window as unknown as { go: unknown }).go = { main: { App: {} } };
+  const state = { text: '', sent: [] as string[] };
+  (window as unknown as { go: unknown }).go = {
+    main: { App: { SendInput: async (_: string, text: string) => { state.sent.push(text); return 'ok'; } } },
+  };
   (window as unknown as { runtime: unknown }).runtime = {
     ClipboardSetText: async (text: string) => { state.text = text; return true; },
   };
@@ -74,6 +76,21 @@ describe('the output of a command', () => {
     updateCmdState('c1', { lines: [] });
     show(30);
     expect(box.scrollTop).toBe(500);
+  });
+
+  // With Caps Lock on, the key comes as a capital.
+  const stdin: { press: string; init: KeyboardEventInit; sent: string[] }[] = [
+    { press: 'Ctrl+C', init: { key: 'c', ctrlKey: true }, sent: ['\x03'] },
+    { press: 'Ctrl+C with Caps Lock on', init: { key: 'C', ctrlKey: true }, sent: ['\x03'] },
+    { press: 'Ctrl+D with Caps Lock on', init: { key: 'D', ctrlKey: true }, sent: ['\x04'] },
+    // Left alone: terminals copy with it.
+    { press: 'Ctrl+Shift+C', init: { key: 'C', ctrlKey: true, shiftKey: true }, sent: [] },
+  ];
+  it.each(stdin)('$press in the input box', ({ init, sent }) => {
+    clipboard.sent = [];
+    render(() => <Terminal cmd={{ ...cmd, interactive: true }} />);
+    fireEvent.keyDown(document.querySelector('.terminal-input-field')!, init);
+    expect(clipboard.sent).toEqual(sent);
   });
 
   const clears: { when: string; running: boolean; collapsed: boolean }[] = [

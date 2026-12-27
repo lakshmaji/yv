@@ -53,14 +53,17 @@ export default function Terminal(props: TerminalProps) {
 
   function handleStdinKeydown(e: KeyboardEvent) {
     const input = e.target as HTMLInputElement;
+    // Ctrl with a letter, which Caps Lock gives in capitals. With Shift it is
+    // the terminals' copy, and is left alone.
+    const control = e.ctrlKey && !e.shiftKey ? e.key.toLowerCase() : '';
     if (e.key === 'Enter') {
       const text = input.value;
       input.value = '';
       go.SendInput(key(), text + '\n');
-    } else if (e.ctrlKey && e.key === 'c') {
+    } else if (control === 'c') {
       e.preventDefault();
       go.SendInput(key(), '\x03');
-    } else if (e.ctrlKey && e.key === 'd') {
+    } else if (control === 'd') {
       e.preventDefault();
       go.SendInput(key(), '\x04');
     }
