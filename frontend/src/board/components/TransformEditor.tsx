@@ -4,7 +4,7 @@
 import { Index, Show } from 'solid-js';
 import type { OpName, Transform, TransformOp } from '../../types';
 import { newId } from '../model/ids';
-import { MAX_FIELD, MAX_SCRIPT } from '../model/limits';
+import { MAX_FIELD, MAX_OPS, MAX_SCRIPT, MAX_TRANSFORMS } from '../model/limits';
 import { scopeKey, type Scope } from '../model/scope';
 import { BOX_OPS, OP_NAMES } from '../transform/names';
 import { transformsAt } from '../transform/resolve';
@@ -88,7 +88,7 @@ export function TransformList(p: {
     <section class="transforms" data-scope={p.dataScope}>
       <header class="panel-subhead">
         <span>{p.title ?? 'Transforms'}</span>
-        <button class="text-btn" onClick={add}>+ Add</button>
+        <button class="text-btn" onClick={add} disabled={list().length >= MAX_TRANSFORMS}>+ Add</button>
       </header>
       <Show when={list().length === 0}>
         <p class="muted small">None. A transform changes the packet as it passes here.</p>
@@ -163,7 +163,11 @@ export function TransformList(p: {
             <Show when={!t().ops?.length && !t().script}>
               <p class="muted small transform-empty">Add an op or a script: a board file cannot hold an empty transform.</p>
             </Show>
-            <button class="text-btn" onClick={() => updateOps(i, [...(t().ops ?? []), exampleOp('log')])}>
+            <button
+              class="text-btn"
+              disabled={(t().ops?.length ?? 0) >= MAX_OPS}
+              onClick={() => updateOps(i, [...(t().ops ?? []), exampleOp('log')])}
+            >
               + op
             </button>
             <details class="script" open={!!t().script}>

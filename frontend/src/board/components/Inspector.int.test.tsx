@@ -278,4 +278,15 @@ describe('a field holds what a board file can', () => {
     expect(transform().querySelector<HTMLInputElement>('input.mono')!.maxLength).toBe(512);
     expect(transform().querySelector<HTMLTextAreaElement>('textarea.mono')!.maxLength).toBe(16384);
   });
+
+  it('a place stops at 32 transforms, and a transform at 32 ops', async () => {
+    const ops = Array.from({ length: 32 }, () => ({ op: 'skip' as const }));
+    const transforms = Array.from({ length: 32 }, (_, i) => ({ id: `t${i}`, ops }));
+    store.edit({ type: 'setTransforms', scope: { kind: 'element', id: 'customer' }, transforms });
+    store.setSelection({ kind: 'element', id: 'customer' });
+    const inspector = await waitFor(() => document.querySelector('.inspector') as HTMLElement);
+    await waitFor(() => expect(inspector.querySelectorAll('.transform')).toHaveLength(32));
+    expect(within(inspector).getByRole<HTMLButtonElement>('button', { name: '+ Add' }).disabled).toBe(true);
+    expect(within(inspector).getAllByRole<HTMLButtonElement>('button', { name: '+ op' })[0].disabled).toBe(true);
+  });
 });
