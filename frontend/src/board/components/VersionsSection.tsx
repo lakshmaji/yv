@@ -12,8 +12,14 @@ export default function VersionsSection(p: { id: string }) {
   const id = p.id;
   const boardId = s.board()?.id;
   const el = () => s.hierarchy().byId.get(id);
-  const current = () => (el() ? versionName(el()!) : '');
-  const names = () => (el() ? versionNames(el()!) : []);
+  const current = () => {
+    const e = el();
+    return e ? versionName(e) : '';
+  };
+  const names = () => {
+    const e = el();
+    return e ? versionNames(e) : [];
+  };
   let input!: HTMLInputElement;
 
   const rename = (name: string) => {
