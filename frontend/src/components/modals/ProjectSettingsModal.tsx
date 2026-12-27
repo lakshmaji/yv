@@ -1,4 +1,4 @@
-import { Show, createSignal, createEffect, on, For } from 'solid-js';
+import { Show, createSignal, createEffect, on, For, untrack } from 'solid-js';
 import {
   projects, setProjects, settingsProjectId, setSettingsProjectId,
   selectedId, setSelectedId, setSelectedGroup, projectRunningCount,
@@ -7,6 +7,8 @@ import { deleteProject } from '../../lib/projectEdits';
 import { notify } from '../../lib/notify';
 import { go } from '../../wails';
 import { ENV_BG_PRESETS, ENV_TEXT_PRESETS } from '../../lib/envColors';
+import { createDiscardGuard } from '../../lib/discardGuard';
+import DiscardConfirm from './DiscardConfirm';
 
 export default function ProjectSettingsModal() {
   const [name, setName] = createSignal('');
@@ -20,6 +22,11 @@ export default function ProjectSettingsModal() {
     return id ? projects.find(p => p.id === id) || null : null;
   };
 
+  // What Save would write, to ask before Escape drops changes to it.
+  const form = () => JSON.stringify([name(), dir(), labelBgColor(), labelTxColor()]);
+  let loaded = '';
+  const guard = createDiscardGuard(() => !!settingsProjectId(), () => form() !== loaded);
+
   // Loaded when the dialog opens: an import that reloads the projects while it
   // is open must not replace what has been typed.
   createEffect(on(settingsProjectId, () => {
@@ -29,6 +36,7 @@ export default function ProjectSettingsModal() {
       setDir(p.workingDir || '');
       setLabelBgColor(p.labelBgColor || '');
       setLabelTxColor(p.labelTxColor || '');
+      loaded = untrack(form);
     }
   }));
 
@@ -38,7 +46,7 @@ export default function ProjectSettingsModal() {
   }
 
   function handleOverlayClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
+    if (e.target === e.currentTarget && guard.mayClose()) close();
   }
 
   async function handleSave() {
@@ -186,6 +194,7 @@ export default function ProjectSettingsModal() {
               </div>
             </Show>
           </div>
+          <DiscardConfirm guard={guard} onDiscard={close} />
           <div class="modal-footer">
             <button class="btn-cancel" onClick={close}>Cancel</button>
             <button class="btn-primary" onClick={handleSave}>Save</button>

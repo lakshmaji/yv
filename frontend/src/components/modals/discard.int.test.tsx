@@ -10,11 +10,12 @@ vi.hoisted(() => {
 
 import {
   editingCmd, envModalOpen, projects, setEditingCmd, setEnvModalOpen, setProjectEnvs, setProjects, setSelectedId,
-  setSettingsModalOpen, settingsModalOpen,
+  setSettingsModalOpen, settingsModalOpen, setSettingsProjectId, settingsProjectId,
 } from '../../store';
 import { appKeydown } from '../../lib/appKeys';
 import EditCommandModal from './EditCommandModal';
 import EnvironmentsModal from './EnvironmentsModal';
+import ProjectSettingsModal from './ProjectSettingsModal';
 import SettingsModal from './SettingsModal';
 
 beforeEach(() => {
@@ -29,6 +30,7 @@ afterEach(() => {
   setEditingCmd(null);
   setEnvModalOpen(false);
   setSettingsModalOpen(false);
+  setSettingsProjectId(null);
 });
 
 const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
@@ -102,6 +104,30 @@ describe('settings', () => {
     expect(settingsModalOpen()).toBe(true);
     expect(asked()).not.toBeNull();
   });
+});
+
+describe('project settings', () => {
+  const open = () => {
+    render(() => <ProjectSettingsModal />);
+    setSettingsProjectId('p');
+  };
+  it('close on Escape when nothing was changed', () => {
+    open();
+    escape();
+    expect(settingsProjectId()).toBeNull();
+  });
+  it.each([{ name: 'Escape', close: escape }, { name: 'a click outside', close: outside }])(
+    'ask before $name drops a new name',
+    ({ close }) => {
+      open();
+      fireEvent.input(screen.getByPlaceholderText('Project name'), { target: { value: 'shop v2' } });
+      close();
+      expect(settingsProjectId()).toBe('p');
+      expect(asked()).not.toBeNull();
+      fireEvent.click(screen.getByText('Discard'));
+      expect(settingsProjectId()).toBeNull();
+    },
+  );
 });
 
 describe('the environment editor', () => {
