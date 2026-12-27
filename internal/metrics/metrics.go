@@ -559,7 +559,9 @@ func (s *Store) ActivityHeatmap(days int) models.ActivityHeatmap {
 		days = retention
 	}
 
-	from := now.AddDate(0, 0, -(days - 1)).Unix()
+	// From that day's midnight: the grid counts whole days.
+	y, m, d := now.AddDate(0, 0, -(days - 1)).Date()
+	from := time.Date(y, m, d, 0, 0, 0, 0, time.Local).Unix()
 	records, err := s.readRuns(from, now.Unix()+1)
 	if err != nil {
 		out := foldRuns(nil, days, now, time.Local)
