@@ -1,5 +1,11 @@
 import { onMount, onCleanup } from 'solid-js';
 
+// The window is at least 900px wide, so two columns this wide still leave both
+// handles on screen; a wider one could be dragged where its handle cannot be
+// reached again. The board's side panels stop at the same width.
+const MIN_WIDTH = 80;
+const MAX_WIDTH = 420;
+
 interface ResizeHandleProps {
   id: string;
   getWidth: () => number;
@@ -18,7 +24,7 @@ export default function ResizeHandle(props: ResizeHandleProps) {
       handleRef.classList.add('dragging');
 
       const onMove = (ev: MouseEvent): void => {
-        props.setWidth(Math.max(80, startW + (ev.clientX - startX)));
+        props.setWidth(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, startW + (ev.clientX - startX))));
         if (props.onResize) props.onResize();
       };
 
