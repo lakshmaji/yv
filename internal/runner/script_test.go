@@ -12,11 +12,19 @@ import (
 func TestShellScript(t *testing.T) {
 	tests := []struct {
 		name    string
+		shell   string // "" is /bin/zsh
 		pre     []string
 		command string
 		want    string
 	}{
 		{name: "a command alone", command: "make build", want: "set -e\nmake build\n"},
+		{name: "fish takes no set -e", shell: "/opt/homebrew/bin/fish", command: "make build", want: "make build\n"},
+		{
+			name:  "fish with pre-commands",
+			shell: "fish",
+			pre:   []string{"up &"},
+			want:  "echo '[PRE] 1/1: up &'\nup &\nwait\n",
+		},
 		{
 			name:    "pre-commands first, each announced and waited for",
 			pre:     []string{"export A=1", "up &"},
@@ -34,8 +42,12 @@ func TestShellScript(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := shellScript(tc.pre, tc.command); got != tc.want {
-				t.Errorf("shellScript(%q, %q) = %q, want %q", tc.pre, tc.command, got, tc.want)
+			shell := tc.shell
+			if shell == "" {
+				shell = "/bin/zsh"
+			}
+			if got := shellScript(shell, tc.pre, tc.command); got != tc.want {
+				t.Errorf("shellScript(%q, %q, %q) = %q, want %q", shell, tc.pre, tc.command, got, tc.want)
 			}
 		})
 	}

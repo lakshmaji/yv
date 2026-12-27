@@ -111,7 +111,7 @@ shortcuts:
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
 | `id` | string | **yes** | — | Must be unique within the file. |
-| `command` | string | **yes** | — | The shell command. Max 8 KB. It runs under `set -e`: with several lines, the first one that fails ends it. |
+| `command` | string | **yes** | — | The shell command. Max 8 KB. It runs under `set -e`: with several lines, the first one that fails ends it. fish has no `set -e`, so where `$SHELL` is fish the later lines still run. |
 | `label` | string | no | — | Shown on the row. Max 200 characters. |
 | `description` | string | no | — | Free-text notes about the command, rendered as markdown in the preview. Max 20,000 characters. |
 | `group` | string | no | — | Which group tab it appears under. |

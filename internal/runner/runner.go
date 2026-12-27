@@ -202,7 +202,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 		if len(cmd.PostCommands) == 0 {
 			// Pre-hooks + main command in one PTY session so that environment changes
 			// in pre-hooks (eval, export, source, direnv) carry into the main command.
-			exitCode, err := r.runShellCommand(runCtx, key, shellScript(cmd.PreCommands, cmd.Command), workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, shellScript(defaultShell(), cmd.PreCommands, cmd.Command), workDir, environ, emit)
 			result := models.CommandResult{}
 			if err != nil {
 				result.ExitCode = -1
@@ -222,7 +222,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 
 		// 1. Pre-hooks (if any) — separate PTY session
 		if len(cmd.PreCommands) > 0 {
-			exitCode, err := r.runShellCommand(runCtx, key, shellScript(cmd.PreCommands, ""), workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, shellScript(defaultShell(), cmd.PreCommands, ""), workDir, environ, emit)
 			if err != nil || exitCode != 0 {
 				result := models.CommandResult{ExitCode: exitCode}
 				if err != nil {
@@ -249,7 +249,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			// The main command begins after the pre-hooks, so it is timed
 			// separately from the outer run.
 			mainStart := time.Now()
-			exitCode, err := r.runShellCommand(runCtx, key, shellScript(nil, cmd.Command), workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, shellScript(defaultShell(), nil, cmd.Command), workDir, environ, emit)
 			result := models.CommandResult{ExitCode: exitCode}
 			if err != nil {
 				result.ExitCode = -1
