@@ -311,4 +311,7 @@ Environments are always excluded from exports, so a config you share carries no 
 - **Metrics** — toggle collection and set retention period.
 - **Sounds** — add audio clips that play when a dinosaur is clicked on the discovery map.
 - **Drone** — choose which airframe surveys the island and add rotor / crash sounds.
-- **Updates** — auto-update is on by default; check manually from Help → Check for Updates.
+
+**Updates** need no setting: yv looks for a new version shortly after it starts
+and offers it, and installs nothing until you say so. **Help → Check for
+Updates** looks again.
