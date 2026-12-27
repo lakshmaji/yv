@@ -60,7 +60,16 @@ export default function MainPanel() {
 
   return (
     <main id="main">
-      <Show when={proj()} fallback={<div id="no-project">Select or create a project</div>}>
+      <Show
+        when={proj()}
+        fallback={
+          <div id="no-project">
+            {projects.length
+              ? 'Select a project'
+              : 'No projects yet: create one with + New Project, or scan a folder for yv.yaml files.'}
+          </div>
+        }
+      >
         <div id="project-header">
           <span id="project-title">{proj()!.name}</span>
           <span id="project-path">{displayPath()}</span>

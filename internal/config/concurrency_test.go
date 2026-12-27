@@ -52,7 +52,7 @@ func TestConcurrentWritesKeepTheFileValid(t *testing.T) {
 	isolateHome(t)
 	s := NewStore()
 
-	// Seed, so LoadProjects does not race to write the defaults.
+	// Seed, so the writers below have a project to update.
 	if got := s.SaveProjects([]models.Project{proj("seed", 1)}); got != "ok" {
 		t.Fatalf("seed: %s", got)
 	}

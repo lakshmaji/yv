@@ -1,6 +1,9 @@
 package config
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"strings"
 	"testing"
 
@@ -182,24 +185,19 @@ func TestConfigPath(t *testing.T) {
 	}
 }
 
-func TestDefaultProjects(t *testing.T) {
-	projects := defaultProjects()
-	if len(projects) == 0 {
-		t.Fatal("defaultProjects returned empty slice")
+// A new install used to be given a sample project with one developer's own
+// folder and commands in it.
+func TestANewInstallHasNoProjects(t *testing.T) {
+	isolateHome(t)
+	got := loaded(t, NewStore())
+	if got == nil || len(got) != 0 {
+		t.Errorf("projects = %#v, want an empty list", got)
 	}
-	pos := projects[0]
-	if pos.ID != "pos" {
-		t.Errorf("ID: got %q, want %q", pos.ID, "pos")
+	path, err := configPath()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if pos.Name != "POS" {
-		t.Errorf("Name: got %q, want %q", pos.Name, "POS")
-	}
-	if len(pos.Commands) == 0 {
-		t.Error("POS project has no commands")
-	}
-	for _, cmd := range pos.Commands {
-		if cmd.Group == "" {
-			t.Errorf("command %q has empty group", cmd.Label)
-		}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("loading wrote %s", path)
 	}
 }

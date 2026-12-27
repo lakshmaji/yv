@@ -52,7 +52,7 @@ type Store struct {
 
 func NewStore() *Store { return &Store{} }
 
-// LoadProjects reads the stored projects.
+// LoadProjects reads the stored projects; a new install has none.
 //
 // A file that cannot be read is an error, and every writer loads first, so it
 // is never written over: it holds projects the app has not seen.
@@ -71,9 +71,7 @@ func loadProjects() ([]models.Project, error) {
 
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		defaults := defaultProjects()
-		_ = writeProjects(path, defaults)
-		return defaults, nil
+		return []models.Project{}, nil
 	}
 	if err != nil {
 		return nil, unreadable(path, err)
@@ -82,6 +80,10 @@ func loadProjects() ([]models.Project, error) {
 	var projects []models.Project
 	if err := json.Unmarshal(data, &projects); err != nil {
 		return nil, unreadable(path, err)
+	}
+	// Never nil: it crosses to the frontend, which wants a list.
+	if projects == nil {
+		projects = []models.Project{}
 	}
 	return projects, nil
 }
@@ -407,53 +409,4 @@ func unmarshalOneProject(data []byte) (models.Project, error) {
 		return ps[0], nil
 	}
 	return models.Project{}, fmt.Errorf("no project found in file")
-}
-
-func defaultProjects() []models.Project {
-	return []models.Project{
-		{
-			ID:         "pos",
-			Name:       "POS",
-			WorkingDir: "/Users/lakshmaji/conductor/workspaces/pos-redeem-gf-v1/hot-updater-integration/pos-app/android",
-			Groups:     []string{"Android"},
-			Commands: []models.CommandConfig{
-				{
-					ID:      "pos-1",
-					Label:   "Clean & Build Release APK",
-					Command: "./gradlew clean && ./gradlew app:assembleRelease",
-					Group:   "Android",
-				},
-				{
-					ID:      "pos-2",
-					Label:   "Install APK",
-					Command: "adb install -r app/build/outputs/apk/release/app-release.apk",
-					Group:   "Android",
-				},
-				{
-					ID:      "pos-3",
-					Label:   "Launch App",
-					Command: "adb shell am start -n au.oolio.pos/.MainActivity",
-					Group:   "Android",
-				},
-				{
-					ID:      "pos-4",
-					Label:   "Force Stop App",
-					Command: "adb shell am force-stop au.oolio.pos",
-					Group:   "Android",
-				},
-				{
-					ID:      "pos-5",
-					Label:   "Start Pixel Tablet Emulator",
-					Command: "emulator -avd Pixel_Tablet -no-snapshot-load",
-					Group:   "Android",
-				},
-				{
-					ID:      "pos-6",
-					Label:   "List AVDs",
-					Command: "emulator -list-avds",
-					Group:   "Android",
-				},
-			},
-		},
-	}
 }
