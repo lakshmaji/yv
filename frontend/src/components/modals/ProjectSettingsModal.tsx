@@ -30,6 +30,9 @@ export default function ProjectSettingsModal() {
   // Loaded when the dialog opens: an import that reloads the projects while it
   // is open must not replace what has been typed.
   createEffect(on(settingsProjectId, () => {
+    // Reset here, not on close: Escape closes the dialog without it, and the
+    // question must not wait for the next project opened.
+    setConfirmingDelete(false);
     const p = project();
     if (p) {
       setName(p.name || '');
@@ -41,7 +44,6 @@ export default function ProjectSettingsModal() {
   }));
 
   function close() {
-    setConfirmingDelete(false);
     setSettingsProjectId(null);
   }
 

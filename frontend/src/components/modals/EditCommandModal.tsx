@@ -55,6 +55,9 @@ export default function EditCommandModal() {
   createEffect(on(editingCmd, () => {
     const c = cmd();
     setProblem('');
+    // Reset here, not on close: Escape closes the editor without it, and the
+    // question must not wait for the next command opened.
+    setConfirmingDelete(false);
     if (c) {
       setLabel(c.label || '');
       setGroup(c.group || '');
@@ -73,7 +76,6 @@ export default function EditCommandModal() {
   }));
 
   function close() {
-    setConfirmingDelete(false);
     setEditingCmd(null);
   }
 
@@ -130,7 +132,6 @@ export default function EditCommandModal() {
     const added = await insertCommand(proj.id, c.id, copy);
     duplicating = false;
     if (!added) return;
-    setConfirmingDelete(false);
     setEditingCmd(copy.id);
     queueMicrotask(() => { labelRef?.focus(); labelRef?.select(); });
   }

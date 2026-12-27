@@ -99,6 +99,30 @@ describe('the command editor', () => {
   });
 });
 
+// Escape closes an editor without going through its own close, and the delete
+// it was asking about was still asked of the next one opened.
+describe('a delete question left open', () => {
+  const cases = [
+    { what: 'command', ask: 'Delete Command', dialog: () => <EditCommandModal />, open: setEditingCmd, first: 'up', then: 'down' },
+    { what: 'project', ask: 'Delete Project', dialog: () => <ProjectSettingsModal />, open: setSettingsProjectId, first: 'p', then: 'q' },
+  ];
+  it.each(cases)('by Escape does not wait for the next $what', ({ ask, dialog, open, first, then }) => {
+    const commands = [{ id: 'up', label: 'Up', command: 'make up', group: '' }, { id: 'down', label: 'Down', command: 'make down', group: '' }];
+    setProjects([
+      { id: 'p', name: 'shop', workingDir: '/shop', groups: [], commands },
+      { id: 'q', name: 'blog', workingDir: '/blog', groups: [], commands: [] },
+    ]);
+    render(dialog);
+    open(first);
+    fireEvent.click(screen.getByText(ask));
+    expect(screen.getByText('Yes, delete')).toBeTruthy();
+    escape();
+    open(then);
+    expect(screen.queryByText('Yes, delete')).toBeNull();
+    expect(screen.getByText(ask)).toBeTruthy();
+  });
+});
+
 describe('settings', () => {
   const open = () => {
     setSettingsModalOpen(true);
