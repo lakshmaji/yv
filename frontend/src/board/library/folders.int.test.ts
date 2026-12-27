@@ -174,3 +174,13 @@ describe('copying and moving', () => {
     expect(store.notice()?.text).toBe('that folder no longer exists');
   });
 });
+
+it('calls a board a copy only where one of its name already is', async () => {
+  await store.createSample('aws');
+  await store.openFolder(null);
+  await store.createFolder('Payments');
+  // Its id is taken by the first project's board; its name is free here.
+  expect((await store.createSample('aws'))!.name).toBe('Shop on AWS');
+  expect((await store.createSample('aws'))!.name).toBe('Shop on AWS (copy)');
+  expect((await store.createSample('aws'))!.name).toBe('Shop on AWS (copy) 2');
+});

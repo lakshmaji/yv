@@ -10,6 +10,7 @@ import type { EditOp } from '../model/edits';
 import { newId } from '../model/ids';
 import { sampleBoard, SAMPLES, type SampleId } from '../sample';
 import type { BoardBridge, Notice } from '../store';
+import { boardsIn, freeName } from './tree';
 
 export interface BoardLibraryDeps {
   db: PGliteInterface;
@@ -59,12 +60,18 @@ export function createBoardLibrary(deps: BoardLibraryDeps) {
 
   /**
    * Inserts a board under a fresh id if its own is taken: an import never
-   * overwrites. At home it gets a project named `project`.
+   * overwrites. At home it gets a project named `project`. It is called a
+   * copy only where a board of its name already is.
    */
   const insertFresh = async (b: Board, project: string) => {
     const taken = await takenBoardIds();
-    const fresh = taken.has(b.id) ? { ...b, id: newId(b.id, taken), name: `${b.name} (copy)` } : b;
-    await repo.insertBoard(db, fresh, await folderFor(project));
+    const folderId = await folderFor(project);
+    let fresh = b;
+    if (taken.has(b.id)) {
+      const names = new Set(boardsIn(await repo.listBoards(db), folderId).map((x) => x.name));
+      fresh = { ...b, id: newId(b.id, taken), name: names.has(b.name) ? freeName(`${b.name} (copy)`, names) : b.name };
+    }
+    await repo.insertBoard(db, fresh, folderId);
     persister.schedule();
     await refresh();
     await open(fresh.id);
