@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	mdns "github.com/libp2p/go-libp2p/p2p/discovery/mdns"
@@ -18,30 +19,23 @@ import (
 // does not exist until the app has started, whereas the Node is constructed
 // alongside the other stores.
 func (n *Node) Start(wailsCtx context.Context) error {
-	n.mu.Lock()
+	n.life.Lock()
+	defer n.life.Unlock()
+
 	if n.started {
-		n.mu.Unlock()
 		return nil
 	}
-	n.started = true
-	n.wails = wailsCtx
-	n.mu.Unlock()
 
 	// Published under the lock: a sweepLoop or handler goroutine left over from
 	// a previous Start may still be reading these while this one writes them.
-	// Stop -> Start is not exotic here, it is what leaving and re-entering the
-	// Discovery view does.
+	// Stop -> Start is not exotic here, it is what a rescan does.
 	ctx, cancel := context.WithCancel(context.Background())
 	n.mu.Lock()
+	n.wails = wailsCtx
 	n.ctx, n.cancel = ctx, cancel
 	n.mu.Unlock()
 
-	h, err := libp2p.New(
-		libp2p.ListenAddrStrings(
-			"/ip4/0.0.0.0/udp/0/quic-v1",
-			"/ip4/0.0.0.0/tcp/0",
-		),
-	)
+	h, err := n.newHost()
 	if err != nil {
 		n.teardown()
 		return fmt.Errorf("libp2p host: %w", err)
@@ -65,6 +59,7 @@ func (n *Node) Start(wailsCtx context.Context) error {
 	}
 	n.mdns = svc
 
+	n.started = true
 	go n.sweepLoop(ctx)
 	return nil
 }
@@ -72,15 +67,24 @@ func (n *Node) Start(wailsCtx context.Context) error {
 // Stop closes everything and forgets all peers. The frontend clears its own
 // list on unmount, so no peer:lost storm is emitted here.
 func (n *Node) Stop() {
-	n.mu.Lock()
+	n.life.Lock()
+	defer n.life.Unlock()
+
 	if !n.started {
-		n.mu.Unlock()
 		return
 	}
 	n.started = false
-	n.mu.Unlock()
-
 	n.teardown()
+}
+
+// listen opens a host on every interface, on ports the system picks.
+func listen() (host.Host, error) {
+	return libp2p.New(
+		libp2p.ListenAddrStrings(
+			"/ip4/0.0.0.0/udp/0/quic-v1",
+			"/ip4/0.0.0.0/tcp/0",
+		),
+	)
 }
 
 // context returns the context of the current Start, or a cancelled one when the

@@ -197,6 +197,14 @@ type Node struct {
 	// path is that the payload is never assembled in memory.
 	onFiles func(offer models.ShareOffer, body io.Reader, onProgress func(int64)) (string, error)
 
+	// newHost opens the host everything runs on. A field so a test can make
+	// starting fail, or hold it part way.
+	newHost func() (host.Host, error)
+
+	// life serialises Start and Stop, so a Stop cannot land part way through a
+	// Start and leave its host running. It guards started, which is set only
+	// once a Start has succeeded.
+	life    sync.Mutex
 	started bool
 }
 
@@ -216,6 +224,7 @@ func New(onPayload func(models.SharePayload) string) *Node {
 		decisionWait: decisionTimeout,
 		events:       wailsRuntime.EventsEmit,
 		onPayload:    onPayload,
+		newHost:      listen,
 	}
 }
 
