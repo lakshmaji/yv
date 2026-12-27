@@ -2856,6 +2856,12 @@
     }
     .settings-row-control select:focus { outline: none; border-color: var(--accent); }
     .settings-unit { font-size: 11px; color: var(--muted); }
+    /* Unstyled, a button is the system's white one in the middle of the dialog. */
+    .settings-row-control button:not([class]) {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      border-radius: var(--radius); padding: 4px 10px; font-size: 12px; cursor: pointer;
+    }
+    .settings-row-control button:not([class]):hover { border-color: var(--muted); }
 
     /* The chosen folder can be long, so it gets a bounded box that truncates
        from the left — the leaf folder is the part that identifies it. */
