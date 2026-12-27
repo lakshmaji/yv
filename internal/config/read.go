@@ -86,7 +86,7 @@ func readHit(path string, existing map[string]int, seen map[string]string) model
 
 	p, err := unmarshalOneProject(data)
 	if err != nil {
-		hit.Error = "cannot parse: " + err.Error()
+		hit.Error = err.Error()
 		return hit
 	}
 
@@ -113,7 +113,7 @@ func readProjectFile(path string) (models.Project, error) {
 	}
 	p, err := unmarshalOneProject(data)
 	if err != nil {
-		return models.Project{}, fmt.Errorf("cannot parse: %w", err)
+		return models.Project{}, err
 	}
 	if _, err := validateScanned(&p, filepath.Dir(path)); err != nil {
 		return models.Project{}, err

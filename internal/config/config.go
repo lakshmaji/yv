@@ -340,7 +340,7 @@ func (s *Store) ImportProject(ctx context.Context) (string, error) {
 
 	p, err := unmarshalOneProject(data)
 	if err != nil {
-		return "", fmt.Errorf("parse: %w", err)
+		return "", err
 	}
 	fromFile(&p, path)
 	if err := checkImported(p); err != nil {

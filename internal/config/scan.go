@@ -173,7 +173,7 @@ func (s *Store) ScanForConfigs(ctx context.Context, root string) models.ScanResu
 func validateScanned(p *models.Project, dir string) (int, error) {
 	p.ID = strings.TrimSpace(p.ID)
 	if p.ID == "" {
-		return 0, fmt.Errorf("no id — a config needs a stable id so it can be matched to a project")
+		return 0, errNoID
 	}
 	if !validID.MatchString(p.ID) {
 		return 0, fmt.Errorf("id %q must be 1-64 characters of letters, digits, dot, dash or underscore", p.ID)

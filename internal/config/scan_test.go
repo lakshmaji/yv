@@ -606,6 +606,33 @@ func TestScanListsUnparseableFilesWithTheirReason(t *testing.T) {
 	}
 }
 
+// The reason is the author's only clue to what to fix.
+func TestScanSaysWhyAFileIsBroken(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string // in the reason
+	}{
+		{name: "a syntax error names its line", yaml: "id: p\ncommands: [\n", want: "line 2"},
+		{name: "no id", yaml: "commands:\n  - id: c1\n    command: make\n", want: "no id"},
+		{name: "a wrong type names the key", yaml: "id: p\ncommands: make\n", want: "commands"},
+		{name: "a wrong type in a list", yaml: "- id: p\n  groups: G\n", want: "groups"},
+		{name: "nothing but a comment", yaml: "# soon\n", want: "no project found"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateHome(t)
+			root := writeTree(t, map[string]string{"yv.yaml": tc.yaml})
+
+			res := NewStore().ScanForConfigs(context.Background(), root)
+
+			if len(res.Hits) != 1 || !strings.Contains(res.Hits[0].Error, tc.want) {
+				t.Errorf("ScanForConfigs of %q = %+v, want one hit whose reason holds %q", tc.yaml, res.Hits, tc.want)
+			}
+		})
+	}
+}
+
 // The checksum has to reach the list, not just the background job. Without it
 // a rescan after importing shows every row looking exactly as actionable as it
 // did the first time, and the user has no way to tell but to read them.
