@@ -48,7 +48,7 @@ func TestBucketStart(t *testing.T) {
 func TestDailyBucketsFollowTheLocalDay(t *testing.T) {
 	ran := at(t, "2026-03-10T21:00:00-05:00")
 	want := at(t, "2026-03-10T00:00:00-05:00")
-	q := models.MetricsQuery{From: ran - 86400, To: ran + 1, GroupBy: "command"}
+	q := models.MetricsQuery{From: want, To: ran + 1, GroupBy: "command"}
 
 	runs := FoldRunFrequency([]models.RunRecord{{T: ran, CmdID: "c1"}}, q, 86400, west)
 	if len(runs) != 1 || len(runs[0].Points) != 1 || runs[0].Points[0].T != want {

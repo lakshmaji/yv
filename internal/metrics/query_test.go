@@ -801,6 +801,80 @@ func TestFoldRunFrequency(t *testing.T) {
 	})
 }
 
+// The chart puts one bucket beside the next, so a bucket nothing ran in has to
+// be there, or two runs hours apart are drawn side by side.
+func TestFrequencyAxisCoversTheRange(t *testing.T) {
+	sydney, err := time.LoadLocation("Australia/Sydney")
+	if err != nil {
+		t.Skip("tzdata unavailable")
+	}
+	const hour, day, week = 3600, 86400, 7 * 86400
+	tests := []struct {
+		name       string
+		loc        *time.Location
+		from, to   string
+		resolution int
+		ran        []string
+		want       []string
+		counts     []int
+	}{
+		{
+			name: "hours nothing ran in are zeros", loc: time.UTC, resolution: hour,
+			from: "2026-03-10T08:00:00Z", to: "2026-03-10T12:00:00Z",
+			ran:    []string{"2026-03-10T09:15:00Z", "2026-03-10T11:40:00Z"},
+			want:   []string{"2026-03-10T08:00:00Z", "2026-03-10T09:00:00Z", "2026-03-10T10:00:00Z", "2026-03-10T11:00:00Z"},
+			counts: []int{0, 1, 0, 1},
+		},
+		{
+			name: "a range starting inside a bucket keeps it", loc: time.UTC, resolution: hour,
+			from: "2026-03-10T08:30:00Z", to: "2026-03-10T09:30:00Z",
+			ran:    []string{"2026-03-10T08:45:00Z"},
+			want:   []string{"2026-03-10T08:00:00Z", "2026-03-10T09:00:00Z"},
+			counts: []int{1, 0},
+		},
+		{
+			name: "a 25 hour day is one day", loc: sydney, resolution: day,
+			from: "2026-04-04T00:00:00+11:00", to: "2026-04-07T00:00:00+10:00",
+			ran:    []string{"2026-04-05T23:30:00+10:00"},
+			want:   []string{"2026-04-04T00:00:00+11:00", "2026-04-05T00:00:00+11:00", "2026-04-06T00:00:00+10:00"},
+			counts: []int{0, 1, 0},
+		},
+		{
+			name: "weeks nothing ran in are zeros", loc: time.UTC, resolution: week,
+			from: "2026-03-05T00:00:00Z", to: "2026-03-26T00:00:00Z",
+			ran:    []string{"2026-03-20T10:00:00Z"},
+			want:   []string{"2026-03-05T00:00:00Z", "2026-03-12T00:00:00Z", "2026-03-19T00:00:00Z"},
+			counts: []int{0, 0, 1},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			recs := make([]models.RunRecord, 0, len(tc.ran))
+			for _, stamp := range tc.ran {
+				recs = append(recs, models.RunRecord{T: at(t, stamp), CmdID: "c1"})
+			}
+			q := models.MetricsQuery{From: at(t, tc.from), To: at(t, tc.to), GroupBy: "command"}
+			got := FoldRunFrequency(recs, q, tc.resolution, tc.loc)
+			if len(got) != 1 {
+				t.Fatalf("want 1 series, got %d", len(got))
+			}
+			var slots []int64
+			var counts []int
+			for _, p := range got[0].Points {
+				slots = append(slots, p.T)
+				counts = append(counts, p.Count)
+			}
+			var want []int64
+			for _, stamp := range tc.want {
+				want = append(want, at(t, stamp))
+			}
+			if !reflect.DeepEqual(slots, want) || !reflect.DeepEqual(counts, tc.counts) {
+				t.Errorf("axis = %v counts %v, want %v counts %v", slots, counts, want, tc.counts)
+			}
+		})
+	}
+}
+
 func TestTopFrequencySeries(t *testing.T) {
 	mk := func(key string, total int) models.FrequencySeries {
 		return models.FrequencySeries{Key: key, Total: total}

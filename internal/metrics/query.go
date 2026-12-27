@@ -121,9 +121,10 @@ func runMatchesFilter(rec models.RunRecord, req models.MetricsQuery) bool {
 
 // FoldRunFrequency counts runs per series per time bucket.
 //
-// Unlike the resource fold, absent buckets are filled with an explicit zero:
-// "this command was not run in that window" is real information, and a gap
-// would misread as missing data on a stacked chart.
+// Unlike the resource fold, every bucket of the range is there, with an explicit
+// zero where nothing ran: "this command was not run in that window" is real
+// information, a gap would misread as missing data on a stacked chart, and a
+// bucket left out would draw two runs hours apart side by side.
 func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resolution int, loc *time.Location) []models.FrequencySeries {
 	if resolution < minResolution {
 		resolution = minResolution
@@ -136,7 +137,6 @@ func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resol
 		total   int
 	}
 	byKey := make(map[string]*seriesData)
-	slotSeen := make(map[int64]bool)
 
 	for _, rec := range records {
 		if rec.T < req.From || rec.T >= req.To {
@@ -153,17 +153,17 @@ func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resol
 			byKey[key] = sd
 		}
 
-		slot := bucketStart(rec.T, resolution, loc)
-		sd.buckets[slot]++
+		sd.buckets[bucketStart(rec.T, resolution, loc)]++
 		sd.total++
-		slotSeen[slot] = true
 	}
 
-	slots := make([]int64, 0, len(slotSeen))
-	for slot := range slotSeen {
+	// A bucket and a half on lands inside the next bucket, whatever a day of
+	// the range lasts where the clocks change.
+	var slots []int64
+	step := int64(resolution) * 3 / 2
+	for slot := bucketStart(req.From, resolution, loc); slot < req.To; slot = bucketStart(slot+step, resolution, loc) {
 		slots = append(slots, slot)
 	}
-	sort.Slice(slots, func(i, j int) bool { return slots[i] < slots[j] })
 
 	keys := make([]string, 0, len(byKey))
 	for k := range byKey {
