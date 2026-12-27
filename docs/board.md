@@ -362,7 +362,10 @@ How a request moves:
    lane begins when it was started and runs on its own clock, so lanes overlap
    in time: the replay orders every frame by simulated time, and consumers of
    one fan-out are seen working **in parallel**, alongside a request that is
-   still running.
+   still running. A queue's or topic's arrow runs its transforms on the
+   delivery, as a subscription would: `skip` keeps the message from that
+   consumer, `delay` holds back its delivery and `fail` loses it. The publisher
+   is answered 202 either way.
 
 A loop, or nesting deeper than 32 calls, ends the request with 508.
 
