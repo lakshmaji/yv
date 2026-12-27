@@ -1,8 +1,9 @@
-import { For, Show, createEffect, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { getCmdState, updateCmdState } from '../store';
-import { go } from '../wails';
+import { go, runtime } from '../wails';
 import { lineClass } from '../lib/utils';
 import { createFollow } from '../lib/followEnd';
+import { notify } from '../lib/notify';
 import type { CommandConfig } from '../types';
 
 interface TerminalProps {
@@ -25,6 +26,20 @@ export default function Terminal(props: TerminalProps) {
     observer.observe(outputRef);
     onCleanup(() => observer.disconnect());
   });
+
+  const [copied, setCopied] = createSignal(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(copiedTimer));
+
+  async function handleCopy() {
+    if (!(await runtime.ClipboardSetText(getCmdState(props.cmd.id).lines.join('\n')))) {
+      notify('Could not copy the output.');
+      return;
+    }
+    setCopied(true);
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => setCopied(false), 1500);
+  }
 
   function handleClear() {
     updateCmdState(props.cmd.id, {
@@ -63,7 +78,12 @@ export default function Terminal(props: TerminalProps) {
             exited {state().exitCode}
           </span>
         </Show>
-        <button class="clear-btn" onClick={handleClear}>Clear</button>
+        <div class="terminal-actions">
+          <Show when={state().lines.length > 0}>
+            <button onClick={handleCopy}>{copied() ? 'Copied' : 'Copy'}</button>
+          </Show>
+          <button onClick={handleClear}>Clear</button>
+        </div>
       </div>
       <div class="terminal-output" ref={outputRef} onScroll={() => follow.scrolled()}>
         <Show when={state().trimmedCount > 0}>

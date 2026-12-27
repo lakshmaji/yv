@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 
-vi.hoisted(() => {
+const clipboard = vi.hoisted(() => {
+  const state = { text: '' };
   (window as unknown as { go: unknown }).go = { main: { App: {} } };
-  (window as unknown as { runtime: unknown }).runtime = {};
+  (window as unknown as { runtime: unknown }).runtime = {
+    ClipboardSetText: async (text: string) => { state.text = text; return true; },
+  };
+  return state;
 });
 
 import { updateCmdState } from '../store';
@@ -53,6 +57,14 @@ describe('the output of a command', () => {
     scrollTo(box, 500);
     show(40);
     expect(box.scrollTop).toBe(700);
+  });
+
+  it('copies every line, and says so', async () => {
+    output();
+    show(3);
+    fireEvent.click(screen.getByText('Copy'));
+    await vi.waitFor(() => expect(screen.getByText('Copied')).toBeTruthy());
+    expect(clipboard.text).toBe('line 0\nline 1\nline 2');
   });
 
   it('follows again when the command is run afresh', () => {

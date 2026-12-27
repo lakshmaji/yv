@@ -33,6 +33,9 @@ interface WailsRuntime {
   // missing. It accepts http(s) only — a file:// path is refused, which is why
   // openfolder_*.go shells out to the platform opener instead.
   BrowserOpenURL(url: string): void;
+  // Through Go, since the webview's own clipboard needs permission it may not
+  // grant. Resolves false if nothing was copied.
+  ClipboardSetText(text: string): Promise<boolean>;
 }
 
 interface GoApp {

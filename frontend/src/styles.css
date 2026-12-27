@@ -1009,7 +1009,13 @@
     .exit-ok  { background: #3fb95022; color: var(--green); border: 1px solid var(--green); }
     .exit-err { background: #f8514922; color: var(--red);   border: 1px solid var(--red); }
 
-    .clear-btn {
+    /* On the right whether or not there is an exit badge to the left. */
+    .terminal-actions {
+      margin-left: auto;
+      display: flex;
+      gap: 4px;
+    }
+    .terminal-actions button {
       font-size: 11px;
       color: var(--muted);
       background: transparent;
@@ -1018,7 +1024,7 @@
       padding: 2px 6px;
       border-radius: 3px;
     }
-    .clear-btn:hover { color: var(--text); background: var(--card); }
+    .terminal-actions button:hover { color: var(--text); background: var(--card); }
 
     /* ── Maximized (focus) terminal ──────────────────────────
        The row keeps its place in the DOM and is lifted over the app, so
