@@ -2,6 +2,8 @@
 // what is typed there lands in a form nobody can see.
 
 const FIELDS = 'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), select:not(:disabled)';
+/** What a dialog with no fields is gone round by. */
+const ACTIONS = 'button:not(:disabled), a[href]';
 
 /** Tab or Shift+Tab pressed while `dialog` is in front. */
 export function keepTabIn(dialog: Element, e: KeyboardEvent): void {
@@ -18,7 +20,7 @@ export function keepTabIn(dialog: Element, e: KeyboardEvent): void {
   // From the page, or round a dialog that only asks something: on macOS the
   // webview would never Tab to its buttons.
   e.preventDefault();
-  const stops = fields.length ? fields : [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled)')];
+  const stops = fields.length ? fields : [...dialog.querySelectorAll<HTMLElement>(ACTIONS)];
   const at = stops.indexOf(document.activeElement as HTMLElement);
   const from = at < 0 && step < 0 ? 0 : at;
   stops.at((from + step) % stops.length)?.focus();

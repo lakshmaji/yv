@@ -22,6 +22,8 @@ const cases: { name: string; html: string; from: string; shift: boolean; to: str
   { name: 'its buttons are gone round', html: question, from: 'keep', shift: false, to: 'drop' },
   { name: 'past the last one to the first', html: question, from: 'drop', shift: false, to: 'keep' },
   { name: 'and backwards past the first', html: question, from: 'keep', shift: true, to: 'drop' },
+  // A description's preview: its links are stops too.
+  { name: 'a link among the buttons is a stop', html: '<div id="dialog"><a id="docs" href="https://example.com">docs</a><button id="ok">Close</button></div>', from: 'ok', shift: false, to: 'docs' },
 ];
 
 describe('Tab with a dialog in front', () => {
