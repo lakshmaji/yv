@@ -258,6 +258,38 @@ func TestScanBounds(t *testing.T) {
 	})
 }
 
+// A code folder is often a link to another disk, and WalkDir does not follow a
+// linked root: the scan found nothing and gave no reason.
+func TestScanWalksALinkedScanFolder(t *testing.T) {
+	tests := []struct {
+		name string
+		link string
+	}{
+		{name: "a linked folder", link: "code"},
+		{name: "a linked dot folder", link: ".code"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateHome(t)
+			target := writeTree(t, map[string]string{"app/yv.yaml": cfg("app")})
+			link := filepath.Join(t.TempDir(), tc.link)
+			if err := os.Symlink(target, link); err != nil {
+				t.Fatal(err)
+			}
+
+			res := NewStore().ScanForConfigs(context.Background(), link)
+
+			if res.Truncated != "" || len(res.Hits) != 1 {
+				t.Fatalf("ScanForConfigs(%q) = %d hits, truncated %q, want one hit", link, len(res.Hits), res.Truncated)
+			}
+			// Under the folder the user chose, not under what it points to.
+			if got, want := res.Hits[0].Path, filepath.Join(link, "app", "yv.yaml"); got != want {
+				t.Errorf("ScanForConfigs(%q) found %q, want %q", link, got, want)
+			}
+		})
+	}
+}
+
 // An unreadable directory must cost only itself, never the rest of the scan.
 func TestScanSurvivesAnUnreadableDirectory(t *testing.T) {
 	root := writeTree(t, map[string]string{

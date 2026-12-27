@@ -106,8 +106,11 @@ func (s *Store) ScanForConfigs(ctx context.Context, root string) models.ScanResu
 	seen := loadSeen()
 
 	rootDepth := strings.Count(filepath.Clean(root), string(os.PathSeparator))
+	// WalkDir does not follow a root that is a link. A trailing separator names
+	// the folder it points to, and what is found stays spelled as chosen.
+	top := strings.TrimSuffix(filepath.Clean(root), string(os.PathSeparator)) + string(os.PathSeparator)
 
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(top, func(path string, d fs.DirEntry, err error) error {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
@@ -128,7 +131,7 @@ func (s *Store) ScanForConfigs(ctx context.Context, root string) models.ScanResu
 
 		if d.IsDir() {
 			// The root itself is exempt, so scanning a dot-prefixed folder works.
-			if path != root && skipDir(d.Name()) {
+			if path != top && skipDir(d.Name()) {
 				return fs.SkipDir
 			}
 			if strings.Count(filepath.Clean(path), string(os.PathSeparator))-rootDepth > maxScanDepth {

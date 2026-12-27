@@ -197,8 +197,11 @@ These directories are never searched:
 | anything starting with `.` | `.git`, `.gradle`, `.cxx`, `.build`, `.next`, `.venv`, … |
 | `*.xcodeproj`, `*.xcworkspace` | Xcode bundles |
 
-If your config is not being found, check it is not inside one of these, and that it is
-named exactly `yv.yaml` or `yv.yml`.
+The folder you choose may be a link to somewhere else; links inside it are not
+followed.
+
+If your config is not being found, check it is not inside one of these or behind such
+a link, and that it is named exactly `yv.yaml` or `yv.yml`.
 
 ## What is deliberately not in this format
 
