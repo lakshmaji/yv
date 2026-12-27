@@ -107,8 +107,9 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
     if (!cmd.workingDir && !(await go.CheckPath(workingDir))) {
       const picked = await go.PickFolder();
       if (!picked) {
+        // Nothing ran, so the row is not marked as failed.
         teardownListeners(key);
-        updateCmdState(key, { running: false, exitCode: -1 });
+        updateCmdState(key, { running: false, exitCode: null, collapsed: true });
         resolveDone!(-1);
         return donePromise;
       }

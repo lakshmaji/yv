@@ -77,7 +77,7 @@ const fixture = (): Project[] => [
 ];
 
 beforeEach(() => {
-  Object.assign(fake, { runs: [], saved: [], stops: [], missing: new Set(), picks: 0, onRun: () => {}, script: null, stopExits: false });
+  Object.assign(fake, { runs: [], saved: [], stops: [], missing: new Set(), picks: 0, picked: '/picked', onRun: () => {}, script: null, stopExits: false });
   setProjects(fixture());
   setSelectedId('p');
   setSelectedGroup('All');
@@ -172,6 +172,14 @@ describe('a missing folder', () => {
     await runCommand(serve, 'p');
     expect(fake.runs).toEqual([{ cmd: 'c1', dir: '/picked', project: 'p' }]);
     expect((fake.saved[0] as Project[])[0].groupPaths).toEqual({ api: '/picked', web: '/shop/web' });
+  });
+
+  it('leaves the command as never run when the picker is cancelled', async () => {
+    fake.missing.add('/shop/api');
+    fake.picked = '';
+    await runCommand(serve, 'p');
+    expect(fake.runs).toEqual([]);
+    expect(getCmdState(c1)).toMatchObject({ running: false, exitCode: null, collapsed: true });
   });
 
   it('is not asked for when the command has its own folder', async () => {
