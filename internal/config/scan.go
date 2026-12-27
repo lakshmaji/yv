@@ -291,6 +291,9 @@ func validateScanned(p *models.Project, dir string) (int, error) {
 		kept = append(kept, c)
 	}
 	p.Commands = kept
+	if err := checkShownAsRun(*p); err != nil {
+		return dropped, err
+	}
 	resolvePaths(p, dir)
 
 	if len(p.Commands) == 0 {

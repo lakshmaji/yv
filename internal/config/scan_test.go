@@ -316,6 +316,11 @@ func TestValidateScanned(t *testing.T) {
 			wantErr: "duplicate command id",
 		},
 		{
+			name:    "a command that reads in another order than it runs",
+			yaml:    "id: p\ncommands:\n  - id: c1\n    command: \"echo ok \\u202E rm -rf ~\"\n",
+			wantErr: `command "c1" holds a direction override`,
+		},
+		{
 			name:    "duplicate shortcut ids",
 			yaml:    "id: p\ncommands:\n  - id: c1\n    command: make\nshortcuts:\n  - id: s\n    name: A\n    commandIds: [c1]\n  - id: s\n    name: B\n    commandIds: [c1]\n",
 			wantErr: `duplicate shortcut id "s"`,

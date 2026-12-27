@@ -221,7 +221,9 @@ yv does not change that, but it does not make it quieter either:
    text of every command, including `preCommands` and `postCommands`, which are
    labelled because they run automatically around a command you did press Run on.
    A command that runs anywhere but the file's own folder says where, and a
-   folder outside it is highlighted.
+   folder outside it is highlighted. A command or folder holding a Unicode
+   direction override (U+202A–U+202E, U+2066–U+2069) is refused, since it would be
+   shown in another order from the one it runs in.
 3. **Importing never executes anything.** Import writes configuration. Commands run
    when you press Run, exactly as if you had typed them.
 
