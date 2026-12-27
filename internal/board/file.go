@@ -59,7 +59,14 @@ func Marshal(b *models.Board) ([]byte, error) {
 	if errs := Validate(b); len(errs) > 0 {
 		return nil, fmt.Errorf("board is not valid: %s", errs[0])
 	}
-	return jsonyaml.Marshal(b)
+	data, err := jsonyaml.Marshal(b)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > MaxFileBytes {
+		return nil, fmt.Errorf("board is %d bytes as a file, limit %d; delete some versions or scripts", len(data), MaxFileBytes)
+	}
+	return data, nil
 }
 
 // WriteFile exports b to path. Export files are the user's own, so a plain
