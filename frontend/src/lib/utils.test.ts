@@ -38,6 +38,7 @@ describe('lineClass', () => {
     ['a clean dotnet run', 'Passed!  - Failed:     0, Passed:    12, Skipped: 0', 'term-line'],
     ['ten failed', 'test result: FAILED. 0 passed; 10 failed', 'term-line line-error'],
     ['an error beside a count of none', 'error: 0 failed to link', 'term-line line-error'],
+    ['a fraction failed', 'Failed: 0.5% of requests', 'term-line line-error'],
   ];
 
   it.each(cases)('%s', (_name, input, expected) => {

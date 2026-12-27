@@ -1,6 +1,6 @@
 // A count of none is good news: cargo ends a clean run with "0 failed",
 // dotnet with "Failed:     0".
-const COUNT_OF_NONE = /\b0 (errors?|failed|warnings?)\b|\b(errors?|failed|warnings?):\s*0\b/gi;
+const COUNT_OF_NONE = /\b0 (errors?|failed|warnings?)\b|\b(errors?|failed|warnings?):\s*0\b(?!\.\d)/gi;
 
 export function lineClass(line: string): string {
   if (/^\[PRE\] /.test(line)) return 'term-line line-pre';
