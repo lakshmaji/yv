@@ -10,6 +10,7 @@ import { functionEvaluator } from '../sim/evaluator';
 import type { CustomComponent } from '../../types';
 import { setCustomComponents } from '../catalog/custom';
 import { createBoardStore, type BoardStore, type ComponentBridge } from '../store';
+import { setAppMode } from '../../store';
 import BoardWorkspace from './BoardWorkspace';
 import { boardKeydown } from './keyboard';
 
@@ -456,6 +457,20 @@ describe("the user's own components", () => {
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(document.querySelector('.component-editor')).toBeNull();
     expect(store.focus()).toBe('shop');
+  });
+
+  // A behaviour script typed here was lost to one stray Escape.
+  it('asks before Escape drops what was typed into it', async () => {
+    setAppMode('board');
+    await openSample();
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    fireEvent.input(field('Name'), { target: { value: 'Ledger DB' } });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.getByRole('alertdialog', { name: 'Discard changes?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(document.querySelector('.component-editor')).toBeNull();
+    expect(list).toEqual([]);
+    setAppMode('commands');
   });
 
   it('deleting says which boards use it; the boxes stay, without the picture', async () => {

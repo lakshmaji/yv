@@ -13,6 +13,9 @@ import { newId } from '../model/ids';
 import { useBoard } from './context';
 import { TransformList } from './TransformEditor';
 import DesignEditor from './DesignEditor';
+import DiscardConfirm from '../../components/modals/DiscardConfirm';
+import { createDiscardGuard } from '../../lib/discardGuard';
+import { appMode } from '../../store';
 import type { Design } from '../design/doc';
 import { designDataUrl } from '../design/svg';
 
@@ -40,13 +43,23 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
   const categories = () =>
     [...new Set(customComponents().map((x) => x.category).filter((x): x is string => !!x))].sort();
 
+  const form = () => JSON.stringify([c(), protocols()]);
+  const loaded = form();
+  // Hidden behind the Commands tab, or under the drawing dialog, it is not what
+  // Escape is for.
+  const guard = createDiscardGuard(() => appMode() === 'board' && !drawing(), () => form() !== loaded);
+  const close = () => {
+    if (guard.mayClose()) p.onClose();
+  };
+
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
-      // The drawing dialog on top of this one owns the keyboard while it is open.
-      if (drawing()) return;
+      // The drawing dialog on top of this one owns the keyboard while it is open;
+      // an Escape already taken (the app's, asking) is not handled twice.
+      if (drawing() || e.defaultPrevented) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        p.onClose();
+        close();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -102,7 +115,7 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
     <div
       class="modal-overlay"
       onClick={(e) => {
-        if (e.target === e.currentTarget) p.onClose();
+        if (e.target === e.currentTarget) close();
       }}
     >
       <div class="modal-box component-editor" role="dialog" aria-label={isNew ? 'New component' : `Edit ${p.initial.label}`}>
@@ -236,6 +249,8 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
             />
           )}
         </Show>
+
+        <DiscardConfirm guard={guard} onDiscard={p.onClose} />
 
         <div class="modal-footer">
           <Show when={!isNew && !usage()}>
