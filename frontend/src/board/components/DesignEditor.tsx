@@ -14,6 +14,7 @@ import { designDataUrl, FONT_STACK, strokePath } from '../design/svg';
 import { newId } from '../model/ids';
 import { useBoard } from './context';
 import { shifted, withMod } from '../../lib/platform';
+import { appMode } from '../../store';
 
 export type Tool = 'pen' | 'text' | 'select' | 'eraser';
 
@@ -176,6 +177,8 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
 
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Behind another tab the keys are that tab's: none of them edit this.
+      if (appMode() !== 'board') return;
       const typingInField = (e.target as HTMLElement | null)?.closest?.('input, textarea, select');
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'z' && !typingInField) {

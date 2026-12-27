@@ -1,7 +1,7 @@
 // The board UI end to end under jsdom: real PGlite, the real repo, store and
 // simulator (in-process), the DOM-overlay renderer, and only Go faked.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { openBoardDb, type BoardDb } from '../db/client';
 import { createPersister } from '../db/persist';
 import { loadBoard } from '../db/repo';
@@ -489,6 +489,8 @@ describe("the user's own components", () => {
   });
 
   it('Escape closes the editor without leaving the level behind it', async () => {
+    setAppMode('board');
+    onTestFinished(() => { setAppMode('commands'); });
     await openSample();
     fireEvent.click(card('Shop Platform'));
     await waitFor(() => expect(store.focus()).toBe('shop'));
@@ -511,6 +513,18 @@ describe("the user's own components", () => {
     expect(document.querySelector('.component-editor')).toBeNull();
     expect(list).toEqual([]);
     setAppMode('commands');
+  });
+
+  // The board stays mounted behind the Commands tab, and so do its dialogs.
+  it('leaves the editor alone while another tab hides the board', async () => {
+    setAppMode('board');
+    onTestFinished(() => { setAppMode('commands'); });
+    await openSample();
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    fireEvent.input(field('Name'), { target: { value: 'Ledger DB' } });
+    setAppMode('commands');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect((field('Name') as HTMLInputElement).value).toBe('Ledger DB');
   });
 
   it('deleting says which boards use it; the boxes stay, without the picture', async () => {

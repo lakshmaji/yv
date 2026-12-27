@@ -51,12 +51,15 @@ beforeEach(async () => {
     saveDelayMs: 60_000,
   });
   await store.refresh();
+  // As in the app: the editors take keys only while the board is showing.
+  setAppMode('board');
   render(() => <BoardWorkspace store={store} active={() => true} />);
   fireEvent.click(await screen.findByText('Open the AWS sample'));
   await waitFor(() => expect(store.board()).not.toBeNull());
 });
 afterEach(async () => {
   cleanup();
+  setAppMode('commands');
   vi.restoreAllMocks();
   store.dispose();
   setCustomComponents([]);
@@ -101,12 +104,8 @@ describe('drawing', () => {
 
   // The app's keys reach a dialog on the board only while the board shows.
   it('is saved by ⌘S as by Save design, with the text still being typed', async () => {
-    setAppMode('board');
     document.addEventListener('keydown', appKeydown);
-    onTestFinished(() => {
-      document.removeEventListener('keydown', appKeydown);
-      setAppMode('commands');
-    });
+    onTestFinished(() => document.removeEventListener('keydown', appKeydown));
     openNew();
     fireEvent.input(screen.getByLabelText('Design name'), { target: { value: 'Typed' } });
     tool(/Text/);
@@ -251,6 +250,25 @@ describe('closing', () => {
     taken.preventDefault();
     window.dispatchEvent(taken);
     expect(editor()).not.toBeNull();
+  });
+
+  // The board stays mounted behind the Commands tab, and so does this.
+  it.each([
+    { name: 'Escape', press: { key: 'Escape' } },
+    { name: 'Delete', press: { key: 'Delete' } },
+    { name: 'Backspace', press: { key: 'Backspace' } },
+    { name: '⌘Z', press: { key: 'z', metaKey: true } },
+  ])('leaves $name alone while another tab hides the board', ({ press }) => {
+    openNew();
+    stroke([10, 10], [20, 20]);
+    tool(/Select/);
+    pointer('pointerDown', 10, 10);
+    pointer('pointerUp', 10, 10);
+    setAppMode('commands');
+    expect(fireEvent.keyDown(document.body, press)).toBe(true);
+    expect(editor()).not.toBeNull();
+    expect(items()).toEqual(['path']);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('Escape in the editor does not move the board behind it', async () => {

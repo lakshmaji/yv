@@ -55,9 +55,11 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
 
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
-      // The drawing dialog on top of this one owns the keyboard while it is open;
-      // an Escape already taken (the app's, asking) is not handled twice.
-      if (drawing() || e.defaultPrevented) return;
+      // Behind another tab the keys are that tab's, and with nothing to ask
+      // about an Escape would drop what was typed here. The drawing dialog on
+      // top of this one owns the keyboard while it is open; an Escape already
+      // taken (the app's, asking) is not handled twice.
+      if (appMode() !== 'board' || drawing() || e.defaultPrevented) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         close();
