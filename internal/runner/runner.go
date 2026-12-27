@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,9 +15,6 @@ import (
 	"yv/internal/env"
 	"yv/internal/models"
 )
-
-// ansiRe matches ANSI/VT escape sequences emitted by PTY-attached processes.
-var ansiRe = regexp.MustCompile(`\x1b(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])`)
 
 // loginPath captures the user's full login-shell PATH exactly once at startup.
 // We run "zsh -l -c 'echo $PATH'" silently (stderr discarded) so the brew
@@ -521,16 +517,7 @@ func (r *Runner) runShellCommandCtx(ctx context.Context, cmdID, shellCmd, workDi
 	for {
 		n, readErr := ptmx.Read(buf)
 		if n > 0 {
-			text := strings.ReplaceAll(string(buf[:n]), "\r", "")
-			text = ansiRe.ReplaceAllString(text, "")
-			parts := strings.Split(text, "\n")
-			for i, part := range parts {
-				if i < len(parts)-1 {
-					emit(part) // complete line
-				} else if part != "" {
-					emit(part) // partial line / prompt (no trailing \n)
-				}
-			}
+			emitRead(buf[:n], emit)
 		}
 		if readErr != nil {
 			break
