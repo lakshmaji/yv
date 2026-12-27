@@ -4,6 +4,7 @@ import {
 } from '../../store';
 import { go } from '../../wails';
 import { uid } from '../../lib/utils';
+import { revealedAfterRemoving } from '../../lib/reveal';
 import {
   ENV_BG_PRESETS, ENV_TEXT_PRESETS, envChipStyle, swatchStyle,
 } from '../../lib/envColors';
@@ -61,6 +62,11 @@ export default function EnvironmentsModal() {
 
   function addVar(id: string) {
     updateVars(id, vars => [...vars, { key: '', value: '', secret: true }]);
+  }
+
+  function removeVar(id: string, index: number) {
+    updateVars(id, vars => vars.filter((_, idx) => idx !== index));
+    setRevealed(prev => revealedAfterRemoving(prev, id, index));
   }
 
   function toggleReveal(rowKey: string) {
@@ -281,7 +287,7 @@ export default function EnvironmentsModal() {
                                 class="env-var-btn env-var-del"
                                 type="button"
                                 title="Remove variable"
-                                onClick={() => updateVars(env().id, vars => vars.filter((_, idx) => idx !== i))}
+                                onClick={() => removeVar(env().id, i)}
                               >✕</button>
                             </div>
                           );
