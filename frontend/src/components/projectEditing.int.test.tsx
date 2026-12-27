@@ -11,6 +11,21 @@ const go = vi.hoisted(() => {
   const fake = {
     result: 'ok',
     saved,
+    stopped: [] as string[],
+    envsDeleted: [] as string[],
+    onDisk: [] as unknown[],
+    StopCommand: async (id: string) => {
+      fake.stopped.push(id);
+      return 'stopping';
+    },
+    DeleteEnvironments: async (id: string) => {
+      fake.envsDeleted.push(id);
+      return 'ok';
+    },
+    ApplyScanned: async () => 'Imported 1 project',
+    LoadProjects: async () => fake.onDisk,
+    MarkScanSeen: async () => 'ok',
+    GetImportHistory: async () => [],
     SaveProjects: async (projects: unknown) => {
       saved.push(JSON.parse(JSON.stringify(projects)));
       return fake.result;
@@ -23,9 +38,15 @@ const go = vi.hoisted(() => {
   return fake;
 });
 
-import { setProjects, setSelectedGroup, setSelectedId } from '../store';
+import {
+  projects, selectedId, setEditingCmd, setProjects, setScanHits, setScanModalOpen, setSelectedGroup,
+  setSelectedId, setSettingsProjectId, updateCmdState,
+} from '../store';
 import GroupsPanel from './GroupsPanel';
 import MainPanel from './MainPanel';
+import EditCommandModal from './modals/EditCommandModal';
+import ProjectSettingsModal from './modals/ProjectSettingsModal';
+import ScanModal from './modals/ScanModal';
 import ShortcutModal from './modals/ShortcutModal';
 
 const fixture = (): Project[] => [
@@ -43,6 +64,11 @@ const fixture = (): Project[] => [
 beforeEach(() => {
   go.result = 'ok';
   go.saved.length = 0;
+  go.stopped.length = 0;
+  go.envsDeleted.length = 0;
+  setEditingCmd(null);
+  setSettingsProjectId(null);
+  for (const id of ['c1', 'c2', 'd1']) updateCmdState(id, { running: false });
   setProjects(fixture());
   setSelectedId('p');
   setSelectedGroup('All');
@@ -57,6 +83,9 @@ const app = () => render(() => (
     <GroupsPanel onResize={() => {}} />
     <MainPanel />
     <ShortcutModal />
+    <EditCommandModal />
+    <ProjectSettingsModal />
+    <ScanModal />
   </>
 ));
 
@@ -129,5 +158,57 @@ describe('groups', () => {
     expect(p.groups).toEqual(['api']);
     expect(p.groupPaths).toEqual({});
     expect(p.commands.map((c) => c.group)).toEqual(['api', '']);
+  });
+});
+
+// A removed command has no row, and "stop all" only looks at commands that
+// exist: left running, only quitting the app could stop it.
+describe('removing what is running', () => {
+  it('stops a deleted command, and says so first', async () => {
+    updateCmdState('c1', { running: true });
+    app();
+    setEditingCmd('c1');
+    fireEvent.click(screen.getByText('Delete Command'));
+    expect(document.querySelector('.delete-confirm-label')?.textContent).toContain('It is running and will be stopped.');
+    fireEvent.click(screen.getByText('Yes, delete'));
+    await vi.waitFor(() => expect(go.stopped).toEqual(['c1']));
+    expect(lastSaved()[0].commands.map((c) => c.id)).toEqual(['c2']);
+    expect(lastSaved()[0].shortcuts?.[0].commandIds).toEqual(['c2']);
+  });
+
+  it('stops a deleted project\'s commands and keeps the project on screen', async () => {
+    updateCmdState('d1', { running: true });
+    app();
+    setSettingsProjectId('q');
+    fireEvent.click(screen.getByText('Delete Project'));
+    expect(document.querySelector('.delete-confirm-label')?.textContent).toContain('running commands will be stopped');
+    fireEvent.click(screen.getByText('Yes, delete'));
+    await vi.waitFor(() => expect(go.envsDeleted).toEqual(['q']));
+    expect(go.stopped).toEqual(['d1']);
+    expect(lastSaved().map((p) => p.id)).toEqual(['p']);
+    expect(selectedId()).toBe('p');
+  });
+
+  it('keeps a project and its secrets when it cannot be deleted', async () => {
+    go.result = 'error: disk full';
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    app();
+    setSettingsProjectId('q');
+    fireEvent.click(screen.getByText('Delete Project'));
+    fireEvent.click(screen.getByText('Yes, delete'));
+    await vi.waitFor(() => expect(alert).toHaveBeenCalledWith('Save failed: error: disk full'));
+    expect(go.envsDeleted).toEqual([]);
+    expect(projects.map((p) => p.id)).toEqual(['p', 'q']);
+  });
+
+  it('stops a command an import removed', async () => {
+    updateCmdState('c1', { running: true });
+    const [p, q] = fixture();
+    go.onDisk = [{ ...p, commands: p.commands.slice(1) }, q];
+    setScanHits([{ path: '/x/yv.yaml', dir: '/x', hash: 'h', exists: false, project: p }]);
+    app();
+    setScanModalOpen(true);
+    fireEvent.click(await screen.findByText('Import 1 project'));
+    await vi.waitFor(() => expect(go.stopped).toEqual(['c1']));
   });
 });

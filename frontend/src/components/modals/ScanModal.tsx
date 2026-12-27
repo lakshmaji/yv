@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import {
   appSettings, scanHits, setScanHits, scanModalOpen, setScanModalOpen, setProjects,
 } from '../../store';
+import { stopRemoved } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { shortenPath } from '../../lib/utils';
 import { defaultSelection, needsDecision, ordered, usable } from '../../lib/scanList';
@@ -125,6 +126,8 @@ export default function ScanModal() {
         }
         setNotice(msg);
         setProjects(await go.LoadProjects() as any);
+        // An import replaces a project, so a running command may be gone from it.
+        await stopRemoved();
       }
 
       // Every row that was shown counts as answered, ticked or not: declining

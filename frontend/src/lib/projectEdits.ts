@@ -2,7 +2,7 @@
 // on it does nothing, without a word), so changes go through `produce` here.
 
 import { produce, reconcile } from 'solid-js/store';
-import { projects, setProjects } from '../store';
+import { cmdState, projects, setProjects } from '../store';
 import { go } from '../wails';
 import type { Project, Shortcut } from '../types';
 
@@ -60,4 +60,40 @@ export function deleteGroup(projectId: string, group: string): Promise<boolean> 
     }
     if (p.groupPaths) delete p.groupPaths[group];
   });
+}
+
+/** Deletes a command, and it from every shortcut; stops it if it is running. */
+export async function deleteCommand(projectId: string, commandId: string): Promise<boolean> {
+  const saved = await editProject(projectId, (p) => {
+    p.commands = p.commands.filter((c) => c.id !== commandId);
+    if (p.shortcuts) {
+      p.shortcuts = p.shortcuts.map((s) => ({ ...s, commandIds: s.commandIds.filter((c) => c !== commandId) }));
+    }
+  });
+  if (saved) await stopRemoved();
+  return saved;
+}
+
+/** Deletes a project, its environments and whatever it is running. Nothing is
+ *  touched if the project cannot be saved away. */
+export async function deleteProject(projectId: string): Promise<boolean> {
+  const rest = projects.filter((p) => p.id !== projectId);
+  const result = await go.SaveProjects(rest);
+  if (result !== 'ok') {
+    alert('Save failed: ' + result);
+    return false;
+  }
+  setProjects(rest);
+  await stopRemoved();
+  const envs = await go.DeleteEnvironments(projectId);
+  if (envs !== 'ok') alert('Could not delete its environments: ' + envs);
+  return true;
+}
+
+/** A command that went away while running has no row left to stop it from, so
+ *  it is stopped here. */
+export async function stopRemoved(): Promise<void> {
+  const known = new Set(projects.flatMap((p) => p.commands.map((c) => c.id)));
+  const orphans = [...cmdState()].filter(([id, s]) => s.running && !known.has(id));
+  await Promise.all(orphans.map(([id]) => go.StopCommand(id)));
 }

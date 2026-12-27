@@ -1,5 +1,9 @@
 import { Show, createSignal, createEffect, For } from 'solid-js';
-import { projects, setProjects, settingsProjectId, setSettingsProjectId, setSelectedId } from '../../store';
+import {
+  projects, setProjects, settingsProjectId, setSettingsProjectId,
+  selectedId, setSelectedId, setSelectedGroup, projectRunningCount,
+} from '../../store';
+import { deleteProject } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { ENV_BG_PRESETS, ENV_TEXT_PRESETS } from '../../lib/envColors';
 
@@ -52,15 +56,13 @@ export default function ProjectSettingsModal() {
   }
 
   async function handleDelete() {
-    const p = project();
-    if (!p) return;
-    const id = p.id;
-    const filtered = projects.filter(pr => pr.id !== id);
-    setProjects(filtered as any);
-    await go.SaveProjects(filtered as any);
-    await go.DeleteEnvironments(id);
+    const id = project()?.id;
+    if (!id || !(await deleteProject(id))) return;
     close();
-    setSelectedId(filtered[0]?.id ?? null);
+    if (selectedId() === id) {
+      setSelectedId(projects[0]?.id ?? null);
+      setSelectedGroup('All');
+    }
   }
 
   async function handleExport() {
@@ -170,7 +172,9 @@ export default function ProjectSettingsModal() {
             </Show>
             <Show when={confirmingDelete()}>
               <div class="delete-confirm-row">
-                <span class="delete-confirm-label">Delete project "{project()?.name}"?</span>
+                <span class="delete-confirm-label">
+                  Delete project "{project()?.name}"?{projectRunningCount(project()?.id ?? '') > 0 && ' Its running commands will be stopped.'}
+                </span>
                 <button class="btn-cancel" onClick={() => setConfirmingDelete(false)}>Cancel</button>
                 <button class="btn-danger" onClick={handleDelete}>Yes, delete</button>
               </div>

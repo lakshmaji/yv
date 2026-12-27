@@ -1,5 +1,6 @@
 import { Show, Index, createSignal, createEffect } from 'solid-js';
-import { projects, setProjects, selectedProject, selectedId, editingCmd, setEditingCmd } from '../../store';
+import { projects, setProjects, selectedProject, selectedId, editingCmd, setEditingCmd, getCmdState } from '../../store';
+import { deleteCommand } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { applyMarkdownOp, type MarkdownOp } from '../../lib/markdownEditor';
 import type { CommandConfig, PostCommand } from '../../types';
@@ -95,18 +96,9 @@ export default function EditCommandModal() {
   }
 
   async function handleDelete() {
+    const proj = selectedProject();
     const c = cmd();
-    if (!c) return;
-    const cmdId = c.id;
-    const projIdx = projects.findIndex(p => p.id === selectedId());
-    if (projIdx === -1) return;
-    setProjects(projIdx, 'commands', (cmds: any[]) => cmds.filter((cm: any) => cm.id !== cmdId));
-    setProjects(projIdx, 'shortcuts', (shortcuts: any[] | undefined) =>
-      (shortcuts || []).map((s: any) => ({ ...s, commandIds: s.commandIds.filter((id: string) => id !== cmdId) }))
-    );
-    const result = await go.SaveProjects(projects as any);
-    if (result !== 'ok') { alert('Save failed: ' + result); return; }
-    close();
+    if (proj && c && (await deleteCommand(proj.id, c.id))) close();
   }
 
   async function handleBrowse() {
@@ -259,7 +251,9 @@ export default function EditCommandModal() {
             </Show>
             <Show when={confirmingDelete()}>
               <div class="delete-confirm-row">
-                <span class="delete-confirm-label">Delete "{cmd()?.label}"?</span>
+                <span class="delete-confirm-label">
+                  Delete "{cmd()?.label}"?{getCmdState(cmd()?.id ?? '').running && ' It is running and will be stopped.'}
+                </span>
                 <button class="btn-cancel" onClick={() => setConfirmingDelete(false)}>Cancel</button>
                 <button class="btn-danger" onClick={handleDelete}>Yes, delete</button>
               </div>
