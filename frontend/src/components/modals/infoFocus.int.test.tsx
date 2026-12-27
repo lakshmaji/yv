@@ -75,6 +75,16 @@ describe('a dialog that only tells', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('behind'));
   });
 
+  // WebKit leaves nothing focused after a click on a button or a canvas, and a
+  // field given the focus then would take the keys meant for its dialog.
+  it('leaves nothing focused where nothing was, over a dialog', async () => {
+    render(() => <Stack />);
+    setAboutModalOpen(true);
+    await Promise.resolve();
+    setAboutModalOpen(false);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it.each(dialogs)('leaves the focus on the search or message over $name', async ({ Dialog, open }) => {
     render(() => <><Dialog /><div id="spotlight-overlay"><input aria-label="search" /></div></>);
     const search = screen.getByLabelText('search');

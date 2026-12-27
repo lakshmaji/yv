@@ -24,8 +24,9 @@ export function takeFocus(el: HTMLElement): void {
     // What had the focus may have been in one of these, closed since.
     let to = back;
     while (to && !to.isConnected) to = cameFrom.get(to) ?? null;
-    // Never to a field behind a dialog that is still open.
-    if (next && !next.contains(to)) to = next.querySelector<HTMLElement>(CONTROLS);
+    // Never to a field behind a dialog that is still open. Nothing having had
+    // the focus is no field: that dialog's keys work as they are.
+    if (next && to && to !== document.body && !next.contains(to)) to = next.querySelector<HTMLElement>(CONTROLS);
     to?.focus();
   });
 }
