@@ -401,11 +401,16 @@ interface DashboardOptions {
   heatmapDays?: number;
 }
 
+// Only the newest load may land: a year of samples must not overwrite the day
+// picked after it because it answered later.
+let dashTicket = 0;
+
 /**
  * Loads everything the dashboard renders. Both requests are issued together so
  * one slow read does not stall the other.
  */
 async function loadDashboard(fetchers: DashboardFetchers, opts: DashboardOptions) {
+  const ticket = ++dashTicket;
   setDashLoading(true);
   setDashError('');
 
@@ -421,17 +426,19 @@ async function loadDashboard(fetchers: DashboardFetchers, opts: DashboardOptions
       fetchers.frequency({ from, to, groupBy: opts.groupBy }),
       fetchers.activity(opts.heatmapDays ?? 365),
     ]);
+    if (ticket !== dashTicket) return;
     setMetricsResult(metrics ?? null);
     setFrequencyResult(frequency ?? null);
     setActivityHeatmap(activity ?? null);
     setDashError(metrics?.error || frequency?.error || activity?.error || '');
   } catch (e) {
+    if (ticket !== dashTicket) return;
     setMetricsResult(null);
     setFrequencyResult(null);
     setActivityHeatmap(null);
     setDashError(e instanceof Error ? e.message : String(e));
   } finally {
-    setDashLoading(false);
+    if (ticket === dashTicket) setDashLoading(false);
   }
 }
 
