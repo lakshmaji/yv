@@ -5,6 +5,7 @@
 // worse. Uploading the images somewhere a recipient can reach is future work.
 import { For } from 'solid-js';
 import { onDialogKey } from '../../lib/dialogs';
+import { takeFocus } from '../../lib/takeFocus';
 
 export default function ExportDialog(p: {
   components: { id: string; label: string }[];
@@ -26,7 +27,7 @@ export default function ExportDialog(p: {
         if (e.target === e.currentTarget) p.onCancel();
       }}
     >
-      <div class="modal-box export-warning" role="dialog" aria-label="Export with your own components">
+      <div class="modal-box export-warning" role="dialog" aria-label="Export with your own components" tabindex="-1" ref={takeFocus}>
         <div class="modal-title">This board uses your own components</div>
         <p>Their images are stored on this computer only and are not part of the exported file:</p>
         <ul>

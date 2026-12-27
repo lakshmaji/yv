@@ -627,8 +627,15 @@ describe("the user's own components", () => {
 
     await makeLedger();
     fireEvent.click(within(palette()).getByRole('button', { name: 'Ledger DB' }));
+    // WebKit leaves the focus where it was when a button is clicked, so typing
+    // would go on into the field behind the dialog.
+    setAppMode('board');
+    onTestFinished(() => { setAppMode('commands'); });
+    const behind = field('Name');
+    behind.focus();
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
     const dialog = await screen.findByRole('dialog', { name: /Export with your own components/ });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
     expect(dialog.textContent).toContain('Ledger DB');
     // One a dialog over this has taken is not for this one.
     const taken = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
