@@ -30,8 +30,10 @@
   width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
   border-radius: 4px; padding: 4px 6px; font: inherit;
 }
-.board-rename { visibility: hidden; }
-.board-list li:hover .board-rename, .board-rename:focus-visible { visibility: visible; }
+/* A row's buttons stay out of the way until it is pointed at or tabbed to:
+   see-through rather than hidden, so Tab still reaches them. */
+.board-rename, .board-delete { opacity: 0; }
+.board-list li:is(:hover, :focus-within) :is(.board-rename, .board-delete) { opacity: 1; }
 .board-rename-input { flex: 1; margin: 3px 0; background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; padding: 3px 6px; font: inherit; }
 
 /* Palette */

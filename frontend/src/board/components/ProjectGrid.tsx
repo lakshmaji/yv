@@ -5,7 +5,7 @@ import { boardsIn, childFolders, contentsLabel, contentsOf, destinations, folder
 import { useBoard } from './context';
 import NameForm from './NameForm';
 import { BoardCard, FolderCard, SampleCard } from './ProjectCards';
-import { DeleteDialog, MoveDialog } from './ProjectDialogs';
+import { BOARD_GOES, DeleteDialog, MoveDialog } from './ProjectDialogs';
 
 type Asked = { kind: 'folder' | 'board'; id: string; name: string };
 
@@ -38,7 +38,7 @@ export default function ProjectGrid() {
   };
 
   const detail = (a: Asked) => {
-    if (a.kind === 'board') return 'Its boxes, connections, workflows and replay runs go with it.';
+    if (a.kind === 'board') return BOARD_GOES;
     const label = contentsLabel(contentsOf(s.folders(), s.boards(), a.id));
     return label === 'nothing' ? 'It is empty.' : `It holds ${label}, and they go with it.`;
   };

@@ -145,6 +145,28 @@ describe('inside a project', () => {
     await waitFor(() => expect(trail()).toEqual(['Projects', 'Payments', 'Shop on AWS']));
   });
 
+  // Its ✕ used to turn into a Delete button that stayed armed until another
+  // row's was pressed.
+  it('the tree asks before deleting a board, and Escape only closes the question', async () => {
+    await createProject('Payments');
+    await openSampleHere();
+    store.focusTo('shop');
+    const remove = () => fireEvent.click(tree().getByRole('button', { name: 'Delete Shop on AWS' }));
+
+    remove();
+    const keep = within(screen.getByRole('dialog')).getByRole('button', { name: 'Keep it' });
+    await waitFor(() => expect(document.activeElement).toBe(keep));
+    fireEvent.keyDown(keep, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(store.focus()).toBe('shop');
+    expect(store.boards()).toHaveLength(1);
+
+    remove();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(store.boards()).toEqual([]));
+    expect(store.board()).toBeNull();
+  });
+
   it('the tree makes an empty board in the current folder', async () => {
     await createProject('Payments');
     click('New board');

@@ -7,6 +7,7 @@ import { boardsIn, childFolders, folderPath } from '../library/tree';
 import { useBoard } from './context';
 import FolderIcon from './FolderIcon';
 import NameForm from './NameForm';
+import { BOARD_GOES, DeleteDialog } from './ProjectDialogs';
 import RenameField from './RenameField';
 
 const indent = (depth: number, extra = 0) => ({ 'padding-left': `${6 + depth * 14 + extra}px` });
@@ -16,7 +17,7 @@ const BESIDE_CARETS = 12;
 export default function ProjectTree() {
   const s = useBoard();
   const [naming, setNaming] = createSignal<'folder' | 'board' | null>(null);
-  const [confirming, setConfirming] = createSignal<string | null>(null);
+  const [deleting, setDeleting] = createSignal<BoardSummary | null>(null);
   const [renaming, setRenaming] = createSignal<string | null>(null);
   const [closed, setClosed] = createSignal<ReadonlySet<string>>(new Set());
   const project = () => folderPath(s.folders(), s.folder())[0];
@@ -64,12 +65,7 @@ export default function ProjectTree() {
           }}
         />
       </Show>
-      <Show
-        when={confirming() === p.board.id}
-        fallback={<button class="icon-btn danger" title="Delete board" onClick={() => setConfirming(p.board.id)}>✕</button>}
-      >
-        <button class="text-btn danger" onClick={() => { setConfirming(null); void s.remove(p.board.id); }}>Delete</button>
-      </Show>
+      <button class="icon-btn danger board-delete" title="Delete board" aria-label={`Delete ${shownName(p.board)}`} onClick={() => setDeleting(p.board)}>✕</button>
     </li>
   );
 
@@ -142,6 +138,16 @@ export default function ProjectTree() {
           {(p) => <Branch folder={p()} depth={0} />}
         </Show>
       </ul>
+      <Show when={deleting()} keyed>
+        {(doomed) => (
+          <DeleteDialog
+            name={shownName(doomed)}
+            detail={BOARD_GOES}
+            onConfirm={() => { setDeleting(null); void s.remove(doomed.id); }}
+            onCancel={() => setDeleting(null)}
+          />
+        )}
+      </Show>
     </section>
   );
 }

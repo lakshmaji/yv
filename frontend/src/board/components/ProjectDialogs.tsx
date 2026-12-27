@@ -1,5 +1,5 @@
-// What the project grid asks before it acts: whether to delete, and where to
-// move a folder or board.
+// What the grid and the tree ask before they act: whether to delete, and where
+// to move a folder or board.
 import { For, Show, type JSX } from 'solid-js';
 
 function Dialog(p: { title: string; onCancel: () => void; children: JSX.Element }) {
@@ -7,7 +7,12 @@ function Dialog(p: { title: string; onCancel: () => void; children: JSX.Element 
     <div
       class="modal-overlay"
       onClick={(e) => e.target === e.currentTarget && p.onCancel()}
-      onKeyDown={(e) => e.key === 'Escape' && p.onCancel()}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        // Handled: the board behind must not take it too, and leave the level.
+        e.preventDefault();
+        p.onCancel();
+      }}
     >
       <div class="modal-box" role="dialog" aria-label={p.title}>
         <div class="modal-title">{p.title}</div>
@@ -16,6 +21,9 @@ function Dialog(p: { title: string; onCancel: () => void; children: JSX.Element 
     </div>
   );
 }
+
+/** What deleting a board takes with it. */
+export const BOARD_GOES = 'Its boxes, connections, workflows and replay runs go with it.';
 
 /** The safe button takes focus, so Enter or Escape keeps what is there. */
 const focused = (el: HTMLElement) => queueMicrotask(() => el.focus());

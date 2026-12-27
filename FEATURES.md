@@ -15,7 +15,8 @@ breadcrumbs and `Esc` go back up.
   folders inside folders. With no board open the tab is a grid: your projects,
   and inside one its folders and boards, each with a small picture of its top
   level. The left panel lists the open project the same way, and the
-  breadcrumbs run from **Projects** down to the level you are on. Rename,
+  breadcrumbs run from **Projects** down to the level you are on. Its rows show
+  rename and delete when pointed at or tabbed to. Rename,
   duplicate, move and delete (it asks first, and says what goes with it) from
   the cards; a folder moves with everything in it, into another folder or out
   as a project of its own. Duplicating a project or folder copies everything

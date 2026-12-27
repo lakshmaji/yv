@@ -17,7 +17,8 @@ function spaceActivates(t: EventTarget | null) {
 
 /** Board keyboard shortcuts, active only while the Board tab is showing. */
 export function boardKeydown(s: BoardStore, e: KeyboardEvent, panels?: PanelControl): boolean {
-  if (isTyping(e.target)) return false;
+  // Taken already, by a dialog that has closed itself on it, say.
+  if (e.defaultPrevented || isTyping(e.target)) return false;
   // A dialog owns the keyboard: Escape closes it rather than leaving a level,
   // and ⌘Z must not undo an edit on the board hidden behind it.
   if (typeof document !== 'undefined' && document.querySelector('.modal-overlay')) return false;
