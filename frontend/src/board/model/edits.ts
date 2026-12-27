@@ -427,6 +427,8 @@ export function applyEdit(b: Board, op: EditOp): Board {
       // The database column and Go's model are 64-bit integers: anything else
       // would stop the whole board from saving.
       must(op.patch.seed === undefined || Number.isSafeInteger(op.patch.seed), 'a seed is a whole number');
+      // As for a box: a board file holds no unnamed one.
+      must(op.patch.name === undefined || op.patch.name.trim(), 'a workflow needs a name');
       const workflows = replaceWhere(b.workflows ?? [], op.id, (w) => ({ ...w, ...op.patch }));
       const w = workflows.find((x) => x.id === op.id)!;
       must(b.elements.some((e) => e.id === w.entry), 'a workflow must start at an element on this board');

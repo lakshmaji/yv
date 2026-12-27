@@ -307,6 +307,7 @@ describe('applyEdit rejects', () => {
     { name: 'duplicate workflow', op: { type: 'addWorkflow', workflow: { id: 'w', name: 'x', entry: 'web', request: {} } }, want: /already exists/ },
     { name: 'a fraction for a seed', op: { type: 'updateWorkflow', id: 'w', patch: { seed: 1.5 } }, want: /whole number/ },
     { name: 'a seed past what a number holds', op: { type: 'updateWorkflow', id: 'w', patch: { seed: 1e20 } }, want: /whole number/ },
+    { name: 'a workflow left without a name', op: { type: 'updateWorkflow', id: 'w', patch: { name: ' ' } }, want: /needs a name/ },
   ];
   it.each(cases)('$name', ({ prep, op, want }) => {
     const b = prep ? applyEdit(fixtureBoard(), prep) : fixtureBoard();
