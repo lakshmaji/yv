@@ -146,8 +146,8 @@ package or area changed.
 ## Shape of the system
 
 `app.go` is a facade: every Wails-bound method is a thin wrapper that delegates
-to an `internal/` package and returns a string error (`""` means success) or a
-model. Logic does not live there — if a wrapper is growing a branch, the branch
+to an `internal/` package and returns a status string (`"ok"` or `"error: …"`;
+the board component methods return `""` or the reasons) or a model. Logic does not live there — if a wrapper is growing a branch, the branch
 belongs in the package it calls.
 
 | Package | Owns |
