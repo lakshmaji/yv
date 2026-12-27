@@ -2900,6 +2900,10 @@
       padding: 3px 8px;
       font-size: 11px;
       color: var(--muted);
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      cursor: pointer;
     }
     .settings-clip-clear:hover { color: var(--red); }
 
