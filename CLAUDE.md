@@ -291,6 +291,9 @@ namespace. A new bound type needs an alias there and a mirror in
   closed dialogs mid-typing. `lib/backdrops.ts` drops such clicks for all of
   them (`.modal-overlay`, `#spotlight-overlay`), so a new dialog only has to
   use one of those.
+- **The page behind a dialog still takes focus**, and macOS does not Tab to
+  buttons at all. `lib/keepTabIn.ts` keeps Tab inside the front dialog, found
+  by the same two selectors.
 - **A dialog holding typed work asks before dropping it**:
   `createDiscardGuard` (`lib/discardGuard.ts`) stops Escape (through
   `appKeys`) and outside clicks; Cancel closes without asking.
