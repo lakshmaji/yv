@@ -1,7 +1,7 @@
 import { onMount, onCleanup, createEffect, createSignal, lazy, Match, Show, Suspense, Switch } from 'solid-js';
 import {
   projects, setProjects,
-  selectedId, setSelectedId,
+  selectedId,
   sidebarWidth, groupsWidth, sidebarCollapsed, groupsCollapsed,
   updateCmdState, loadProjectEnvs,
   spotlightOpen,
@@ -19,6 +19,7 @@ import {
 } from './store';
 import { go, runtime } from './wails';
 import { anyModalOpen, appKeydown } from './lib/appKeys';
+import { keepAProjectSelected } from './lib/keepSelection';
 import { loadStoredProjects } from './lib/loadProjects';
 import Sidebar from './components/Sidebar';
 import GroupsPanel from './components/GroupsPanel';
@@ -104,10 +105,6 @@ export default function App() {
   onMount(async () => {
     await loadStoredProjects();
 
-    if (projects.length > 0) {
-      setSelectedId(projects[0].id);
-    }
-
     // Re-sync running state from Go backend
     try {
       const runningIds = await go.GetRunningCommands();
@@ -121,6 +118,8 @@ export default function App() {
       }
     } catch { /* ignore */ }
   });
+
+  keepAProjectSelected();
 
   // Switching project or group unmounts the maximized row — drop the focus
   // rather than leaving an invisible one latched.
