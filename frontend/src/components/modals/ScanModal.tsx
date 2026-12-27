@@ -23,6 +23,9 @@ export default function ScanModal() {
   // True when the dialog opened by itself with results the background job
   // found, which is a different situation from the user going looking.
   const [prompted, setPrompted] = createSignal(false);
+  // Only the latest scan's answer is shown: a slow one for a folder since
+  // changed, or for a dialog since closed, must not replace it.
+  let scanTicket = 0;
 
   // `on` rather than a bare effect: the body reads scanHits(), and
   // importSelected clears it — so a plain effect would re-enter here the moment
@@ -42,6 +45,8 @@ export default function ScanModal() {
     setError('');
     setShowHistory(false);
     setShowUnchanged(false);
+    scanTicket++;
+    setScanning(false);
     void refreshHistory();
 
     // Opened by hand with a folder configured: scan straight away. The dialog
@@ -68,8 +73,10 @@ export default function ScanModal() {
     setScanning(true);
     setError('');
     setNotice('');
+    const ticket = ++scanTicket;
     try {
       const res = await go.ScanForConfigs(dir);
+      if (ticket !== scanTicket) return;
       const found = ordered(res.hits || []);
       setHits(found);
       setSelected(defaultSelection(found));
@@ -77,9 +84,9 @@ export default function ScanModal() {
       if (res.truncated) setError(res.truncated);
       else if (!res.hits?.length) setNotice(`No yv.yaml files under ${dir}.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (ticket === scanTicket) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setScanning(false);
+      if (ticket === scanTicket) setScanning(false);
     }
   }
 
