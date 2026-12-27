@@ -3,8 +3,6 @@ package monitor
 import (
 	"context"
 	"maps"
-	"os/exec"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -183,11 +181,11 @@ func TestACommandIsMeasuredWithItsChildren(t *testing.T) {
 	for time.Now().Before(deadline) {
 		entries := r.GetProcessSnapshot()
 		if len(entries) == 1 {
-			out, err := exec.Command("ps", "-o", "pid=,pgid=,rss=,pcpu=", "-p", strconv.Itoa(entries[0].PID)).Output()
+			rows, err := m.procs.processes()
 			if err != nil {
 				t.Fatal(err)
 			}
-			leader = parsePsOutput(string(out))[entries[0].PID].rss
+			leader = rows[entries[0].PID].rss
 			if stats := m.GetResourceStats(); len(stats.Commands) == 1 {
 				got := stats.Commands[0]
 				if got.Key != runner.Key("p", "grouped") || got.CmdID != "grouped" {

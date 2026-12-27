@@ -3,9 +3,6 @@ package monitor
 import (
 	"context"
 	"os"
-	"os/exec"
-	"strconv"
-	"strings"
 	"time"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -23,6 +20,7 @@ type Sink interface {
 type Monitor struct {
 	runner *runner.Runner
 	sink   Sink
+	procs  sampler
 }
 
 func NewMonitor(r *runner.Runner, sink Sink) *Monitor {
@@ -32,7 +30,7 @@ func NewMonitor(r *runner.Runner, sink Sink) *Monitor {
 // Start begins the 3-second resource polling loop. It exits cleanly when ctx is cancelled.
 //
 // The sink is fed from this loop only, and only when the poll succeeded — a
-// failed ps must not be recorded as a genuine zero-RSS sample. It runs
+// failed reading must not be recorded as a genuine zero-RSS sample. It runs
 // synchronously: on the common path it is a mutex-guarded map update, and once
 // a minute it is a single buffered append, which keeps the shutdown flush
 // trivially correct.
@@ -66,7 +64,7 @@ func (m *Monitor) GetResourceStats() models.ResourceStats {
 	return stats
 }
 
-// collectStats returns a snapshot and whether the ps call succeeded.
+// collectStats returns a snapshot and whether the processes could be read.
 func (m *Monitor) collectStats() (models.ResourceStats, bool) {
 	appPid := os.Getpid()
 
@@ -74,12 +72,10 @@ func (m *Monitor) collectStats() (models.ResourceStats, bool) {
 
 	// Every process, to add up each command's group: the work is often done by
 	// children of the shell, such as npm's node or a Gradle build's java.
-	out, err := exec.Command("ps", "-A", "-o", "pid=,pgid=,rss=,pcpu=").Output()
+	parsed, err := m.procs.processes()
 	if err != nil {
 		return models.ResourceStats{}, false
 	}
-
-	parsed := parsePsOutput(string(out))
 
 	stats := models.ResourceStats{}
 	if row, ok := parsed[appPid]; ok {
@@ -125,26 +121,4 @@ func byGroup(rows map[int]psRow) map[int]psRow {
 		groups[row.pgid] = g
 	}
 	return groups
-}
-
-// parsePsOutput parses the output of `ps -o pid=,pgid=,rss=,pcpu=` into a
-// pid→stats map. Extracted as a pure function so it can be unit-tested without
-// shelling out.
-func parsePsOutput(out string) map[int]psRow {
-	result := make(map[int]psRow)
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 4 {
-			continue
-		}
-		pid, err := strconv.Atoi(fields[0])
-		if err != nil {
-			continue
-		}
-		pgid, _ := strconv.Atoi(fields[1])
-		rssKB, _ := strconv.ParseInt(fields[2], 10, 64)
-		cpu, _ := strconv.ParseFloat(fields[3], 64)
-		result[pid] = psRow{pgid: pgid, rss: rssKB * 1024, cpu: cpu}
-	}
-	return result
 }
