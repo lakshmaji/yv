@@ -11,7 +11,7 @@ const clipboard = vi.hoisted(() => {
   return state;
 });
 
-import { updateCmdState } from '../store';
+import { getCmdState, updateCmdState } from '../store';
 import Terminal from './Terminal';
 
 const cmd = { id: 'c1', label: 'Serve', command: 'go run .', group: '' };
@@ -74,6 +74,22 @@ describe('the output of a command', () => {
     updateCmdState('c1', { lines: [] });
     show(30);
     expect(box.scrollTop).toBe(500);
+  });
+
+  const clears: { when: string; running: boolean; collapsed: boolean }[] = [
+    // Clear empties a running command's output; it does not put it away.
+    { when: 'while it runs', running: true, collapsed: false },
+    { when: 'once it has ended', running: false, collapsed: true },
+  ];
+  it.each(clears)('clears the output $when', ({ running, collapsed }) => {
+    output();
+    show(20);
+    updateCmdState('c1', { running, stopped: true, exitCode: running ? null : -1 });
+    fireEvent.click(screen.getByText('Clear'));
+    const after = getCmdState('c1');
+    expect([after.lines.length, after.collapsed]).toEqual([0, collapsed]);
+    // A Stop still waiting for the run to end must still count.
+    expect(after.stopped).toBe(running);
   });
 
   it('says a stopped run was stopped, not that it failed', () => {

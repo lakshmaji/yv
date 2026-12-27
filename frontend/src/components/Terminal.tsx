@@ -45,13 +45,10 @@ export default function Terminal(props: TerminalProps) {
   }
 
   function handleClear() {
-    updateCmdState(key(), {
-      lines: [],
-      exitCode: null,
-      collapsed: true,
-      stopped: false,
-      trimmedCount: 0,
-    });
+    const empty = { lines: [], trimmedCount: 0 };
+    // A run still going stays open, and a Stop still waiting still counts; an
+    // ended one is put away, badge and all.
+    updateCmdState(key(), state().running ? empty : { ...empty, exitCode: null, stopped: false, collapsed: true });
   }
 
   function handleStdinKeydown(e: KeyboardEvent) {
