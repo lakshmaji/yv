@@ -1,0 +1,32 @@
+// What jsdom cannot show: rules whose effect is layout. The rules are asserted
+// as written; what they do was checked in WebKit at the 900px minimum width.
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error: the frontend has no Node types; vitest runs on Node, and
+// a ?raw import of a .css file comes back empty under vitest.
+import { readFileSync } from 'node:fs';
+import { cssRule } from './test/cssRule';
+
+const css: string = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+
+describe('command and shortcut rows', () => {
+  const cases: { name: string; selector: string; property: string; want: string }[] = [
+    // With a basis of 0 and the preview taking 220px first, names drew 0px wide.
+    { name: 'a command name takes its own width first', selector: '.cmd-label', property: 'flex', want: '0 1 auto' },
+    { name: 'a long command name is cut short', selector: '.cmd-label', property: 'min-width', want: '0' },
+    { name: 'the command preview takes what is left', selector: '.cmd-snippet', property: 'flex', want: '1 1 0' },
+    { name: 'the command preview keeps a stub', selector: '.cmd-snippet', property: 'min-width', want: '10ch' },
+    { name: 'a row knows how wide it is', selector: '.cmd-header', property: 'container-type', want: 'inline-size' },
+    // Without this a failed run's badges pushed its buttons off a narrow row.
+    { name: 'a narrow row drops its badges', selector: '.cmd-header > .pre-count-badge, .cmd-header > .line-hint', property: 'display', want: 'none' },
+    { name: 'a narrow row may drop the preview', selector: '.cmd-header > .cmd-snippet', property: 'min-width', want: '0' },
+    { name: 'a narrow running row has no room for a preview', selector: '.cmd-row.running .cmd-snippet', property: 'display', want: 'none' },
+    // A long shortcut name pushed its Run button out of the window.
+    { name: 'a shortcut name leaves room for its buttons', selector: '.sc-name', property: 'max-width', want: '45%' },
+    { name: 'a long shortcut name is cut short', selector: '.sc-name', property: 'text-overflow', want: 'ellipsis' },
+    { name: 'a step chip fits its list', selector: '.sc-step', property: 'max-width', want: '100%' },
+    { name: 'a long step is cut short, not clipped', selector: '.sc-step', property: 'text-overflow', want: 'ellipsis' },
+  ];
+  it.each(cases)('$name', ({ selector, property, want }) => {
+    expect(cssRule(css, selector).get(property)).toBe(want);
+  });
+});

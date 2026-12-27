@@ -851,6 +851,7 @@
       padding: 9px 12px;
       cursor: pointer;
       user-select: none;
+      container-type: inline-size;
     }
 
     .chevron {
@@ -863,10 +864,13 @@
     }
     .cmd-row.expanded .chevron { transform: rotate(90deg); }
 
+    /* The name is what tells one command from another, so it keeps its width
+       and the command preview takes what is left. */
     .cmd-label {
       font-weight: 600;
       font-size: 13px;
-      flex: 1;
+      flex: 0 1 auto;
+      min-width: 0;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -880,7 +884,10 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      flex-shrink: 1;
+      flex: 1 1 0;
+      min-width: 10ch;
+      margin-left: auto;
+      text-align: right;
     }
 
     .line-hint {
@@ -897,6 +904,16 @@
       align-items: center;
       gap: 6px;
       flex-shrink: 0;
+    }
+
+    /* A narrow row drops what only informs, so the name and the buttons —
+       Stop above all — stay on screen. */
+    @container (max-width: 560px) {
+      .cmd-header > .pre-count-badge,
+      .cmd-header > .line-hint { display: none; }
+      .cmd-header > .cmd-snippet { min-width: 0; }
+      /* The live usage badge leaves no room for more than a letter or two. */
+      .cmd-row.running .cmd-snippet { display: none; }
     }
 
     .run-btn, .stop-btn {
@@ -1767,9 +1784,9 @@
     .shortcut-card.sc-ok      { border-color: var(--green); }
     .shortcut-card.sc-failed  { border-color: var(--red); }
     .shortcut-row { display: flex; align-items: center; gap: 10px; }
-    .sc-name { font-weight: 600; font-size: 13px; flex-shrink: 0; min-width: 80px; }
+    .sc-name { font-weight: 600; font-size: 13px; flex: 0 1 auto; min-width: 80px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sc-steps { display: flex; align-items: center; gap: 4px; flex: 1; flex-wrap: wrap; overflow: hidden; }
-    .sc-step { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; transition: background .15s, border-color .15s, color .15s; }
+    .sc-step { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; transition: background .15s, border-color .15s, color .15s; }
     .sc-step-running { border-color: var(--accent); color: var(--accent); background: #58a6ff18; }
     .sc-step-ok      { border-color: var(--green);  color: var(--green);  background: #3fb95018; }
     .sc-step-failed  { border-color: var(--red);    color: var(--red);    background: #f8514918; }

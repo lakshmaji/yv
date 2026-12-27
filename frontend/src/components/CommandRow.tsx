@@ -110,7 +110,7 @@ export default function CommandRow(props: CommandRowProps) {
       <div class="cmd-header" onClick={handleToggle}>
         <span class="chevron">▶</span>
         <span class="cmd-spinner"><span class="loader"></span></span>
-        <span class="cmd-label">{props.cmd.label}</span>
+        <span class="cmd-label" title={props.cmd.label}>{props.cmd.label}</span>
         <span class="cmd-snippet" title={props.cmd.command}>{props.cmd.command}</span>
         <Show when={hookBadge()}>
           <span class="pre-count-badge">{hookBadge()}</span>

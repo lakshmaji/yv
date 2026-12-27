@@ -1,6 +1,7 @@
 // What jsdom cannot show: board rules whose effect is layout or focus.
 // The rules are asserted as written; what they do was checked in WebKit.
 import { describe, expect, it } from 'vitest';
+import { cssRule } from '../test/cssRule';
 // @ts-expect-error: the frontend has no Node types; vitest runs on Node, and
 // a ?raw import of a .css file comes back empty under vitest.
 import { readFileSync } from 'node:fs';
@@ -9,19 +10,6 @@ import { readFileSync } from 'node:fs';
 const css: string = ['./layout.css', './board.css', './projects.css', './versions.css']
   .map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'))
   .join('\n');
-
-/** The declarations of every rule whose selector list is exactly `selector`, merged in source order. */
-function rule(selector: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (m[1].trim().replace(/\s+/g, ' ') !== selector) continue;
-    for (const d of m[2].split(';')) {
-      const i = d.indexOf(':');
-      if (i > 0) out.set(d.slice(0, i).trim(), d.slice(i + 1).trim());
-    }
-  }
-  return out;
-}
 
 describe('board styles', () => {
   const cases: { name: string; selector: string; property: string; want: string | undefined }[] = [
@@ -66,6 +54,6 @@ describe('board styles', () => {
     { name: 'a shown panel\'s toggle is not muted', selector: '.icon-btn.panel-toggle', property: 'color', want: 'var(--text)' },
   ];
   it.each(cases)('$name', ({ selector, property, want }) => {
-    expect(rule(selector).get(property)).toBe(want);
+    expect(cssRule(css, selector).get(property)).toBe(want);
   });
 });

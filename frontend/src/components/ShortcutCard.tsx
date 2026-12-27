@@ -39,7 +39,7 @@ export default function ShortcutCard(props: ShortcutCardProps) {
   return (
     <div class={cardClass()} id={`shortcut-${props.shortcut.id}`}>
       <div class="shortcut-row">
-        <span class="sc-name">{props.shortcut.name}</span>
+        <span class="sc-name" title={props.shortcut.name}>{props.shortcut.name}</span>
         <div class="sc-steps">
           <For each={props.shortcut.commandIds}>
             {(cid, idx) => {
@@ -52,7 +52,7 @@ export default function ShortcutCard(props: ShortcutCardProps) {
               return (
                 <>
                   {idx() > 0 && <span class="sc-arrow">→</span>}
-                  <span class={stepClass()} data-index={idx()}>
+                  <span class={stepClass()} data-index={idx()} title={cmd()?.label}>
                     {cmd() ? cmd()!.label : <em class="sc-missing">deleted</em>}
                   </span>
                 </>
