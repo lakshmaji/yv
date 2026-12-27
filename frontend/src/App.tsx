@@ -19,6 +19,7 @@ import {
 } from './store';
 import { go, runtime } from './wails';
 import { anyModalOpen, appKeydown } from './lib/appKeys';
+import { loadStoredProjects } from './lib/loadProjects';
 import Sidebar from './components/Sidebar';
 import GroupsPanel from './components/GroupsPanel';
 import MainPanel from './components/MainPanel';
@@ -101,12 +102,7 @@ function applyColumnWidths() {
 
 export default function App() {
   onMount(async () => {
-    try {
-      const loaded = await go.LoadProjects();
-      setProjects(loaded as any);
-    } catch {
-      setProjects([]);
-    }
+    await loadStoredProjects();
 
     if (projects.length > 0) {
       setSelectedId(projects[0].id);

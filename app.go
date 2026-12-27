@@ -153,7 +153,7 @@ func (a *App) PickFolder() string {
 
 // --- Config delegation ---
 
-func (a *App) LoadProjects() []models.Project {
+func (a *App) LoadProjects() ([]models.Project, error) {
 	return a.cfg.LoadProjects()
 }
 
@@ -502,7 +502,10 @@ const connectTimeout = 3 * time.Minute
 // Environments are deliberately not included. Secrets live in a separate file
 // precisely so they never travel with shared config.
 func (a *App) buildShare(scope, projectID string) (models.SharePayload, models.ShareOffer, error) {
-	all := a.cfg.LoadProjects()
+	all, err := a.cfg.LoadProjects()
+	if err != nil {
+		return models.SharePayload{}, models.ShareOffer{}, err
+	}
 
 	var picked []models.Project
 	var projectName string

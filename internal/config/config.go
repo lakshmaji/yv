@@ -54,36 +54,41 @@ func NewStore() *Store { return &Store{} }
 
 // LoadProjects reads the stored projects.
 //
+// A file that cannot be read is an error, and every writer loads first, so it
+// is never written over: it holds projects the app has not seen.
+//
 // Deliberately takes no lock: writeProjects renames a fully-written file into
 // place, so a reader observes either the previous file or the next one and can
 // never see a torn write. Taking the lock here would only make an ordinary read
 // wait behind an unrelated save.
-func (s *Store) LoadProjects() []models.Project { return loadProjects() }
+func (s *Store) LoadProjects() ([]models.Project, error) { return loadProjects() }
 
-func loadProjects() []models.Project {
+func loadProjects() ([]models.Project, error) {
 	path, err := configPath()
 	if err != nil {
-		logger.Error("LoadProjects", err)
-		return defaultProjects()
+		return nil, err
 	}
 
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		defaults := defaultProjects()
 		_ = writeProjects(path, defaults)
-		return defaults
+		return defaults, nil
 	}
 	if err != nil {
-		logger.Error("LoadProjects: read", err)
-		return defaultProjects()
+		return nil, unreadable(path, err)
 	}
 
 	var projects []models.Project
 	if err := json.Unmarshal(data, &projects); err != nil {
-		logger.Error("LoadProjects: parse", err)
-		return defaultProjects()
+		return nil, unreadable(path, err)
 	}
-	return projects
+	return projects, nil
+}
+
+func unreadable(path string, err error) error {
+	logger.Error("LoadProjects", err)
+	return fmt.Errorf("%s cannot be read, so nothing is written over it; fix or move it: %w", path, err)
 }
 
 func (s *Store) SaveProjects(projects []models.Project) string {
@@ -92,6 +97,11 @@ func (s *Store) SaveProjects(projects []models.Project) string {
 
 	path, err := configPath()
 	if err != nil {
+		return "error: " + err.Error()
+	}
+	// The list being saved came from a load, which cannot have seen a file that
+	// does not read.
+	if _, err := loadProjects(); err != nil {
 		return "error: " + err.Error()
 	}
 	if err := writeProjects(path, projects); err != nil {
@@ -109,7 +119,10 @@ func (s *Store) UpdateProject(projectID, name, workingDir, labelBgColor, labelTx
 		return "error: " + err.Error()
 	}
 
-	projects := loadProjects()
+	projects, err := loadProjects()
+	if err != nil {
+		return "error: " + err.Error()
+	}
 	for i, p := range projects {
 		if p.ID == projectID {
 			projects[i].Name = name
@@ -131,8 +144,12 @@ func (s *Store) UpdateProject(projectID, name, workingDir, labelBgColor, labelTx
 // point of exporting one project is to drop it into that project's repository,
 // where the scanner will find it.
 func (s *Store) ExportProject(ctx context.Context, projectID string) (string, error) {
+	projects, err := s.LoadProjects()
+	if err != nil {
+		return "", err
+	}
 	var p *models.Project
-	for _, proj := range s.LoadProjects() {
+	for _, proj := range projects {
 		if proj.ID == projectID {
 			p = &proj
 			break
@@ -175,7 +192,11 @@ func (s *Store) ExportProjects(ctx context.Context) (string, error) {
 		return "", nil
 	}
 
-	out, err := marshalProjects(s.LoadProjects())
+	projects, err := s.LoadProjects()
+	if err != nil {
+		return "", err
+	}
+	out, err := marshalProjects(projects)
 	if err != nil {
 		return "", err
 	}
@@ -226,7 +247,10 @@ func (s *Store) importSlice(incoming []models.Project, source string) (string, e
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	existing := loadProjects()
+	existing, err := loadProjects()
+	if err != nil {
+		return "", err
+	}
 	seen := make(map[string]bool, len(existing))
 	for _, p := range existing {
 		seen[p.ID] = true
@@ -297,7 +321,10 @@ func (s *Store) ImportProject(ctx context.Context) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	existing := loadProjects()
+	existing, err := loadProjects()
+	if err != nil {
+		return "", err
+	}
 	for _, e := range existing {
 		if e.ID == p.ID {
 			return fmt.Sprintf("Skipped: project %q already exists", p.Name), nil

@@ -11,7 +11,7 @@ import (
 
 func projectByID(t *testing.T, s *Store, id string) models.Project {
 	t.Helper()
-	for _, p := range s.LoadProjects() {
+	for _, p := range loaded(t, s) {
 		if p.ID == id {
 			return p
 		}
@@ -84,8 +84,8 @@ func TestApplyScannedAddsUnknownProjects(t *testing.T) {
 	if !strings.Contains(msg, "added 1") {
 		t.Errorf("summary: got %q", msg)
 	}
-	if len(s.LoadProjects()) != 2 {
-		t.Errorf("got %d projects, want 2 — the existing one must survive", len(s.LoadProjects()))
+	if len(loaded(t, s)) != 2 {
+		t.Errorf("got %d projects, want 2 — the existing one must survive", len(loaded(t, s)))
 	}
 }
 
@@ -114,11 +114,11 @@ func TestApplyScannedReportsFailuresWithoutLosingTheRest(t *testing.T) {
 func TestApplyScannedWithNothingSelected(t *testing.T) {
 	isolateHome(t)
 	s := NewStore()
-	before := len(s.LoadProjects())
+	before := len(loaded(t, s))
 	if _, err := s.ApplyScanned(nil); err != nil {
 		t.Fatalf("ApplyScanned: %v", err)
 	}
-	if len(s.LoadProjects()) != before {
+	if len(loaded(t, s)) != before {
 		t.Error("an empty selection changed the config")
 	}
 }

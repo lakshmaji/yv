@@ -96,7 +96,9 @@ func (s *Store) ScanForConfigs(ctx context.Context, root string) models.ScanResu
 	// Existing ids decide whether a hit adds a project or replaces one. Read
 	// once: re-reading per hit would be 18 loads of the same file.
 	existing := map[string]int{}
-	for _, p := range loadProjects() {
+	// An unreadable file shows every hit as new; importing one reports why.
+	projects, _ := loadProjects()
+	for _, p := range projects {
 		existing[p.ID] = len(p.Commands)
 	}
 	// Recorded hashes answer "has this actually changed since I last looked",
@@ -305,7 +307,10 @@ func (s *Store) ApplyScanned(paths []string) (string, error) {
 		return "", err
 	}
 
-	projects := loadProjects()
+	projects, err := loadProjects()
+	if err != nil {
+		return "", err
+	}
 	index := make(map[string]int, len(projects))
 	for i, p := range projects {
 		index[p.ID] = i
