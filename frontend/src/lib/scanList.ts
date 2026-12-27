@@ -1,4 +1,5 @@
-import type { ScanHit } from '../types';
+import { runDir } from './runDir';
+import type { CommandConfig, ScanHit } from '../types';
 
 /** A row can be imported only if the file actually parsed. */
 export function usable(hit: ScanHit): boolean {
@@ -38,4 +39,17 @@ export function defaultSelection(hits: ScanHit[]): Set<string> {
     if (usable(h) && !h.exists && !h.unchanged) sel.add(h.path);
   }
   return sel;
+}
+
+/**
+ * Where a command would run when that is not the folder holding its file, which
+ * its command text does not show; null when it runs there. `outside` marks one
+ * that is not inside that folder either. Go has cleaned the paths of any `..`.
+ */
+export function runsElsewhere(hit: ScanHit, cmd: CommandConfig): { dir: string; outside: boolean } | null {
+  const bare = (path: string) => path.replace(/(.)[\\/]+$/, '$1');
+  const home = bare(hit.dir);
+  const dir = bare(runDir(hit.project, cmd) || home);
+  if (dir === home) return null;
+  return { dir, outside: !(dir.startsWith(home) && /[\\/]/.test(dir[home.length])) };
 }

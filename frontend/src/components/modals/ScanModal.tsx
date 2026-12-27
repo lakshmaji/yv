@@ -6,7 +6,7 @@ import { stopRemoved } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { shortenPath } from '../../lib/utils';
 import { commandName } from '../../lib/commandName';
-import { defaultSelection, needsDecision, ordered, usable } from '../../lib/scanList';
+import { defaultSelection, needsDecision, ordered, runsElsewhere, usable } from '../../lib/scanList';
 import type { ImportRecord, ScanHit } from '../../types';
 
 export default function ScanModal() {
@@ -262,6 +262,11 @@ export default function ScanModal() {
                               </Show>
                             </div>
                             <code class="scan-cmd-text">{cmd.command}</code>
+                            <Show when={runsElsewhere(hit, cmd)}>
+                              {(at) => (
+                                <div class="scan-cmd-dir" classList={{ outside: at().outside }}>runs in {at().dir}</div>
+                              )}
+                            </Show>
                             <Show when={cmd.preCommands?.length}>
                               <For each={cmd.preCommands}>
                                 {(pre) => (

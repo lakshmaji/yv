@@ -219,6 +219,8 @@ yv does not change that, but it does not make it quieter either:
 2. **You see the commands first.** Every row in the review dialog expands to the full
    text of every command, including `preCommands` and `postCommands`, which are
    labelled because they run automatically around a command you did press Run on.
+   A command that runs anywhere but the file's own folder says where, and a
+   folder outside it is highlighted.
 3. **Importing never executes anything.** Import writes configuration. Commands run
    when you press Run, exactly as if you had typed them.
 

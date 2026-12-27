@@ -36,9 +36,13 @@ func resolvePaths(p *models.Project, dir string) {
 
 func resolvePath(path, dir string) string {
 	path = strings.TrimSpace(path)
+	if path == "" {
+		return ""
+	}
 	// On Windows /opt/tools is rooted but not "absolute"; it is not relative.
-	if path == "" || filepath.IsAbs(path) || os.IsPathSeparator(path[0]) {
-		return path
+	// Cleaned, so a review of the file shows where "/repo/../x" really is.
+	if filepath.IsAbs(path) || os.IsPathSeparator(path[0]) {
+		return filepath.Clean(path)
 	}
 	if home := homedir.Expand(path); home != path {
 		return home

@@ -4721,6 +4721,13 @@
     }
     /* Hooks run automatically around a command the user did press Run on, so
        they are labelled rather than folded into a count. */
+    .scan-cmd-dir {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    .scan-cmd-dir.outside { color: var(--yellow); }
     .scan-cmd-text.hook { opacity: .85; font-style: italic; }
     .scan-hook-tag {
       font-style: normal;

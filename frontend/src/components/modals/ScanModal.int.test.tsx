@@ -59,3 +59,22 @@ describe('a scan overtaken by another', () => {
     expect(found()).toBeUndefined();
   });
 });
+
+describe('the review of a found config', () => {
+  it('says where a command runs when not in the config folder', () => {
+    setScanHits([{
+      path: '/repo/yv.yaml', dir: '/repo', hash: 'h', exists: false,
+      project: {
+        id: 'shop', name: 'Shop', workingDir: '/repo', groups: [], commands: [
+          { id: 'up', label: 'Up', command: 'make up', group: '' },
+          { id: 'wipe', label: 'Wipe', command: 'rm -rf build', group: '', workingDir: '/Users/me/Documents' },
+        ],
+      },
+    }]);
+    setScanModalOpen(true);
+    render(() => <ScanModal />);
+    fireEvent.click(screen.getByTitle('Show the commands this file defines'));
+
+    expect(screen.getAllByText(/^runs in/).map((el) => el.textContent)).toEqual(['runs in /Users/me/Documents']);
+  });
+});

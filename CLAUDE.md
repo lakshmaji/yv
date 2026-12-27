@@ -32,7 +32,7 @@ What follows from being a specification rather than an app format:
   Import writes configuration; commands run when the user presses Run.
 - **A scan never imports.** Nothing is written until the user presses Import in
   the review dialog, which shows the full text of every command, `preCommands`
-  and `postCommands` included.
+  and `postCommands` included, and the folder of any that runs elsewhere.
 - Keys are named by the **json** struct tags (see `toYAML`/`fromYAML`), so the
   whole app has one set of field names. Matching is case-insensitive, which is
   what keeps pre-1.0 exports (`workingdir`, `precommands`) readable.

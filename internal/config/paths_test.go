@@ -16,6 +16,7 @@ func TestResolvePath(t *testing.T) {
 	}{
 		{name: "none stays none", path: "", want: ""},
 		{name: "an absolute one is kept", path: "/opt/fixtures", want: "/opt/fixtures"},
+		{name: "but shows where it really is", path: "/repo/../etc/", want: "/etc"},
 		{name: "a relative one is from the file's folder", path: "deploy/local", want: "/repo/deploy/local"},
 		{name: "so is a dot", path: ".", want: "/repo"},
 		{name: "and a sibling", path: "../shared", want: "/shared"},

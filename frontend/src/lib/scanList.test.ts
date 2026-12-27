@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { defaultSelection, needsDecision, ordered, usable } from './scanList';
+import { defaultSelection, needsDecision, ordered, runsElsewhere, usable } from './scanList';
 import type { ScanHit } from '../types';
 
 function hit(over: Partial<ScanHit> = {}): ScanHit {
@@ -78,5 +78,23 @@ describe('defaultSelection', () => {
       hit({ path: '/bad', error: 'x' }),
     ]);
     expect([...sel].sort()).toEqual(['/new1', '/new2']);
+  });
+});
+
+describe('runsElsewhere', () => {
+  const hit = {
+    path: '/repo/yv.yaml',
+    dir: '/repo',
+    project: { id: 'p', name: 'P', workingDir: '/repo', groupPaths: { web: '/repo/web' }, groups: [], commands: [] },
+  } as unknown as ScanHit;
+  const cases: { name: string; cmd: { group?: string; workingDir?: string }; want: { dir: string; outside: boolean } | null }[] = [
+    { name: 'the file folder says nothing', cmd: {}, want: null },
+    { name: 'a trailing slash is the same folder', cmd: { workingDir: '/repo/' }, want: null },
+    { name: 'a group folder inside it', cmd: { group: 'web' }, want: { dir: '/repo/web', outside: false } },
+    { name: 'a sibling with a longer name is outside', cmd: { workingDir: '/repo-old' }, want: { dir: '/repo-old', outside: true } },
+    { name: 'a folder elsewhere', cmd: { workingDir: '/Users/me/Documents' }, want: { dir: '/Users/me/Documents', outside: true } },
+  ];
+  it.each(cases)('$name', ({ cmd, want }) => {
+    expect(runsElsewhere(hit, { id: 'c', label: 'c', command: 'make', group: '', ...cmd })).toEqual(want);
   });
 });
