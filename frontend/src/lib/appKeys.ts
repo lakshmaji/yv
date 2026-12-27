@@ -18,14 +18,17 @@ import { findInView } from './viewFind';
 
 /**
  * Whether anything is stacked over the app. Escape asks before it un-maximizes a
- * terminal, the background scan before it opens its dialog unprompted, and the
- * app menu before it opens another. The discovery and board dialogs have no
- * signal here and are found on screen.
+ * terminal, and the app menu before it opens another. The discovery and board
+ * dialogs have no signal here and are found on screen.
  */
 export function anyModalOpen(): boolean {
   return workDialogOpen() || shortcutsModalOpen() || aboutModalOpen() || updateModalOpen() || spotlightOpen() ||
     dialogShowing();
 }
+
+/** Whether a dialog is up, or waits on the other tab: what opens unprompted
+ *  holds back then, rather than be over it at the next switch. */
+export const dialogHeld = () => anyModalOpen() || dialogShowing('commands') || dialogShowing('board');
 
 /** ⌘D, which the app menu sends. Not over a dialog: leaving the view unmounts
  *  what it has open, the files picked to share included. */
@@ -70,9 +73,11 @@ export function appKeydown(e: KeyboardEvent): void {
   // ⌘K / ⌘F open the global Spotlight search from anywhere in the app, but not
   // over a dialog: picking a result would change what an open form is editing.
   // ⌘F asks the view in front first: on an open board it finds a component.
+  // Nor does it open while a Discovery dialog waits behind the board: a result
+  // leaves that view, which would unmount it.
   if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f')) {
     e.preventDefault();
-    if (dialogShowing() || (e.key === 'f' && !spotlightOpen() && findInView())) return;
+    if (dialogShowing() || (e.key === 'f' && !spotlightOpen() && findInView()) || dialogShowing('commands')) return;
     setSearchQuery('');
     setSpotlightOpen(true);
     return;

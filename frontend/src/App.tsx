@@ -18,7 +18,7 @@ import {
   incomingShare,
 } from './store';
 import { go, runtime } from './wails';
-import { anyModalOpen, appKeydown, openDashboard } from './lib/appKeys';
+import { anyModalOpen, appKeydown, dialogHeld, openDashboard } from './lib/appKeys';
 import { keepAProjectSelected } from './lib/keepSelection';
 import { loadStoredProjects } from './lib/loadProjects';
 import Sidebar from './components/Sidebar';
@@ -208,7 +208,7 @@ export default function App() {
     unsubScanNew = runtime.EventsOn('scan:new', (hits: ScanHit[]) => {
       if (!hits?.length) return;
       setScanHits(hits);
-      if (!anyModalOpen() && splashDone()) setScanModalOpen(true);
+      if (!dialogHeld() && splashDone()) setScanModalOpen(true);
     });
 
     // Peer and share events are wired here rather than in DiscoveryPanel on

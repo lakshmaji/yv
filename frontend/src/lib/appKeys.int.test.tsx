@@ -13,7 +13,7 @@ import {
   setEditingShortcut, setEnvModalOpen, setPreviewingCmd, setScanModalOpen, setSettingsModalOpen, setSettingsProjectId,
   setActiveView, activeView,
 } from '../store';
-import { anyModalOpen, appKeydown, openDashboard } from './appKeys';
+import { anyModalOpen, appKeydown, dialogHeld, openDashboard } from './appKeys';
 import { dismissNotice, notice, notify } from './notify';
 import { offerFind } from './viewFind';
 
@@ -52,6 +52,8 @@ const cases: { name: string; before?: () => void; dom?: string; key: string; mod
   { name: '⌘K does not open the search over a dialog', dom: dialog, key: 'k', want: spotlightOpen, is: false },
   { name: '⌘K ignores a dialog left open on the hidden board', dom: onTheBoard, key: 'k', want: spotlightOpen, is: true },
   { name: '⌘K does not open over a dialog on the board', before: () => setAppMode('board'), dom: onTheBoard, key: 'k', want: spotlightOpen, is: false },
+  // Picking a result leaves the Discovery view, which unmounts its dialog.
+  { name: '⌘K does not open while a Discovery dialog waits behind the board', before: () => setAppMode('board'), dom: behindTheBoard, key: 'k', want: spotlightOpen, is: false },
   {
     name: 'Escape closes a message first', before: () => { setEditingCmd('c1'); notify('saved'); },
     key: 'Escape', mods: {}, want: () => [notice(), editingCmd()].join(), is: ',c1',
@@ -167,6 +169,16 @@ describe('the app shortcuts', () => {
     withdraw();
   });
 
+  it('still finds on the board while a Discovery dialog waits behind it', () => {
+    const find = vi.fn(() => true);
+    const withdraw = offerFind(find);
+    setAppMode('board');
+    document.body.innerHTML = behindTheBoard;
+    press('f');
+    expect(find.mock.calls.length).toBe(1);
+    withdraw();
+  });
+
   it('leaves Tab to the page when nothing is over it', () => {
     expect(press('Tab', {}).defaultPrevented).toBe(false);
   });
@@ -212,6 +224,21 @@ describe('whether anything is stacked over the app', () => {
     setAppMode(mode);
     setSpotlightOpen(search);
     expect(anyModalOpen()).toBe(is);
+  });
+});
+
+// The scan opens unprompted, so it waits for a dialog on either tab: it would
+// be over it on the next switch.
+describe('what holds back the background scan', () => {
+  it.each([
+    { name: 'nothing', dom: '', mode: 'commands' as const, is: false },
+    { name: 'a Discovery dialog behind the Board tab', dom: behindTheBoard, mode: 'board' as const, is: true },
+    { name: 'a dialog on the hidden board', dom: onTheBoard, mode: 'commands' as const, is: true },
+    { name: 'a dialog in view', dom: dialog, mode: 'commands' as const, is: true },
+  ])('$name: $is', ({ dom, mode, is }) => {
+    document.body.innerHTML = dom;
+    setAppMode(mode);
+    expect(dialogHeld()).toBe(is);
   });
 });
 
