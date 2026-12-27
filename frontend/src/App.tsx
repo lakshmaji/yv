@@ -1,24 +1,24 @@
 import { onMount, onCleanup, createEffect, createSignal, lazy, Match, Show, Suspense, Switch } from 'solid-js';
 import {
   projects, setProjects,
-  selectedId, setSelectedId, setSelectedGroup,
-  sidebarWidth, groupsWidth, sidebarCollapsed, setSidebarCollapsed, groupsCollapsed,
-  setEditingCmd, setPreviewingCmd, setEditingShortcut, setSettingsProjectId,
-  updateCmdState, setSearchQuery, setEnvModalOpen, loadProjectEnvs,
-  spotlightOpen, setSpotlightOpen,
-  editingCmd, editingShortcut, settingsProjectId, envModalOpen, previewingCmd,
+  selectedId, setSelectedId,
+  sidebarWidth, groupsWidth, sidebarCollapsed, groupsCollapsed,
+  updateCmdState, loadProjectEnvs,
+  spotlightOpen,
   maximizedCmd, setMaximizedCmd, filteredCommands,
-  shortcutsModalOpen, setShortcutsModalOpen,
-  aboutModalOpen, setAboutModalOpen,
-  updateModalOpen, setUpdateModalOpen, setUpdateState,
+  setShortcutsModalOpen,
+  setAboutModalOpen,
+  setUpdateModalOpen, setUpdateState,
   activeView, setActiveView,
   appMode, setAppMode,
-  settingsModalOpen, setSettingsModalOpen, loadAppSettings,
-  scanModalOpen, setScanModalOpen, setScanHits,
+  setSettingsModalOpen, loadAppSettings,
+  setScanModalOpen, setScanHits,
   splashDone,
+  incomingConnect,
+  incomingShare,
 } from './store';
 import { go, runtime } from './wails';
-import { stopAllCommands } from './lib/commands';
+import { anyModalOpen, appKeydown } from './lib/appKeys';
 import Sidebar from './components/Sidebar';
 import GroupsPanel from './components/GroupsPanel';
 import MainPanel from './components/MainPanel';
@@ -65,10 +65,8 @@ import {
   shareBusy,
   setSendProgress,
   setRecvProgress,
-  incomingConnect,
   setShareBusy,
   setShareError,
-  incomingShare,
   setIncomingShare,
   setIncomingResult,
   incomingBusy,
@@ -145,62 +143,6 @@ export default function App() {
     void loadAppSettings(go.GetSettings);
   });
 
-  // Whether anything is stacked over the app. Two callers ask: Escape, deciding
-  // whether it should un-maximize a terminal or close a modal, and the
-  // background scan, deciding whether it may open its dialog unprompted.
-  const anyModalOpen = () =>
-    !!(editingCmd() || previewingCmd() || editingShortcut() || settingsProjectId() || envModalOpen() ||
-      settingsModalOpen() || shortcutsModalOpen() || aboutModalOpen() ||
-      updateModalOpen() || scanModalOpen());
-
-  function handleKeydown(e: KeyboardEvent) {
-    // ⌘1 / ⌘2 switch between the command runner and the board.
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '1' || e.key === '2')) {
-      e.preventDefault();
-      setAppMode(e.key === '1' ? 'commands' : 'board');
-      return;
-    }
-    // ⌘K / ⌘F open the global Spotlight search from anywhere in the app.
-    if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f')) {
-      e.preventDefault();
-      setSearchQuery('');
-      setSpotlightOpen(true);
-      return;
-    }
-    // ⌘B toggles the main project sidebar, VSCode-style.
-    if ((e.metaKey || e.ctrlKey) && e.key === 'b') {
-      e.preventDefault();
-      setSidebarCollapsed(!sidebarCollapsed());
-      return;
-    }
-    // ⌘. (the macOS cancel gesture) stops every running command at once.
-    if ((e.metaKey || e.ctrlKey) && e.key === '.') {
-      e.preventDefault();
-      stopAllCommands();
-      return;
-    }
-    if (e.key === 'Escape') {
-      // A maximized terminal is below any modal, so it only yields to Esc
-      // once nothing is stacked on top of it.
-      if (maximizedCmd() && !anyModalOpen()) {
-        setMaximizedCmd(null);
-        return;
-      }
-      setEditingCmd(null);
-      setPreviewingCmd(null);
-      setEditingShortcut(null);
-      setSettingsProjectId(null);
-      setEnvModalOpen(false);
-      setShortcutsModalOpen(false);
-      setSettingsModalOpen(false);
-      setAboutModalOpen(false);
-      setUpdateModalOpen(false);
-      // Deliberately leaves scanHits alone: dismissing without deciding is not
-      // an answer, so the prompt returns on the next scan.
-      setScanModalOpen(false);
-    }
-  }
-
   let unsubFullscreen: (() => void) | undefined;
   let unsubResources: (() => void) | undefined;
   let unsubShortcuts: (() => void) | undefined;
@@ -214,7 +156,7 @@ export default function App() {
   let unsubPeers: Array<() => void> = [];
 
   onMount(() => {
-    document.addEventListener('keydown', handleKeydown);
+    document.addEventListener('keydown', appKeydown);
     unsubFullscreen = runtime.EventsOn('fullscreen-changed', (isFs: boolean) => {
       document.body.classList.toggle('fullscreen', isFs);
     });
@@ -338,7 +280,7 @@ export default function App() {
     ];
   });
   onCleanup(() => {
-    document.removeEventListener('keydown', handleKeydown);
+    document.removeEventListener('keydown', appKeydown);
     unsubFullscreen?.();
     unsubResources?.();
     unsubShortcuts?.();
