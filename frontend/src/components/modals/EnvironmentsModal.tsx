@@ -4,6 +4,7 @@ import {
 } from '../../store';
 import { go } from '../../wails';
 import { uid } from '../../lib/utils';
+import { newEnvName } from '../../lib/envNames';
 import { revealedAfterRemoving } from '../../lib/reveal';
 import {
   ENV_BG_PRESETS, ENV_TEXT_PRESETS, envChipStyle, swatchStyle,
@@ -48,7 +49,7 @@ export default function EnvironmentsModal() {
   }
 
   function addEnvironment() {
-    const env: Environment = { id: uid(), name: `env-${envs().length + 1}`, vars: [] };
+    const env: Environment = { id: uid(), name: newEnvName(envs()), vars: [] };
     setEnvs([...envs(), env]);
     setEditingId(env.id);
   }
