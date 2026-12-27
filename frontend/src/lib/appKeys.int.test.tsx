@@ -10,6 +10,8 @@ import {
   appMode, editingCmd, maximizedCmd, setAppMode, setEditingCmd, setMaximizedCmd,
   setSearchQuery, setSidebarCollapsed, setSpotlightOpen, sidebarCollapsed, spotlightOpen, searchQuery,
   setIncomingShare, aboutModalOpen, setAboutModalOpen, setUpdateModalOpen, updateModalOpen,
+  setEditingShortcut, setEnvModalOpen, setPreviewingCmd, setScanModalOpen, setSettingsModalOpen, setSettingsProjectId,
+  setActiveView,
 } from '../store';
 import { anyModalOpen, appKeydown } from './appKeys';
 import { dismissNotice, notice, notify } from './notify';
@@ -24,6 +26,7 @@ function press(key: string, mods: KeyboardEventInit = { metaKey: true }) {
 beforeEach(() => {
   while (notice()) dismissNotice();
   setAppMode('commands');
+  setActiveView('commands');
   setEditingCmd(null);
   setMaximizedCmd(null);
   setSidebarCollapsed(false);
@@ -32,6 +35,12 @@ beforeEach(() => {
   setIncomingShare(null);
   setAboutModalOpen(false);
   setUpdateModalOpen(false);
+  setPreviewingCmd(null);
+  setEditingShortcut(null);
+  setSettingsProjectId(null);
+  setEnvModalOpen(false);
+  setSettingsModalOpen(false);
+  setScanModalOpen(false);
 });
 
 const dialog = '<div class="modal-overlay"></div>';
@@ -45,6 +54,15 @@ const cases: { name: string; before?: () => void; dom?: string; key: string; mod
   {
     name: 'Escape closes a message first', before: () => { setEditingCmd('c1'); notify('saved'); },
     key: 'Escape', mods: {}, want: () => [notice(), editingCmd()].join(), is: ',c1',
+  },
+  {
+    name: 'Escape on the Board tab leaves a terminal maximized behind it', before: () => { setAppMode('board'); setMaximizedCmd('c1'); },
+    key: 'Escape', mods: {}, want: maximizedCmd, is: 'c1',
+  },
+  {
+    name: 'Escape on the dashboard leaves a terminal maximized behind it',
+    before: () => { setActiveView('dashboard'); setMaximizedCmd('c1'); },
+    key: 'Escape', mods: {}, want: maximizedCmd, is: 'c1',
   },
   {
     name: 'Escape in the search leaves what is under it', before: () => { setSpotlightOpen(true); setEditingCmd('c1'); },
@@ -127,6 +145,22 @@ describe('the app shortcuts', () => {
 
   it('leaves Tab to the page when nothing is over it', () => {
     expect(press('Tab', {}).defaultPrevented).toBe(false);
+  });
+
+  // The board behind goes up a level on an Escape nobody answered.
+  it.each([
+    { name: 'a command editor', open: () => setEditingCmd('c1') },
+    { name: 'a description', open: () => setPreviewingCmd('c1') },
+    { name: 'a shortcut', open: () => setEditingShortcut('s1') },
+    { name: 'project settings', open: () => setSettingsProjectId('p1') },
+    { name: 'environments', open: () => setEnvModalOpen(true) },
+    { name: 'settings', open: () => setSettingsModalOpen(true) },
+    { name: 'a scan', open: () => setScanModalOpen(true) },
+    { name: 'a maximized terminal', open: () => setMaximizedCmd('c1') },
+  ])('answers the Escape that closes $name', ({ open }) => {
+    open();
+    expect(press('Escape', {}).defaultPrevented).toBe(true);
+    expect(press('Escape', {}).defaultPrevented).toBe(false);
   });
 
   it('leaves an Escape the search already answered', () => {

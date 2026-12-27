@@ -1,7 +1,7 @@
 // The app's keyboard shortcuts as a function of the event and the store, so
 // each binding can be tested without the whole app around it.
 import {
-  aboutModalOpen, appMode, editingCmd, editingShortcut, envModalOpen, maximizedCmd, previewingCmd,
+  aboutModalOpen, activeView, appMode, editingCmd, editingShortcut, envModalOpen, maximizedCmd, previewingCmd,
   scanModalOpen, setAboutModalOpen, setAppMode, setEditingCmd, setEditingShortcut, setEnvModalOpen,
   setMaximizedCmd, setPreviewingCmd, setScanModalOpen, setSearchQuery, setSettingsModalOpen,
   setSettingsProjectId, setShortcutsModalOpen, setSidebarCollapsed, setSpotlightOpen,
@@ -23,9 +23,15 @@ import { findInView } from './viewFind';
  * have no signal here and are found on screen.
  */
 export function anyModalOpen(): boolean {
+  return workDialogOpen() || shortcutsModalOpen() || aboutModalOpen() || updateModalOpen() || spotlightOpen() ||
+    dialogShowing();
+}
+
+/** The app's dialogs other than the information ones: the editors, a
+ *  description and the scan. Escape closes these together. */
+function workDialogOpen(): boolean {
   return !!(editingCmd() || previewingCmd() || editingShortcut() || settingsProjectId() || envModalOpen() ||
-    settingsModalOpen() || shortcutsModalOpen() || aboutModalOpen() ||
-    updateModalOpen() || scanModalOpen() || spotlightOpen()) || dialogShowing();
+    settingsModalOpen() || scanModalOpen());
 }
 
 /** The dialog the keys are in, else the one drawn last. */
@@ -103,8 +109,9 @@ export function appKeydown(e: KeyboardEvent): void {
       return;
     }
     // A maximized terminal is below any modal, so it only yields to Esc
-    // once nothing is stacked on top of it.
-    if (maximizedCmd() && !anyModalOpen()) {
+    // once nothing is stacked on top of it, and only while it is on screen.
+    if (maximizedCmd() && appMode() === 'commands' && activeView() === 'commands' && !anyModalOpen()) {
+      e.preventDefault();
       setMaximizedCmd(null);
       return;
     }
@@ -113,6 +120,9 @@ export function appKeydown(e: KeyboardEvent): void {
       e.preventDefault();
       return;
     }
+    // Answered, if it closes something: the board behind must not go up a
+    // level on the same key.
+    if (workDialogOpen()) e.preventDefault();
     setEditingCmd(null);
     setPreviewingCmd(null);
     setEditingShortcut(null);

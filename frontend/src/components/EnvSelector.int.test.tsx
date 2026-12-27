@@ -50,8 +50,8 @@ describe('leaving the environment menu', () => {
     open();
     setAppMode('board');
     expect(menu()).toBeNull();
-    escape();
-    expect(maximizedCmd()).toBeNull();
+    // Nobody answered it, so the board may.
+    expect(escape()).toBe(true);
   });
 });
 
