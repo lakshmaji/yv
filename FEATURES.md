@@ -280,7 +280,7 @@ after it, and opens the copy with its name selected. The original stays as it wa
 
 ## Export and import
 
-Export any project as a [`yv.yaml`](./docs/yv-yaml.md) and commit it to your repo. Saved in the project's folder, its paths are written relative, so it works wherever the repo is cloned. Your teammates import it — by hand, or automatically when yv scans their projects folder — and get the same commands and non-secret settings, one click to run. Importing a config replaces the project with the same `id`, so their list stays current as yours changes. When a scan finds two files with one `id`, as in two clones of a repo, only one of them can be ticked.
+Export any project as a [`yv.yaml`](./docs/yv-yaml.md) and commit it to your repo. Saved in the project's folder, its paths are written relative, so it works wherever the repo is cloned. Your teammates import it — by hand, or from the review of a scan of their projects folder — and get the same commands and non-secret settings, one click to run. The scan offers a changed file again, and importing it there replaces the project with the same `id`, so their list stays current as yours changes; importing by hand only adds a project that is not there yet. When a scan finds two files with one `id`, as in two clones of a repo, only one of them can be ticked.
 
 Environments are always excluded from exports, so a config you share carries no secrets.
 

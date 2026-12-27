@@ -140,12 +140,14 @@ emitted `workingdir` and `precommands` — still loads.
 
 ## The id is the identity
 
-`id` is how yv decides whether an imported file is a **new** project or an update to
-one you already have. Importing a file whose `id` matches an existing project
+`id` is how yv decides whether a file is a **new** project or an update to one you
+already have. Importing it from the scan's review, when a project has the same `id`,
 **replaces that project entirely** — its commands become exactly what the file says.
+**Import Project**, by hand, never replaces: it adds a project that is not there yet
+and skips one that is.
 
 That is the point of committing the file: when a colleague adds a command and you
-pull, importing gives you their list, including the commands they removed. It also
+pull, the scan offers you their list, including the commands they removed. It also
 means:
 
 - **Pick an id once and never change it.** Changing it makes a second, unrelated

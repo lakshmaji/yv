@@ -359,7 +359,7 @@ func (s *Store) ImportProject(ctx context.Context) (string, error) {
 	}
 	for _, e := range existing {
 		if e.ID == p.ID {
-			return fmt.Sprintf("Skipped: project %q already exists", p.Name), nil
+			return skippedImport(p.Name, path), nil
 		}
 	}
 
@@ -380,6 +380,16 @@ func (s *Store) ImportProject(ctx context.Context) (string, error) {
 		Commands:    len(p.Commands),
 	}})
 	return fmt.Sprintf("Imported project %q", p.Name), nil
+}
+
+// skippedImport says a picked file's project is already there, and how a
+// committed config updates it: only the scan's review replaces.
+func skippedImport(name, path string) string {
+	msg := fmt.Sprintf("Skipped: project %q already exists", name)
+	if isConfigName(filepath.Base(path)) {
+		msg += ". Use Scan folder to update it."
+	}
+	return msg
 }
 
 // importSource distinguishes a file the user chose from a project pushed over

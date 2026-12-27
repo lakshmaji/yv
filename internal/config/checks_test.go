@@ -38,6 +38,25 @@ func TestCheckImported(t *testing.T) {
 	}
 }
 
+// Import Project never replaces, so a pulled update to a project already there
+// needs the scan, which only finds files named yv.yaml.
+func TestSkippedImport(t *testing.T) {
+	tests := []struct {
+		name, path, want string
+	}{
+		{name: "a yv.yaml says where to update it", path: "/code/shop/yv.yaml", want: `Skipped: project "Shop" already exists. Use Scan folder to update it.`},
+		{name: "so does a yv.yml", path: "/code/shop/yv.yml", want: `Skipped: project "Shop" already exists. Use Scan folder to update it.`},
+		{name: "another file is one the scan never sees", path: "/tmp/shop.json", want: `Skipped: project "Shop" already exists`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := skippedImport("Shop", tc.path); got != tc.want {
+				t.Errorf("skippedImport(%q) = %q, want %q", tc.path, got, tc.want)
+			}
+		})
+	}
+}
+
 // A device nearby, or a file, can hand over anything: what would cross-wire
 // output or reach the network is refused, by name, and the rest still imports.
 func TestImportRefusesWhatWouldHarmTheApp(t *testing.T) {
