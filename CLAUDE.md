@@ -284,6 +284,9 @@ namespace. A new bound type needs an alias there and a mirror in
   and delete and Change Path did nothing from the SolidJS migration until this.
   Test such edits in a `*.int.test.tsx`: the node test projects load Solid's
   server build, where direct writes work.
+- **`window.alert` and `confirm` show nothing on macOS**: Wails implements no
+  dialog panel for its webview, so alert returns at once and confirm returns
+  false. Messages go through `notify()` (`lib/notify.ts`).
 - CSS keyframes are cancelled by `prefers-reduced-motion` and the `.no-motion`
   class. **WAAPI / script animations are not** — `Drone.tsx` and `Splash.tsx`
   check both by hand, including a `matchMedia` listener since the OS setting can
