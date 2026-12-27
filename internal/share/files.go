@@ -182,25 +182,34 @@ func WriteFiles(w io.Writer, files []FileSource, onProgress func(int64)) error {
 // r must be the same buffered reader used for the header line, or the JSON
 // decoder would read past it and swallow the first bytes of the body.
 //
+// offered holds the names the receiver was shown, in order and cleaned by
+// SafeName. A frame that is not the next of them is refused before it is
+// written: the prompt was the only chance to decline it.
+//
 // A failure part-way leaves nothing behind: the file being written is removed,
 // and files already completed are reported so the caller can say what did
 // arrive rather than implying none of it did.
-func ReadFiles(br *bufio.Reader, dir string, limit int64, onProgress func(int64)) ([]string, error) {
+func ReadFiles(br *bufio.Reader, dir string, offered []string, limit int64, onProgress func(int64)) ([]string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("create %s: %w", dir, err)
 	}
 
 	buf := make([]byte, copyBufSize)
-	written := make([]string, 0, 4)
+	written := make([]string, 0, len(offered))
 	var received int64
 
-	for len(written) <= MaxFiles {
+	// Bounded by offered: every pass returns or writes the next of them.
+	for {
 		header, err := readHeader(br)
 		if err == io.EOF {
 			return written, nil
 		}
 		if err != nil {
 			return written, err
+		}
+
+		if name := SafeName(header.Name); len(written) == len(offered) || name != offered[len(written)] {
+			return written, fmt.Errorf("%s was not offered", name)
 		}
 
 		if header.Size < 0 || header.Size > MaxFileBytes {
@@ -217,7 +226,6 @@ func ReadFiles(br *bufio.Reader, dir string, limit int64, onProgress func(int64)
 		}
 		written = append(written, path)
 	}
-	return written, fmt.Errorf("more than %d files", MaxFiles)
 }
 
 // receiveOne writes a single frame's body to disk, via a .part file that is

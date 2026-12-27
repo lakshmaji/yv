@@ -838,7 +838,7 @@ func fileSink(t *testing.T, n *Node) (string, <-chan []string) {
 	done := make(chan []string, 1)
 
 	n.SetFileSink(func(offer models.ShareOffer, body io.Reader, onProgress func(int64)) (string, error) {
-		written, err := ReadFiles(bufio.NewReader(body), dir, MaxTotalBytes, onProgress)
+		written, err := ReadFiles(bufio.NewReader(body), dir, offer.FileNames, MaxTotalBytes, onProgress)
 		if err != nil {
 			return "", err
 		}
@@ -1039,8 +1039,8 @@ func TestFileTransferEmitsProgress(t *testing.T) {
 
 	var seen []int64
 	dir := t.TempDir()
-	receiver.SetFileSink(func(_ models.ShareOffer, body io.Reader, onProgress func(int64)) (string, error) {
-		written, err := ReadFiles(bufio.NewReader(body), dir, MaxTotalBytes, func(n int64) {
+	receiver.SetFileSink(func(offer models.ShareOffer, body io.Reader, onProgress func(int64)) (string, error) {
+		written, err := ReadFiles(bufio.NewReader(body), dir, offer.FileNames, MaxTotalBytes, func(n int64) {
 			seen = append(seen, n)
 			onProgress(n)
 		})
@@ -1053,7 +1053,7 @@ func TestFileTransferEmitsProgress(t *testing.T) {
 
 	content := bytes.Repeat([]byte("q"), 6*copyBufSize)
 	files := []FileSource{sourceFor(t, "big.bin", content)}
-	offer := models.ShareOffer{TransferID: "1", Scope: ScopeFiles, TotalBytes: TotalBytes(files)}
+	offer := models.ShareOffer{TransferID: "1", Scope: ScopeFiles, FileNames: FileNames(files), TotalBytes: TotalBytes(files)}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

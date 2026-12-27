@@ -578,7 +578,7 @@ func (a *App) receiveSharedFiles(offer models.ShareOffer, body io.Reader, onProg
 		limit = share.MaxTotalBytes
 	}
 
-	written, err := share.ReadFiles(br, dir, limit, onProgress)
+	written, err := share.ReadFiles(br, dir, offer.FileNames, limit, onProgress)
 	if err != nil {
 		// Say what did land. "Transfer failed" on its own would leave the user
 		// wondering whether the files in their Downloads folder are real.
