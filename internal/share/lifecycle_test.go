@@ -1,12 +1,16 @@
 package share
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/peer"
+
+	"yv/internal/models"
 )
 
 // The Discovery view calls Start each time it is opened. One that failed has to
@@ -40,6 +44,71 @@ func TestAFailedStartCanBeTriedAgain(t *testing.T) {
 				t.Error("Start() = nil with no host running")
 			}
 		})
+	}
+}
+
+// Wails calls, stream handlers and mDNS callbacks (which the library does not
+// wait for) carry on while Stop runs. -race is what sees an unguarded field.
+func TestStopIsSafeWhileTheNodeIsInUse(t *testing.T) {
+	tests := []struct {
+		name string
+		call func(n *Node, self peer.ID)
+	}{
+		{"a peer is announced", func(n *Node, self peer.ID) {
+			n.HandlePeerFound(peer.AddrInfo{ID: self})
+		}},
+		{"a send begins", func(n *Node, _ peer.ID) {
+			_ = n.Send(context.Background(), "nobody", models.ShareOffer{}, models.SharePayload{})
+		}},
+		{"a connection is dismissed", func(n *Node, self peer.ID) {
+			n.DismissConnect(self.String())
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			n := New(nil)
+			if err := n.Start(nil); err != nil {
+				t.Fatalf("Start() = %v", err)
+			}
+			self := n.host.ID()
+
+			calling, stop, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			go func() {
+				defer close(done)
+				tc.call(n, self)
+				close(calling)
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+						tc.call(n, self)
+					}
+				}
+			}()
+
+			<-calling
+			n.Stop()
+			close(stop)
+			<-done
+		})
+	}
+}
+
+// The codes that let a peer in are gone from every screen once discovery is
+// off, so its connection goes too.
+func TestStopForgetsWhoWasLetIn(t *testing.T) {
+	n := New(nil)
+	if err := n.Start(nil); err != nil {
+		t.Fatalf("Start() = %v", err)
+	}
+	id := n.host.ID()
+	n.conns.Open(id, time.Now())
+
+	n.Stop()
+
+	if n.conns.Connected(id, time.Now()) {
+		t.Error("Connected() = true after Stop, want false")
 	}
 }
 

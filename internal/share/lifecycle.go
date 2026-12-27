@@ -40,7 +40,9 @@ func (n *Node) Start(wailsCtx context.Context) error {
 		n.teardown()
 		return fmt.Errorf("libp2p host: %w", err)
 	}
+	n.mu.Lock()
 	n.host = h
+	n.mu.Unlock()
 
 	h.SetStreamHandler(HelloProto, n.handleHello)
 	h.SetStreamHandler(ShareProto, n.handleShare)
@@ -107,6 +109,15 @@ var stoppedCtx = func() context.Context {
 	return ctx
 }()
 
+// hostRef returns the running host, or nil when the node is stopped. Read the
+// field through this outside Start and teardown: Stop runs while handlers,
+// callbacks and sends are still going.
+func (n *Node) hostRef() host.Host {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.host
+}
+
 func (n *Node) teardown() {
 	if n.cancel != nil {
 		n.cancel()
@@ -115,16 +126,16 @@ func (n *Node) teardown() {
 		_ = n.mdns.Close()
 		n.mdns = nil
 	}
-	if n.host != nil {
-		_ = n.host.Close()
-		n.host = nil
+	if h := n.hostRef(); h != nil {
+		_ = h.Close()
 	}
 
 	n.mu.Lock()
+	n.host = nil
 	n.peers = make(map[peer.ID]*peerRec)
 	n.mu.Unlock()
 
 	// Connections do not survive discovery being switched off: the codes that
 	// opened them are gone from every screen by then.
-	n.conns = newConnTable()
+	n.conns.Clear()
 }

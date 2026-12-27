@@ -69,6 +69,14 @@ func (t *connTable) Forget(id peer.ID) {
 	delete(t.m, id)
 }
 
+// Clear closes every connection, for a node going off the network. The table
+// itself stays: handlers still running hold on to it.
+func (t *connTable) Clear() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	clear(t.m)
+}
+
 // Sweep drops connections that have run out.
 func (t *connTable) Sweep(now time.Time) {
 	t.mu.Lock()

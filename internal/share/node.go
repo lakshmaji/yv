@@ -278,7 +278,7 @@ func (n *Node) Peers() []models.PeerInfo {
 // peer (that is what keeps lastSeen fresh) and concurrently across peers, so it
 // must be cheap and idempotent for an already-known peer.
 func (n *Node) HandlePeerFound(ai peer.AddrInfo) {
-	if n.host == nil || ai.ID == n.host.ID() {
+	if h := n.hostRef(); h == nil || ai.ID == h.ID() {
 		return
 	}
 
@@ -326,7 +326,7 @@ func (n *Node) greet(ai peer.AddrInfo) {
 	rec.announced = true
 	n.mu.Unlock()
 
-	if h := n.host; h != nil {
+	if h := n.hostRef(); h != nil {
 		h.ConnManager().Protect(ai.ID, connTag)
 	}
 	n.emit(EventPeerFound, info)
@@ -334,7 +334,7 @@ func (n *Node) greet(ai peer.AddrInfo) {
 
 // fetchHello dials the peer and reads its self-description.
 func (n *Node) fetchHello(ai peer.AddrInfo) (models.PeerInfo, error) {
-	h := n.host
+	h := n.hostRef()
 	if h == nil {
 		return models.PeerInfo{}, fmt.Errorf("host closed")
 	}
@@ -454,7 +454,7 @@ func (n *Node) probe(id peer.ID, addrs []ma.Multiaddr) {
 	}
 
 	alive := false
-	if h := n.host; h != nil {
+	if h := n.hostRef(); h != nil {
 		// Still connected — the disconnect was one of several transports, or it
 		// has already been re-established. No dial needed.
 		if h.Network().Connectedness(id) == network.Connected {
@@ -541,7 +541,7 @@ func (n *Node) forget(id peer.ID) {
 	announced := rec.announced
 	n.mu.Unlock()
 
-	if h := n.host; h != nil {
+	if h := n.hostRef(); h != nil {
 		h.ConnManager().Unprotect(id, connTag)
 	}
 	if announced {

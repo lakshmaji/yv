@@ -108,7 +108,7 @@ var (
 // The peer ID is taken as a string so that libp2p types stay inside this
 // package rather than leaking into the Wails-bound facade.
 func (n *Node) Send(ctx context.Context, peerID string, offer models.ShareOffer, payload models.SharePayload) error {
-	h := n.host
+	h := n.hostRef()
 	if h == nil {
 		return errors.New("discovery is not running")
 	}
@@ -561,7 +561,7 @@ func readPayload(r io.Reader, limit int64) (models.SharePayload, error) {
 // correctly, and ErrDeclined if they refused, ran out of attempts, or never
 // answered.
 func (n *Node) RequestConnect(ctx context.Context, peerID, code string) error {
-	h := n.host
+	h := n.hostRef()
 	if h == nil {
 		return errors.New("discovery is not running")
 	}
