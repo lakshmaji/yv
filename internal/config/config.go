@@ -162,11 +162,7 @@ func (s *Store) ExportProject(ctx context.Context, projectID string) (string, er
 		return "", fmt.Errorf("project not found")
 	}
 
-	path, err := wailsRuntime.SaveFileDialog(ctx, wailsRuntime.SaveDialogOptions{
-		Title:           "Export Project",
-		DefaultFilename: ConfigFileName,
-		Filters:         []wailsRuntime.FileFilter{yamlFilter},
-	})
+	path, err := wailsRuntime.SaveFileDialog(ctx, exportDialog(*p))
 	if err != nil {
 		return "", err
 	}
@@ -174,11 +170,25 @@ func (s *Store) ExportProject(ctx context.Context, projectID string) (string, er
 		return "", nil
 	}
 
-	out, err := toYAML(p)
+	out, err := marshalForFile(*p, path)
 	if err != nil {
 		return "", err
 	}
 	return path, os.WriteFile(path, out, 0o644)
+}
+
+// exportDialog starts in the project's folder, where the file belongs.
+func exportDialog(p models.Project) wailsRuntime.SaveDialogOptions {
+	options := wailsRuntime.SaveDialogOptions{
+		Title:           "Export Project",
+		DefaultFilename: ConfigFileName,
+		Filters:         []wailsRuntime.FileFilter{yamlFilter},
+	}
+	// Wails refuses to open a dialog on a folder that is not there.
+	if info, err := os.Stat(p.WorkingDir); err == nil && info.IsDir() {
+		options.DefaultDirectory = p.WorkingDir
+	}
+	return options
 }
 
 // ExportProjects opens a save dialog and writes all projects to the chosen file (JSON or YAML).
@@ -227,6 +237,9 @@ func (s *Store) ImportProjects(ctx context.Context) (string, error) {
 	incoming, err := unmarshalProjects(data)
 	if err != nil {
 		return "", fmt.Errorf("parse: %w", err)
+	}
+	for i := range incoming {
+		fromFile(&incoming[i], path)
 	}
 
 	return s.importSlice(incoming, path)
@@ -328,6 +341,7 @@ func (s *Store) ImportProject(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("parse: %w", err)
 	}
+	fromFile(&p, path)
 	if err := checkImported(p); err != nil {
 		return "", fmt.Errorf("project %q: %w", p.Name, err)
 	}

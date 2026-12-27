@@ -279,6 +279,7 @@ func validateScanned(p *models.Project, dir string) (int, error) {
 		kept = append(kept, c)
 	}
 	p.Commands = kept
+	resolvePaths(p, dir)
 
 	if len(p.Commands) == 0 {
 		return dropped, fmt.Errorf("no usable commands")

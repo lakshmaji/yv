@@ -259,7 +259,7 @@ Each command can have:
 
 ## Export and import
 
-Export any project as a [`yv.yaml`](./docs/yv-yaml.md) and commit it to your repo. Your teammates import it — by hand, or automatically when yv scans their projects folder — and get the same commands and non-secret settings, one click to run. Importing a config replaces the project with the same `id`, so their list stays current as yours changes.
+Export any project as a [`yv.yaml`](./docs/yv-yaml.md) and commit it to your repo. Saved in the project's folder, its paths are written relative, so it works wherever the repo is cloned. Your teammates import it — by hand, or automatically when yv scans their projects folder — and get the same commands and non-secret settings, one click to run. Importing a config replaces the project with the same `id`, so their list stays current as yours changes.
 
 Environments are always excluded from exports, so a config you share carries no secrets.
 

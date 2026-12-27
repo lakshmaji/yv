@@ -44,7 +44,8 @@ func TestDocumentedExampleParses(t *testing.T) {
 	if !reflect.DeepEqual(p.Groups, []string{"Docker", "Test"}) {
 		t.Errorf("Groups: got %v", p.Groups)
 	}
-	if p.GroupPaths["Docker"] != "deploy/local" {
+	// Relative paths are taken from the file's folder.
+	if p.GroupPaths["Docker"] != "/home/dev/development/checkout-api/deploy/local" {
 		t.Errorf("GroupPaths: got %v", p.GroupPaths)
 	}
 	if len(p.Commands) != 4 {

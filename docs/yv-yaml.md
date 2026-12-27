@@ -162,12 +162,20 @@ in the file before you agree.
 ## Paths
 
 **Omit `workingDir` unless you have a reason not to.** When it is absent, yv uses the
-folder the `yv.yaml` was found in — so the same committed file works on every
+folder the `yv.yaml` is in — so the same committed file works on every
 teammate's machine regardless of where they cloned it.
 
-Set it only for a directory that is genuinely fixed, and note that an absolute path
-from someone else's machine will not exist on yours. If a working directory is
-missing when you press Run, yv asks you to pick one and remembers your answer.
+The project's `workingDir`, each `groupPaths` entry and a command's `workingDir`
+may be relative, and are then taken from that same folder: `deploy/local` is
+`deploy/local` inside the clone. `~` and `~/…` are the home folder of whoever
+imports the file.
+
+An absolute path from someone else's machine will not exist on yours. If a working
+directory is missing when you press Run, yv asks you to pick one and remembers
+your answer.
+
+**Export** into the project's folder (or one above it) writes the paths inside it
+as relative ones, so the exported `yv.yaml` can be committed as it is.
 
 ## Automatic scanning
 
