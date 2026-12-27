@@ -133,3 +133,15 @@ describe('a JSON box', () => {
     expect(store.history()!.past.length).toBe(steps);
   });
 });
+
+describe('a press on the canvas', () => {
+  it('leaves the field, so the board has the keys again', async () => {
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    const label = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Label' });
+    label.focus();
+    expect(document.activeElement).toBe(label);
+    fireEvent.pointerDown(document.querySelector('.board-canvas')!, { button: 0, clientX: 5, clientY: 5 });
+    fireEvent.pointerUp(window, { clientX: 5, clientY: 5 });
+    expect(document.activeElement).not.toBe(label);
+  });
+});

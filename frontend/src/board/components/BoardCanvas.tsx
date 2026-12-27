@@ -31,6 +31,7 @@ import NodeCard from './NodeCard';
 import NodeMenu, { createNodeMenu } from './NodeMenu';
 import { createOpenEcho } from './openEcho';
 import { createPlayback } from './playback';
+import { leaveField } from './leaveField';
 import { clickSpot } from './clickPlacement';
 import { boxMenu } from './boxActions';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
@@ -417,6 +418,8 @@ export default function BoardCanvas(props: { active: () => boolean }) {
       class="board-canvas"
       classList={{ 'tool-line': s.tool() === 'line' }}
       ref={host}
+      // Ahead of every other handler: the field still belongs to what it did.
+      on:pointerdown={{ handleEvent: leaveField, capture: true }}
       onWheel={onWheel}
       // Every drag here is pointer events. A native drag (an image, or a text
       // selection that WebKit drags as a picture of everything selected, which
