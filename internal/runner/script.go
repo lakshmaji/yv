@@ -22,7 +22,8 @@ func shellScript(shell string, pre []string, command string) string {
 	}
 	for i, preCmd := range pre {
 		escaped := strings.ReplaceAll(preCmd, "'", `'\''`)
-		fmt.Fprintf(&script, "echo '[PRE] %d/%d: %s'\n", i+1, len(pre), escaped)
+		// printf, not echo: zsh's and sh's echo read \n and \c in the command.
+		fmt.Fprintf(&script, "printf '%%s\\n' '[PRE] %d/%d: %s'\n", i+1, len(pre), escaped)
 		script.WriteString(preCmd + "\n")
 		// A pre-command's background jobs finish before the next step.
 		if !posix {

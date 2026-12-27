@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -27,21 +28,21 @@ func TestShellScript(t *testing.T) {
 			name:  "fish with pre-commands",
 			shell: "fish",
 			pre:   []string{"up &"},
-			want:  "echo '[PRE] 1/1: up &'\nup &\nwait\n",
+			want:  "printf '%s\\n' '[PRE] 1/1: up &'\nup &\nwait\n",
 		},
 		{
 			name:    "pre-commands first, each announced and waited for",
 			pre:     []string{"export A=1", "up &"},
 			command: "serve",
 			want: "set -e\n" +
-				"echo '[PRE] 1/2: export A=1'\nexport A=1\n" + then("1/2") +
-				"echo '[PRE] 2/2: up &'\nup &\n" + then("2/2") +
+				"printf '%s\\n' '[PRE] 1/2: export A=1'\nexport A=1\n" + then("1/2") +
+				"printf '%s\\n' '[PRE] 2/2: up &'\nup &\n" + then("2/2") +
 				"serve\n",
 		},
 		{
 			name: "pre-commands on their own",
 			pre:  []string{"echo 'hi'"},
-			want: "set -e\necho '[PRE] 1/1: echo '\\''hi'\\'''\necho 'hi'\n" + then("1/1"),
+			want: "set -e\nprintf '%s\\n' '[PRE] 1/1: echo '\\''hi'\\'''\necho 'hi'\n" + then("1/1"),
 		},
 	}
 	for _, tc := range tests {
@@ -52,6 +53,27 @@ func TestShellScript(t *testing.T) {
 			}
 			if got := shellScript(shell, tc.pre, tc.command); got != tc.want {
 				t.Errorf("shellScript(%q, %q, %q) = %q, want %q", shell, tc.pre, tc.command, got, tc.want)
+			}
+		})
+	}
+}
+
+// zsh's echo, and sh's, read \n and \c in what they are given: the line that
+// announces a pre-command has to show it as it was typed.
+func TestAPreCommandIsAnnouncedAsTyped(t *testing.T) {
+	pre := []string{`: 'a\nb\c\\'`}
+	for _, shell := range []string{"zsh", "bash", "sh"} {
+		t.Run(shell, func(t *testing.T) {
+			path, err := exec.LookPath(shell)
+			if err != nil {
+				t.Skip(shell + " is not installed")
+			}
+			out, err := exec.Command(path, "-c", shellScript(path, pre, "")).Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "[PRE] 1/1: : 'a\\nb\\c\\\\'\n"; string(out) != want {
+				t.Errorf("announced as %q, want %q", out, want)
 			}
 		})
 	}
