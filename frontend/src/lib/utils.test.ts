@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { escHtml, lineClass, formatBytes, shortenPath, countOf, folderName } from './utils';
+import { lineClass, formatBytes, shortenPath, countOf, folderName } from './utils';
 
 // formatBytes became load-bearing with the dashboard (chart tooltips, axis
 // ticks, stat tiles), so it is pinned here.
@@ -22,21 +22,6 @@ describe('formatBytes', () => {
 
   it('does not crash on a negative value', () => {
     expect(() => formatBytes(-1)).not.toThrow();
-  });
-});
-
-describe('escHtml', () => {
-  const cases: [string, string, string][] = [
-    ['plain text passes through', 'hello', 'hello'],
-    ['ampersand', 'a & b', 'a &amp; b'],
-    ['angle brackets', '<script>', '&lt;script&gt;'],
-    ['double quotes', 'say "hi"', 'say &quot;hi&quot;'],
-    ['escapes the ampersand first', '&lt;', '&amp;lt;'],
-    ['empty string', '', ''],
-  ];
-
-  it.each(cases)('%s', (_name, input, expected) => {
-    expect(escHtml(input)).toBe(expected);
   });
 });
 

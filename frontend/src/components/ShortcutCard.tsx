@@ -3,7 +3,6 @@ import { getShortcutState, setEditingShortcut } from '../store';
 import { runShortcut, stopShortcut } from '../lib/commands';
 import { runKey } from '../lib/runKey';
 import { commandName } from '../lib/commandName';
-import { escHtml } from '../lib/utils';
 import InlineConfirm from './InlineConfirm';
 import type { Shortcut, Project } from '../types';
 

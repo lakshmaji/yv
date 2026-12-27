@@ -3,7 +3,7 @@ import {
   getCmdState, updateCmdState, setEditingCmd, setPreviewingCmd, resourceStats, highlightedCmd,
   maximizedCmd, setMaximizedCmd, selectedProject, rowKey,
 } from '../store';
-import { escHtml, formatBytes } from '../lib/utils';
+import { formatBytes } from '../lib/utils';
 import { runCommand, stopRun } from '../lib/commands';
 import { commandName } from '../lib/commandName';
 import Terminal from './Terminal';

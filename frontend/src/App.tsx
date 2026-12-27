@@ -25,7 +25,6 @@ import Sidebar from './components/Sidebar';
 import GroupsPanel from './components/GroupsPanel';
 import MainPanel from './components/MainPanel';
 import StatusBar from './components/StatusBar';
-import ResizeHandle from './components/ResizeHandle';
 import Spotlight from './components/Spotlight';
 import Splash from './components/Splash';
 import EnvironmentsModal from './components/modals/EnvironmentsModal';
@@ -49,7 +48,7 @@ import AppTabs from './components/AppTabs';
 // tab is opened.
 const BoardView = lazy(() => import('./board/components/BoardView'));
 import {
-  setSidebarWidth, setGroupsWidth, setResourceStats,
+  setResourceStats,
 } from './store';
 import type {
   ResourceStats,

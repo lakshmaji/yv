@@ -62,7 +62,7 @@ import { getCmdState, getShortcutState, projects, setProjects, setSelectedGroup,
 import { runCommand, runShortcut, stopShortcut } from './commands';
 import { runKey } from './runKey';
 
-const [c1, c2] = [runKey('p', 'c1'), runKey('p', 'c2')];
+const c1 = runKey('p', 'c1');
 
 const serve: CommandConfig = { id: 'c1', label: 'Serve', command: 'go run .', group: 'api' };
 const site: CommandConfig = { id: 'c2', label: 'Site', command: 'bun dev', group: 'web' };

@@ -12,7 +12,7 @@ import { commandName } from '../../lib/commandName';
 import { createDiscardGuard } from '../../lib/discardGuard';
 import DiscardConfirm from './DiscardConfirm';
 import { focusLast } from '../../lib/focusLast';
-import type { CommandConfig, PostCommand } from '../../types';
+import type { CommandConfig } from '../../types';
 
 const TOOLBAR_OPS: Array<{ op: MarkdownOp; label: string; title: string }> = [
   { op: 'bold', label: 'B', title: `Bold (${withMod('B')})` },

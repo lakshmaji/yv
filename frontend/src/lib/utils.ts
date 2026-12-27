@@ -1,11 +1,3 @@
-export function escHtml(s: string): string {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 export function lineClass(line: string): string {
   if (/^\[PRE\] /.test(line)) return 'term-line line-pre';
   if (/^\[POST\] /.test(line)) return 'term-line line-post';

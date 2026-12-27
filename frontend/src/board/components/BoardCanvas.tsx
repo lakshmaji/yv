@@ -13,7 +13,7 @@ import {
   dragSegment, insertCorner, moveCorner, spanAt, nearestSpan, routeOf,
   type EdgeEdit, type Pins,
 } from '../render/connector';
-import { CARD, dropAt } from '../render/drop';
+import { dropAt } from '../render/drop';
 import { layoutOpen } from '../render/expand';
 import { center, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
