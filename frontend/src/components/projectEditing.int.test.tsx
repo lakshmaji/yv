@@ -440,6 +440,35 @@ describe('duplicating a command', () => {
   });
 });
 
+describe('the description toolbar', () => {
+  // Assigning a textarea's value throws its undo away, so a button has to
+  // insert the way typing does (execCommand, which jsdom lacks).
+  it('changes the text as an edit the field can undo', async () => {
+    const typed: { command: string; value?: string; range: number[] }[] = [];
+    const insert = vi.fn((command: string, _: boolean, value?: string) => {
+      const el = document.activeElement as HTMLTextAreaElement;
+      typed.push({ command, value, range: [el.selectionStart, el.selectionEnd] });
+      el.setRangeText(value ?? '', el.selectionStart, el.selectionEnd, 'end');
+      fireEvent.input(el);
+      return true;
+    });
+    Object.defineProperty(document, 'execCommand', { value: insert, configurable: true });
+    app();
+    setEditingCmd('c1');
+    const box = document.querySelector<HTMLTextAreaElement>('.description-input')!;
+    fireEvent.input(box, { target: { value: 'hello world' } });
+    box.setSelectionRange(6, 11);
+    fireEvent.click(screen.getByTitle('Bold'));
+    delete (document as { execCommand?: unknown }).execCommand;
+
+    expect(typed).toEqual([{ command: 'insertText', value: '**world**', range: [6, 11] }]);
+    expect(box.value).toBe('hello **world**');
+    expect([box.selectionStart, box.selectionEnd]).toEqual([6, 15]);
+    fireEvent.click(screen.getByText('Save'));
+    await vi.waitFor(() => expect(lastSaved()[0].commands[0].description).toBe('hello **world**'));
+  });
+});
+
 // A yv.yaml command may be several lines. A one-line box drops every line break
 // as soon as it is typed in, so the lines ran together and were saved so.
 describe('a command of several lines', () => {

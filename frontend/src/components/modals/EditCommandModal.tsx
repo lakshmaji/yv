@@ -6,6 +6,7 @@ import { uid } from '../../lib/utils';
 import { fitHeight } from '../../lib/fitHeight';
 import { go } from '../../wails';
 import { applyMarkdownOp, type MarkdownOp } from '../../lib/markdownEditor';
+import { replaceText } from '../../lib/textareaEdit';
 import { commandName } from '../../lib/commandName';
 import { createDiscardGuard } from '../../lib/discardGuard';
 import DiscardConfirm from './DiscardConfirm';
@@ -173,8 +174,9 @@ export default function EditCommandModal() {
   function handleToolbarOp(op: MarkdownOp) {
     const el = descriptionRef;
     if (!el) return;
-    const result = applyMarkdownOp(description(), el.selectionStart, el.selectionEnd, op);
-    setDescription(result.text);
+    const result = applyMarkdownOp(el.value, el.selectionStart, el.selectionEnd, op);
+    // Its input event sets the description.
+    replaceText(el, result.text);
     el.focus();
     el.setSelectionRange(result.start, result.end);
   }
