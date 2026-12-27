@@ -49,3 +49,6 @@ export function shortenPath(path: string, keep = 3): string {
   if (parts.length <= keep) return path;
   return '…/' + parts.slice(-keep).join('/');
 }
+
+/** The last part of a folder's path, on any system: "" for a root. */
+export const folderName = (path: string): string => path.split(/[\\/]/).filter((s) => s && !/^[A-Za-z]:$/.test(s)).pop() ?? '';

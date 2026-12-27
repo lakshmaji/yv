@@ -10,6 +10,7 @@ const go = vi.hoisted(() => {
       state.saves++;
       return new Promise<string>((resolve) => { state.finish = () => resolve('ok'); });
     },
+    PickFolder: async () => '/Users/me/code/payments-api',
   } } };
   (window as unknown as { runtime: unknown }).runtime = {};
   return state;
@@ -54,6 +55,18 @@ describe('the new project form', () => {
     await vi.waitFor(() => expect(document.getElementById('new-project-form')).toBeNull());
     expect(projects.map((p) => p.name)).toEqual(['shop']);
     expect(selectedId()).toBe(projects[0].id);
+  });
+
+  const picks: { name: string; typed: string; want: string }[] = [
+    { name: 'the folder names a project not yet named', typed: '', want: 'payments-api' },
+    { name: 'a typed name stays', typed: 'Payments', want: 'Payments' },
+  ];
+  it.each(picks)('$name', async ({ typed, want }) => {
+    await openForm();
+    fireEvent.input(field('np-name'), { target: { value: typed } });
+    fireEvent.click(screen.getByText('Browse'));
+    await vi.waitFor(() => expect(field('np-dir').value).toBe('/Users/me/code/payments-api'));
+    expect(field('np-name').value).toBe(want);
   });
 
   const keys: { name: string; key: string; on: string; open: boolean }[] = [

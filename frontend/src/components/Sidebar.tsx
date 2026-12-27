@@ -11,7 +11,7 @@ import {
   setScanModalOpen, scanHits,
 } from '../store';
 import { go } from '../wails';
-import { uid } from '../lib/utils';
+import { uid, folderName } from '../lib/utils';
 import { notify } from '../lib/notify';
 import { dashboardKeys, withMod } from '../lib/platform';
 import { isValidColor } from '../lib/envColors';
@@ -47,7 +47,14 @@ export default function Sidebar(props: SidebarProps) {
 
   async function handleBrowse(): Promise<void> {
     const path = await go.PickFolder();
-    if (path) { setNpDir(path); setDirError(false); }
+    if (!path) return;
+    setNpDir(path);
+    setDirError(false);
+    // Named after its folder, unless a name is typed already.
+    if (!npName().trim()) {
+      setNpName(folderName(path));
+      setNameError(false);
+    }
   }
 
   async function handleCreate(): Promise<void> {

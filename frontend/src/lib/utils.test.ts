@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { escHtml, lineClass, formatBytes, shortenPath, countOf } from './utils';
+import { escHtml, lineClass, formatBytes, shortenPath, countOf, folderName } from './utils';
 
 // formatBytes became load-bearing with the dashboard (chart tooltips, axis
 // ticks, stat tiles), so it is pinned here.
@@ -83,6 +83,18 @@ describe('shortenPath', () => {
   // reordering, so the result never gains a trailing slash it did not have.
   it('never moves the leading separator to the end', () => {
     expect(shortenPath('/Users/me/code/app/yv.yaml')).not.toMatch(/\/$/);
+  });
+});
+
+describe('folderName', () => {
+  it.each([
+    { path: '/Users/me/code/payments-api', want: 'payments-api' },
+    { path: '/Users/me/code/web/', want: 'web' },
+    { path: 'C:\\code\\app', want: 'app' },
+    { path: 'C:\\', want: '' },
+    { path: '/', want: '' },
+  ])('$path is "$want"', ({ path, want }) => {
+    expect(folderName(path)).toBe(want);
   });
 });
 
