@@ -12,13 +12,47 @@ const stored = vi.hoisted(() => {
   return envs;
 });
 
-import { activeEnv, setProjectEnvs, setSelectedId } from '../store';
+import { activeEnv, maximizedCmd, setAppMode, setMaximizedCmd, setProjectEnvs, setSelectedId } from '../store';
+import { appKeydown } from '../lib/appKeys';
 import { notice } from '../lib/notify';
 import EnvSelector from './EnvSelector';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  document.removeEventListener('keydown', appKeydown);
+  setMaximizedCmd(null);
+  setAppMode('commands');
+});
+
+const menu = () => screen.queryByText('⚙ Manage environments…');
+const escape = () => fireEvent.keyDown(document.body, { key: 'Escape' });
+
+describe('leaving the environment menu', () => {
+  const open = () => {
+    setMaximizedCmd('shop/serve');
+    document.addEventListener('keydown', appKeydown);
+    render(() => <EnvSelector />);
+    fireEvent.click(screen.getByTitle('Active environment'));
+  };
+
+  // A maximized terminal is behind the menu: one Escape, one thing closed.
+  it('Escape closes it and nothing else', () => {
+    open();
+    escape();
+    expect(menu()).toBeNull();
+    expect(maximizedCmd()).toBe('shop/serve');
+    escape();
+    expect(maximizedCmd()).toBeNull();
+  });
+
+  it('goes with its view, taking no Escape from the next one', () => {
+    open();
+    setAppMode('board');
+    expect(menu()).toBeNull();
+    escape();
+    expect(maximizedCmd()).toBeNull();
+  });
 });
 
 describe('switching environment', () => {
