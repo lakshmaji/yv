@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -543,6 +544,21 @@ func TestRunShellCommandKeepsLinesWhole(t *testing.T) {
 		if s != line {
 			t.Fatalf("line %d = %q, want %q", i, s, line)
 		}
+	}
+}
+
+// Node's cursorTo(0) moves to the first column instead of sending a carriage
+// return, so its progress bars used to pile up on one line.
+func TestRunShellCommandRewindsAProgressBar(t *testing.T) {
+	var got []string
+	code, err := NewRunner().runShellCommand(context.Background(), "bar", `printf '\033[1G10%%\033[0K\033[1G20%%\033[0K\n'`, t.TempDir(), []string{"PATH=/usr/bin:/bin"}, func(s string) {
+		got = append(got, s)
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("runShellCommand(printf) = %d, %v", code, err)
+	}
+	if want := []string{"10%", "20%"}; !slices.Equal(got, want) {
+		t.Errorf("runShellCommand(printf) emitted %q, want %q", got, want)
 	}
 }
 

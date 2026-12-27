@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"regexp"
 	"sync"
 	"time"
@@ -8,8 +9,9 @@ import (
 )
 
 // ansiRe matches ANSI/VT escape sequences emitted by PTY-attached processes:
-// window titles (OSC) first, then CSI and the two-byte forms.
-var ansiRe = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])`)
+// window titles (OSC) and other strings first, then CSI, then the sequences
+// without a bracket, such as a terminal reset (ESC c) or a saved cursor (ESC 7).
+var ansiRe = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_][^\x1b]*\x1b\\|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]`)
 
 const (
 	// partialAfter is how long output may pause mid-line before the part so far
@@ -22,8 +24,9 @@ const (
 
 // lineWriter turns PTY reads into lines. A read ends wherever the kernel cut it,
 // about every kilobyte on macOS, so a line is emitted when its newline arrives
-// (or a lone carriage return rewrites it), and an unfinished one once output
-// pauses. emit is called with mu held, which keeps the lines in order.
+// (or a lone carriage return, or a move to the first column, rewrites it), and
+// an unfinished one once output pauses. emit is called with mu held, which keeps
+// the lines in order.
 type lineWriter struct {
 	emit func(string)
 
@@ -58,6 +61,12 @@ func (w *lineWriter) write(p []byte) {
 			_, size := utf8.DecodeLastRune(w.line)
 			w.line = w.line[:len(w.line)-size]
 		default:
+			if c == 'G' {
+				if before, ok := cutColumnOne(w.line); ok {
+					w.line, w.cr = before, true
+					continue
+				}
+			}
 			if w.cr && len(w.line) > 0 {
 				// Without a newline the line is being rewritten, as a progress
 				// bar does: keep what it said.
@@ -74,6 +83,19 @@ func (w *lineWriter) write(p []byte) {
 	if len(w.line) > 0 {
 		w.pause.Reset(partialAfter)
 	}
+}
+
+// cutColumnOne is for a G that has just arrived: when it ends a move to the
+// first column (ESC[G, ESC[0G, ESC[1G), it returns the line without that move.
+// The move rewrites the line as a carriage return does, and is what Node's
+// cursorTo(0), and so many progress bars, send instead of one.
+func cutColumnOne(line []byte) ([]byte, bool) {
+	for _, start := range []string{"\x1b[", "\x1b[0", "\x1b[1"} {
+		if before, ok := bytes.CutSuffix(line, []byte(start)); ok {
+			return before, true
+		}
+	}
+	return line, false
 }
 
 // close emits what is left and stops the timer.
