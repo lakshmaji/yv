@@ -220,6 +220,12 @@ func (v *validator) board(b *models.Board) {
 		}
 		v.workflow(where, w, transformIDs)
 	}
+
+	x := newBoardIndex()
+	v.own(x, "the board", b.Transforms, 0)
+	if v.index(x, contents{b.Elements, b.Relations, b.Workflows}, 0) {
+		v.versions(x, b.Elements)
+	}
 }
 
 // hierarchy checks parents exist, levels never get shallower going down, and

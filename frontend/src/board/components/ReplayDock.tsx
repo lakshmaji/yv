@@ -2,6 +2,7 @@
 // the time machine. One row until there is a run to replay.
 import { For, Show } from 'solid-js';
 import { newId } from '../model/ids';
+import { takenIds } from '../model/versions';
 import { useBoard } from './context';
 import PanelResizer from './PanelResizer';
 import type { PanelSizes } from './panelSizes';
@@ -19,7 +20,7 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
     const sel = s.selection();
     const entry = sel?.kind === 'element' ? sel.id : b?.elements[0]?.id;
     if (!b || !entry) return;
-    const id = newId('workflow', new Set(workflows().map((w) => w.id)));
+    const id = newId('workflow', takenIds(b).workflows);
     if (s.edit({ type: 'addWorkflow', workflow: { id, name: 'New workflow', entry, seed: 1, request: { kind: 'request', protocol: 'https', headers: {}, body: {} } } })) {
       s.setSelection({ kind: 'workflow', id });
       void s.selectWorkflow(id);

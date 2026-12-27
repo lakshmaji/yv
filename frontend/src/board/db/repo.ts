@@ -6,9 +6,10 @@
 // transaction. One implementation of every edit, not a reducer plus a SQL
 // twin that can disagree — and undo is just saving an earlier Board.
 import type { PGliteInterface, Transaction } from '@electric-sql/pglite';
-import type { ArrowHead, Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, EdgeColors, EdgeStyle, NodeStyle, Packet, StrokeStyle, StrokeWidth, Transform, Workflow } from '../../types';
+import type { ArrowHead, Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, ComponentVersion, EdgeColors, EdgeStyle, NodeStyle, Packet, StrokeStyle, StrokeWidth, Transform, Workflow } from '../../types';
 import type { Trace } from '../sim/trace';
 import { cleanName, sanitizeDoc, type Design } from '../design/doc';
+import { boxesUsing, takenIds } from '../model/versions';
 
 type Tx = PGliteInterface | Transaction;
 
@@ -87,23 +88,16 @@ export async function saveBoard(db: PGliteInterface, board: Board): Promise<void
          edge_colors = EXCLUDED.edge_colors, fill_components = EXCLUDED.fill_components, updated_at = now()`,
       boardRow(board),
     );
-    // Runs reference workflows, so they are kept aside and restored for the
-    // workflows that still exist — saving an edit must not erase history.
-    const { rows: runs } = await tx.query<RunRow>(`SELECT * FROM runs WHERE board_id = $1`, [board.id]);
-    await tx.query(`DELETE FROM runs WHERE board_id = $1`, [board.id]);
+    // Saving an edit must not erase history: only the runs of workflows that
+    // no version holds any more go.
+    await tx.query(`DELETE FROM runs WHERE board_id = $1 AND NOT (workflow_id = ANY($2::text[]))`, [
+      board.id, [...takenIds(board).workflows],
+    ]);
     await tx.query(`DELETE FROM transforms WHERE board_id = $1`, [board.id]);
     await tx.query(`DELETE FROM workflows WHERE board_id = $1`, [board.id]);
     await tx.query(`DELETE FROM relations WHERE board_id = $1`, [board.id]);
     await tx.query(`DELETE FROM elements WHERE board_id = $1`, [board.id]);
     await writeContents(tx, board);
-    const kept = new Set((board.workflows ?? []).map((w) => w.id));
-    for (const r of runs) {
-      if (!kept.has(r.workflow_id)) continue;
-      await tx.query(
-        `INSERT INTO runs (board_id, id, workflow_id, created_at, seed, trace) VALUES ($1,$2,$3,$4,$5,$6)`,
-        [r.board_id, r.id, r.workflow_id, r.created_at, r.seed, JSON.stringify(r.trace)],
-      );
-    }
   });
 }
 
@@ -137,13 +131,15 @@ async function writeContents(tx: Transaction, board: Board): Promise<void> {
   const order = new Map(board.elements.map((e, i) => [e.id, i]));
   for (const e of parentFirst(board.elements)) {
     await tx.query(
-      `INSERT INTO elements (board_id, id, parent_id, level, catalog_id, name, description, technology, props, x, y, w, h, be_x, be_y, fill, stroke, ord)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+      `INSERT INTO elements (board_id, id, parent_id, level, catalog_id, name, description, technology, props, x, y, w, h, be_x, be_y, fill, stroke, ord,
+         version_name, versions)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
       [
         board.id, e.id, e.parentId || null, e.level, e.catalogId || null, e.name,
         e.description || null, e.technology || null, e.props ? JSON.stringify(e.props) : null,
         e.x ?? null, e.y ?? null, e.w ?? null, e.h ?? null,
         e.birdsEye?.x ?? null, e.birdsEye?.y ?? null, e.fill || null, e.stroke || null, order.get(e.id),
+        e.versionName || null, e.versions ? JSON.stringify(e.versions) : null,
       ],
     );
   }
@@ -192,6 +188,7 @@ interface ElementRow {
   name: string; description: string | null; technology: string | null; props: Record<string, unknown> | null;
   x: number | null; y: number | null; w: number | null; h: number | null;
   be_x: number | null; be_y: number | null; fill: string | null; stroke: string | null;
+  version_name: string | null; versions: ComponentVersion[] | null;
 }
 interface RelationRow {
   id: string; from_id: string; to_id: string; protocol: string | null; mode: '' | 'async' | null; label: string | null;
@@ -206,14 +203,34 @@ interface TransformRow {
   id: string; scope_kind: string; element_id: string | null; relation_id: string | null; workflow_id: string | null;
   name: string | null; disabled: boolean; when_expr: string | null; ops: Transform['ops'] | null; script: string | null;
 }
-interface RunRow {
-  board_id: string; id: string; workflow_id: string; created_at: Date; seed: string | number | null; trace: Trace;
-}
 
 /** Drops undefined keys so a loaded board equals the one that was saved. */
 function compact<T extends object>(o: T): T {
   for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined) delete o[k];
   return o;
+}
+
+function toElement(e: ElementRow, transforms?: Transform[]): BoardElement {
+  return compact<BoardElement>({
+    id: e.id,
+    parentId: e.parent_id ?? undefined,
+    level: e.level,
+    catalogId: e.catalog_id ?? undefined,
+    name: e.name,
+    description: e.description ?? undefined,
+    technology: e.technology ?? undefined,
+    props: e.props ?? undefined,
+    x: e.x ?? undefined,
+    y: e.y ?? undefined,
+    w: e.w ?? undefined,
+    h: e.h ?? undefined,
+    birdsEye: e.be_x != null && e.be_y != null ? { x: e.be_x, y: e.be_y } : undefined,
+    fill: e.fill ?? undefined,
+    stroke: e.stroke ?? undefined,
+    versionName: e.version_name ?? undefined,
+    versions: e.versions ?? undefined,
+    transforms,
+  });
 }
 
 export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
@@ -260,24 +277,7 @@ export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
     edgeStyle: b.edge_style === 'straight' ? undefined : b.edge_style,
     edgeColors: b.edge_colors === 'protocol' ? undefined : b.edge_colors,
     fillComponents: b.fill_components || undefined,
-    elements: els.rows.map((e) => compact<BoardElement>({
-      id: e.id,
-      parentId: e.parent_id ?? undefined,
-      level: e.level,
-      catalogId: e.catalog_id ?? undefined,
-      name: e.name,
-      description: e.description ?? undefined,
-      technology: e.technology ?? undefined,
-      props: e.props ?? undefined,
-      x: e.x ?? undefined,
-      y: e.y ?? undefined,
-      w: e.w ?? undefined,
-      h: e.h ?? undefined,
-      birdsEye: e.be_x != null && e.be_y != null ? { x: e.be_x, y: e.be_y } : undefined,
-      fill: e.fill ?? undefined,
-      stroke: e.stroke ?? undefined,
-      transforms: scoped(`element:${e.id}`),
-    })),
+    elements: els.rows.map((e) => toElement(e, scoped(`element:${e.id}`))),
     relations: rels.rows.map((r) => compact<BoardRelation>({
       id: r.id,
       from: r.from_id,
@@ -329,16 +329,27 @@ export async function ancestorIds(db: Tx, boardId: string, elementId: string): P
   return rows.map((r) => r.id);
 }
 
-/** Boards with boxes placed from a catalog entry, and how many each has. */
+/**
+ * Boards with boxes placed from a catalog entry, and how many each has. A box
+ * counts if any of its versions uses the entry: switching to it would need it.
+ */
 export async function catalogUsage(db: Tx, catalogId: string): Promise<{ boardId: string; name: string; count: number }[]> {
-  const { rows } = await db.query<{ board_id: string; name: string; n: number }>(
-    `SELECT e.board_id, b.name, count(*)::int AS n
+  const { rows } = await db.query<ElementRow & { board_id: string; board_name: string }>(
+    `SELECT e.*, b.name AS board_name
      FROM elements e JOIN boards b ON b.id = e.board_id
-     WHERE e.catalog_id = $1
-     GROUP BY e.board_id, b.name ORDER BY b.name`,
+     WHERE e.catalog_id = $1 OR e.versions IS NOT NULL
+     ORDER BY b.name, e.board_id`,
     [catalogId],
   );
-  return rows.map((r) => ({ boardId: r.board_id, name: r.name, count: r.n }));
+  const boards = new Map<string, { name: string; elements: BoardElement[] }>();
+  for (const r of rows) {
+    const board = boards.get(r.board_id) ?? { name: r.board_name, elements: [] };
+    board.elements.push(toElement(r));
+    boards.set(r.board_id, board);
+  }
+  return [...boards]
+    .map(([boardId, b]) => ({ boardId, name: b.name, count: boxesUsing(b.elements, catalogId) }))
+    .filter((u) => u.count > 0);
 }
 
 // ── Runs ───────────────────────────────────────────────────────────────

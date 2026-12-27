@@ -260,6 +260,20 @@ export const migrations: Migration[] = [
       UPDATE boards SET folder_id = (SELECT id FROM folders WHERE id = 'my-boards');
     `,
   },
+  {
+    version: 14,
+    name: 'component versions',
+    sql: `
+      -- The drawn version of a box is the rows themselves; the others are
+      -- kept whole on it, so they go wherever it goes.
+      ALTER TABLE elements ADD COLUMN version_name text;
+      ALTER TABLE elements ADD COLUMN versions jsonb;
+
+      -- A stored version's workflows have no row, and their runs must outlive
+      -- a switch. saveBoard drops the runs of workflows that are gone.
+      ALTER TABLE runs DROP CONSTRAINT runs_board_id_workflow_id_fkey;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

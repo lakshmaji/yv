@@ -53,4 +53,7 @@ type (
 	BoardImportResult = models.BoardImportResult
 	CustomComponent   = models.CustomComponent
 	IconPick          = models.IconPick
+
+	ComponentVersion   = models.ComponentVersion
+	VersionedComponent = models.VersionedComponent
 )

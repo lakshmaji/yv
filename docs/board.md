@@ -68,6 +68,8 @@ Keys are the JSON field names, matched case-insensitively.
                                # wins over the board's fillComponents
   stroke: "#e03131"            # optional: its own border
   transforms: [...]
+  versionName: version 2       # optional: what the drawn version is called
+  versions: [...]              # optional: see Versions below
 ```
 
 - **The hierarchy is `parentId`.** Opening a board shows the elements with no
@@ -130,6 +132,42 @@ So a board that uses them opens anywhere. On a machine that does not have the
 component, those elements draw as plain boxes with a text badge instead of the
 picture; their names, connections and behaviour are in the file and replay the
 same. yv says this before it exports such a board.
+
+## Versions
+
+A box can keep several versions of itself and what is inside it, say the
+design before and after a rewrite. One is **drawn**, and it is simply the
+board; the others are stored on the box and switched in from the inspector.
+
+```yaml
+- id: api
+  level: container
+  name: Orders API
+  versionName: version 2        # the drawn one; omit for "version 1"
+  versions:                     # oldest first
+    - name: version 1           # stored
+      component: { name: Orders API, technology: Node.js }
+      elements: [...]           # everything inside the box
+      relations: [...]          # the arrows it makes, and any reaching inside it
+      workflows: [...]          # workflows that start inside it
+    - name: version 2           # the drawn one, by name alone
+```
+
+- A version holds the box's own `name`, `description`, `technology`,
+  `catalogId`, `props`, `fill`, `stroke` and `transforms` (its `component`),
+  and its contents. Its `id`, parent, level and position are the same in every
+  version.
+- **Arrows into the box itself stay on the board**, so what calls the
+  component keeps calling it whichever version is drawn.
+- Every version is checked as if it were drawn: its boxes sit inside this one,
+  its arrows end inside it or outside the box, and its workflows start inside.
+  An id kept in more than one version is the same thing in each: a box keeps
+  its `parentId`, an arrow its `from` and `to`, a transform what it is on.
+- At most 20 versions of one box, and stored elements, relations and workflows
+  count toward the board's limits.
+- Version names are unique within a box.
+
+To keep two whole architectures, copy the project or folder in the app instead.
 
 ## Relations
 
@@ -340,13 +378,15 @@ A board file may have come from anyone, so import validates every axis and
 | Nesting depth | 8 |
 | Transforms per place / ops per transform | 32 / 32 |
 | Script / `when` | 16 KiB / 512 bytes |
-| Names, labels, technology | 512 bytes |
+| Names, labels, technology, version names | 512 bytes |
+| Versions of one box | 20 |
 
 Also rejected: duplicate ids (elements, relations, workflows, and transforms
 across the whole board), a `parentId`, `from`, `to` or `entry` that names no
 element, a relation from an element to itself, an unknown op, a transform with
 neither ops nor a script, a malformed relation `group` or `color`, a `strokeWidth`, `strokeStyle`,
-`edgeStyle`, `startHead` or `endHead` that is not one of its values, an element
+`edgeStyle`, `startHead` or `endHead` that is not one of its values, a stored
+version that would not be a valid board once drawn, an element
 `fill` or `stroke` that is not `#rgb`/`#rrggbb`, an unknown
 `layout`, `edgeStyle` or `edgeColors`, a `birdsEye` position more than
 1,000,000 either way from 0, a `route` with an unknown side, an `at` outside 0..1, more than 64

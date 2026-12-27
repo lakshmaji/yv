@@ -39,6 +39,17 @@ elements:
     technology: Go
     props: { replicas: 3 }
     fill: "#ffec99"
+    versionName: version 2          # the version drawn; its contents are the board's
+    versions:                       # every version of the API, oldest first
+      - name: version 1             # stored: the box, what was inside it and the arrows it made
+        component: { name: Orders API, technology: Node.js }
+        elements:
+          - { id: express, parentId: api, level: component, catalogId: generic.component, name: Express handler }
+        relations:
+          - { id: r-express-db, from: express, to: db, protocol: sql }
+        workflows:
+          - { id: direct-order, name: Order straight to the database, entry: express, seed: 1, request: {} }
+      - name: version 2             # the drawn one is listed by name alone
   - id: handler
     parentId: api
     level: component

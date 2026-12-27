@@ -437,7 +437,30 @@ export interface BoardElement {
   fill?: string;
   stroke?: string;
   transforms?: Transform[];
+  /** The name of the version drawn; absent is "version 1". */
+  versionName?: string;
+  /**
+   * Every version, oldest first: the drawn one by name only, the others with
+   * what they hold. Absent until there is a second one.
+   */
+  versions?: ComponentVersion[];
 }
+
+/**
+ * One version of a box: its details, what is inside it, the connections it
+ * makes and the workflows that start inside.
+ */
+export interface ComponentVersion {
+  name: string;
+  /** Absent for the drawn version, whose details are on the box. */
+  component?: VersionedComponent;
+  elements?: BoardElement[];
+  relations?: BoardRelation[];
+  workflows?: Workflow[];
+}
+
+/** What a version keeps of the box itself; its id, parent, level and position are shared. */
+export type VersionedComponent = Pick<BoardElement, 'name' | 'description' | 'technology' | 'catalogId' | 'props' | 'fill' | 'stroke' | 'transforms'>;
 
 /** A box's fill and border colour, each #rgb or #rrggbb. */
 export interface BoxColors {

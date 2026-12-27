@@ -12,19 +12,12 @@ import (
 
 // element checks one box's own fields; where it sits is checked apart.
 func (v *validator) element(where string, e *models.BoardElement, transforms map[string]bool) {
-	if e.Name == "" {
-		v.add("%s: name is required", where)
-	}
-	v.text(where, "name", e.Name)
-	v.text(where, "technology", e.Technology)
-	if len(e.Description) > 4*MaxTextLen {
-		v.add("%s: description is %d bytes, limit %d", where, len(e.Description), 4*MaxTextLen)
-	}
+	v.details(where, &models.VersionedComponent{
+		Name: e.Name, Description: e.Description, Technology: e.Technology, CatalogID: e.CatalogID,
+		Fill: e.Fill, Stroke: e.Stroke, Transforms: e.Transforms,
+	}, transforms)
 	if levelIndex(e.Level) < 0 {
 		v.add("%s: level %q is not one of %v", where, e.Level, Levels)
-	}
-	if e.CatalogID != "" && !catalogIDRe.MatchString(e.CatalogID) {
-		v.add("%s: catalogId %q must look like provider.name", where, e.CatalogID)
 	}
 	if e.W < 0 || e.H < 0 {
 		v.add("%s: size must not be negative", where)
@@ -34,9 +27,24 @@ func (v *validator) element(where string, e *models.BoardElement, transforms map
 	if p := e.BirdsEye; p != nil && (math.IsNaN(p.X) || math.IsNaN(p.Y) || math.Abs(p.X) > MaxCoord || math.Abs(p.Y) > MaxCoord) {
 		v.add("%s: birdsEye must be within ±%d", where, MaxCoord)
 	}
-	v.color(where, "fill", e.Fill)
-	v.color(where, "stroke", e.Stroke)
-	v.transforms(where, e.Transforms, transforms)
+}
+
+// details checks what a box says about itself, which each version keeps too.
+func (v *validator) details(where string, c *models.VersionedComponent, transforms map[string]bool) {
+	if c.Name == "" {
+		v.add("%s: name is required", where)
+	}
+	v.text(where, "name", c.Name)
+	v.text(where, "technology", c.Technology)
+	if len(c.Description) > 4*MaxTextLen {
+		v.add("%s: description is %d bytes, limit %d", where, len(c.Description), 4*MaxTextLen)
+	}
+	if c.CatalogID != "" && !catalogIDRe.MatchString(c.CatalogID) {
+		v.add("%s: catalogId %q must look like provider.name", where, c.CatalogID)
+	}
+	v.color(where, "fill", c.Fill)
+	v.color(where, "stroke", c.Stroke)
+	v.transforms(where, c.Transforms, transforms)
 }
 
 // relation checks an arrow's own fields; which boxes it may join is the

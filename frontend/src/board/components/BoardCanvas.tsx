@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, u
 import { Dynamic } from 'solid-js/web';
 import { isUnder, type FocusId } from '../model/hierarchy';
 import { newId } from '../model/ids';
+import { takenIds } from '../model/versions';
 import { getEntry } from '../catalog/registry';
 import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera } from '../render/camera';
 import { chooseRenderMode } from '../render/detect';
@@ -376,7 +377,7 @@ export default function BoardCanvas(props: { active: () => boolean }) {
         ?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
       const b = s.board();
       if (!target || target === from || !b) return;
-      const id = newId(`${from}-${target}`, new Set(b.relations.map((r) => r.id)));
+      const id = newId(`${from}-${target}`, takenIds(b).relations);
       const protocol = getEntry(s.hierarchy().byId.get(from)?.catalogId)?.protocols[0];
       if (s.edit({ type: 'addRelation', relation: { id, from, to: target, protocol } })) {
         s.setSelection({ kind: 'relation', id });

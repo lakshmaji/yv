@@ -4,8 +4,9 @@ import { dumpBoardDb, openBoardDb, type BoardDb } from './client';
 import {
   ancestorIds, boardExists, deleteBoard, deleteRun, insertBoard, listBoards, listRuns,
   renameBoard, deleteDesign, listDesigns, loadDesign, renameDesign, saveDesign,
-  loadBoard, loadRun, parentFirst, saveBoard, saveRun,
+  catalogUsage, loadBoard, loadRun, parentFirst, saveBoard, saveRun,
 } from './repo';
+import { applyEdit, type EditOp } from '../model/edits';
 import type { Trace } from '../sim/trace';
 
 function board(): Board {
@@ -202,6 +203,55 @@ describe('runs', () => {
     noWorkflow.workflows = undefined;
     await saveBoard(db, noWorkflow);
     expect(await loadRun(db, 'shop', 'a')).toBeNull();
+  });
+});
+
+describe('component versions', () => {
+  /** The board with a workflow inside EKS, then the given edits. */
+  const edited = (...ops: EditOp[]) => {
+    const b = board();
+    b.workflows!.push({ id: 'w2', name: 'Inside', entry: 'pod', request: {} });
+    return ops.reduce(applyEdit, b);
+  };
+
+  it('are stored with their box and read back as they were', async () => {
+    const b = edited(
+      { type: 'newVersion', id: 'eks' },
+      { type: 'deleteElement', id: 'pod' },
+      { type: 'renameVersion', id: 'eks', name: 'no pods' },
+    );
+    await insertBoard(db, b);
+    const got = await loadBoard(db, 'shop');
+    expect(got).toEqual(b);
+    const eks = got!.elements.find((e) => e.id === 'eks')!;
+    expect(eks.versionName).toBe('no pods');
+    expect(eks.versions?.map((v) => v.name)).toEqual(['version 1', 'no pods']);
+    expect(eks.versions![0].elements).toMatchObject([{ id: 'pod', fill: '#ffec99', birdsEye: { x: 40, y: 8 } }]);
+  });
+
+  it('keep the runs of a stored workflow until no version holds it', async () => {
+    await insertBoard(db, edited());
+    await saveRun(db, 'shop', { id: 'a', workflowId: 'w2', trace: trace() });
+    const two = edited({ type: 'newVersion', id: 'eks' }, { type: 'deleteWorkflow', id: 'w2' });
+    await saveBoard(db, two);
+    expect(await loadRun(db, 'shop', 'a')).toEqual(trace());
+
+    // Deleting version 1 takes the only copy of the workflow with it.
+    const one = [{ type: 'switchVersion', id: 'eks', name: 'version 1' }, { type: 'deleteVersion', id: 'eks' }] as const;
+    await saveBoard(db, one.reduce(applyEdit, two));
+    expect(await loadRun(db, 'shop', 'a')).toBeNull();
+  });
+
+  const usage: { name: string; ops: EditOp[]; want: number }[] = [
+    { name: 'a box in the drawn version', ops: [], want: 1 },
+    { name: 'a box in two versions, once', ops: [{ type: 'newVersion', id: 'eks' }], want: 1 },
+    { name: 'a box only a stored version has', ops: [{ type: 'newVersion', id: 'eks' }, { type: 'deleteElement', id: 'pod' }], want: 1 },
+    { name: 'no box once it is gone', ops: [{ type: 'deleteElement', id: 'pod' }], want: 0 },
+  ];
+  it.each(usage)('counts $name as using its component', async ({ ops, want }) => {
+    await insertBoard(db, edited(...ops));
+    const rows = await catalogUsage(db, 'aws.eks-pod');
+    expect(rows).toEqual(want ? [{ boardId: 'shop', name: 'Shop', count: want }] : []);
   });
 });
 

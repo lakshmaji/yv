@@ -6,6 +6,7 @@ import { getEntry } from '../catalog/registry';
 import { hasChildren, LEVELS, pathTo } from '../model/hierarchy';
 import { newId } from '../model/ids';
 import { groupName, rollUp } from '../model/relations';
+import { takenIds } from '../model/versions';
 import { pickerValue, relationColor } from '../render/colors';
 import { elementTransforms } from '../transform/resolve';
 import { useBoard } from './context';
@@ -41,7 +42,7 @@ function ElementInspector(p: { id: string }) {
   const addWorkflow = () => {
     const b = s.board();
     if (!b) return;
-    const id = newId('workflow', new Set((b.workflows ?? []).map((w) => w.id)));
+    const id = newId('workflow', takenIds(b).workflows);
     const wf: Workflow = {
       id, name: `From ${el()!.name}`, entry: p.id, seed: 1,
       request: { kind: 'request', protocol: 'https', headers: { authorization: 'Bearer token' }, body: { hello: 'world' } },

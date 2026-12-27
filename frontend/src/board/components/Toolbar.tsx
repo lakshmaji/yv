@@ -1,5 +1,6 @@
 import { createSignal, Show } from 'solid-js';
 import { customUsedBy } from '../catalog/custom';
+import { catalogUses } from '../model/versions';
 import { useBoard } from './context';
 import ArrangeMenu from './ArrangeMenu';
 import ExportDialog from './ExportDialog';
@@ -8,7 +9,8 @@ export default function Toolbar() {
   const s = useBoard();
   const [warn, setWarn] = createSignal<{ id: string; label: string }[] | null>(null);
   const exportBoard = () => {
-    const used = customUsedBy(s.board()?.elements ?? []);
+    // Stored versions travel in the file too.
+    const used = customUsedBy(catalogUses(s.board()?.elements ?? []));
     if (used.length) setWarn(used);
     else void s.exportCurrent();
   };

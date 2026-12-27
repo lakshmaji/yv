@@ -19,6 +19,7 @@ import { buildHierarchy, parentOf, type FocusId } from './model/hierarchy';
 import { getEntry, instantiate } from './catalog/registry';
 import type { Point } from './render/geometry';
 import { newId } from './model/ids';
+import { boxesUsing, takenIds } from './model/versions';
 import type { Scope } from './model/scope';
 import { autoArrangeOps } from './autoArrange';
 import { createBoardLibrary } from './library/boards';
@@ -212,13 +213,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
     };
 
     /** Every transform id on the board, so new ones never collide. */
-    const transformIds = (b: Board) =>
-      new Set([
-        ...(b.transforms ?? []),
-        ...b.elements.flatMap((e) => e.transforms ?? []),
-        ...b.relations.flatMap((r) => r.transforms ?? []),
-        ...(b.workflows ?? []).flatMap((w) => w.transforms ?? []),
-      ].map((t) => t.id));
+    const transformIds = (b: Board) => takenIds(b).transforms;
 
     // Where click-to-add puts a component; the canvas supplies the middle of the view.
     let placementHint: () => Point = () => ({ x: 40, y: 40 });
@@ -257,7 +252,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
         parentLevel: parentId ? hierarchy().byId.get(parentId)?.level ?? null : null,
         x: at.x,
         y: at.y,
-        takenElementIds: new Set(b.elements.map((e) => e.id)),
+        takenElementIds: takenIds(b).elements,
         takenTransformIds: transformIds(b),
       });
       // The frame grows round its new child and a layered level re-centres it:
@@ -337,7 +332,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       const catalogId = CUSTOM_PREFIX + id;
       const open = board();
       const rows = (await repo.catalogUsage(db, catalogId)).filter((r) => r.boardId !== open?.id);
-      const here = open?.elements.filter((e) => e.catalogId === catalogId).length ?? 0;
+      const here = open ? boxesUsing(open.elements, catalogId) : 0;
       if (open && here) rows.unshift({ boardId: open.id, name: open.name, count: here });
       return rows;
     };
