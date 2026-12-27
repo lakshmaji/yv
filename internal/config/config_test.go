@@ -138,23 +138,24 @@ func TestUnmarshalOneProject(t *testing.T) {
 		name    string
 		input   string
 		wantID  string
-		wantErr bool
+		wantErr string // substring; empty means it parses
 	}{
 		{name: "yaml single object", input: "id: p1\nname: Test\n", wantID: "p1"},
 		{name: "yaml list takes first", input: "- id: p1\n  name: First\n- id: p2\n", wantID: "p1"},
 		// JSON is valid YAML, so an export from an older build still reads.
 		{name: "json single object", input: `{"id":"p1","name":"Test"}`, wantID: "p1"},
 		{name: "json array takes first", input: `[{"id":"p1"},{"id":"p2"}]`, wantID: "p1"},
-		{name: "not parseable", input: "\tid: [unclosed", wantErr: true},
-		{name: "empty object has no id", input: `{}`, wantErr: true},
+		{name: "not parseable", input: "\tid: [unclosed", wantErr: "cannot parse"},
+		{name: "empty object has no id", input: `{}`, wantErr: "no id"},
+		{name: "an unquoted number for an id", input: "id: 42\n", wantErr: "cannot parse: id must be text: put it in quotes"},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := unmarshalOneProject([]byte(tc.input))
-			if tc.wantErr {
-				if err == nil {
-					t.Errorf("expected error, got project %+v", got)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Errorf("unmarshalOneProject(%q) = %+v, %v; want an error containing %q", tc.input, got, err, tc.wantErr)
 				}
 				return
 			}

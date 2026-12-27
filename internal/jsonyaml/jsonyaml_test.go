@@ -133,6 +133,46 @@ func TestUnmarshal(t *testing.T) {
 	}
 }
 
+// The file's author reads these, so they name the key and what it takes, not
+// Go's types.
+func TestAValueOfTheWrongKindIsNamed(t *testing.T) {
+	type command struct {
+		Command     string            `json:"command"`
+		Interactive bool              `json:"interactive"`
+		Timeout     int               `json:"timeout"`
+		X           float64           `json:"x"`
+		Pre         []string          `json:"preCommands"`
+		Props       map[string]string `json:"props"`
+	}
+	type file struct {
+		Commands []command `json:"commands"`
+	}
+	tests := []struct {
+		name, in, want string
+	}{
+		{name: "a number for text", in: "commands: [{command: 42}]", want: "commands.command must be text: put it in quotes"},
+		{name: "true for text", in: "commands: [{preCommands: [true]}]", want: "commands.preCommands must be text: put it in quotes"},
+		{name: "a list for text", in: "commands: [{command: [a]}]", want: "commands.command must be text"},
+		{name: "yes for a switch", in: "commands: [{interactive: yes}]", want: "commands.interactive must be true or false"},
+		{name: "quoted seconds", in: `commands: [{timeout: "60"}]`, want: "commands.timeout must be a whole number"},
+		{name: "half a second", in: "commands: [{timeout: 0.5}]", want: "commands.timeout must be a whole number"},
+		{name: "a word for a position", in: "commands: [{x: left}]", want: "commands.x must be a number"},
+		{name: "text for a list", in: "commands: [{preCommands: make}]", want: "commands.preCommands must be a list"},
+		{name: "a list for keys", in: "commands: [{props: [a]}]", want: "commands.props must be a set of keys"},
+		{name: "text for a command", in: "commands: [make]", want: "commands must be a set of keys"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, decode := range []func([]byte, any) error{Unmarshal, UnmarshalStrict} {
+				var got file
+				if err := decode([]byte(tc.in), &got); err == nil || err.Error() != tc.want {
+					t.Errorf("decoding %q: error %v, want %q", tc.in, err, tc.want)
+				}
+			}
+		})
+	}
+}
+
 // aliasBomb is a small document that expands without end: each level is nine
 // aliases of the one before.
 func aliasBomb() string {

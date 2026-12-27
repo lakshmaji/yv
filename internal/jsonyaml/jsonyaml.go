@@ -11,6 +11,9 @@ package jsonyaml
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -74,7 +77,7 @@ func Unmarshal(data []byte, out any) error {
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(j, out)
+	return inFileTerms(json.Unmarshal(j, out))
 }
 
 // UnmarshalStrict is Unmarshal, except that a key out has no field for is an
@@ -86,7 +89,38 @@ func UnmarshalStrict(data []byte, out any) error {
 	}
 	d := json.NewDecoder(bytes.NewReader(j))
 	d.DisallowUnknownFields()
-	return d.Decode(out)
+	return inFileTerms(d.Decode(out))
+}
+
+// inFileTerms rewords a value of the wrong kind: the decoder names Go types,
+// and whoever wrote the file reads the error.
+func inFileTerms(err error) error {
+	var wrong *json.UnmarshalTypeError
+	if !errors.As(err, &wrong) || wrong.Field == "" {
+		return err
+	}
+	var want string
+	switch wrong.Type.Kind() {
+	case reflect.String:
+		want = "text"
+		// Unquoted, YAML reads 42 as a number and true as a switch.
+		if wrong.Value == "number" || wrong.Value == "bool" {
+			want += ": put it in quotes"
+		}
+	case reflect.Bool:
+		want = "true or false"
+	case reflect.Int, reflect.Int64:
+		want = "a whole number"
+	case reflect.Float64:
+		want = "a number"
+	case reflect.Slice:
+		want = "a list"
+	case reflect.Struct, reflect.Map:
+		want = "a set of keys"
+	default:
+		return err
+	}
+	return fmt.Errorf("%s must be %s", wrong.Field, want)
 }
 
 func toJSON(data []byte) ([]byte, error) {

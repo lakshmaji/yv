@@ -95,6 +95,10 @@ shortcuts:
 
 ## Field reference
 
+Keys marked `string` take text. Quote text that looks like a number or
+`true`/`false`, such as `id: "42"` or `command: "true"`: unquoted it is read as
+one, and the file is refused.
+
 ### Project
 
 | Key | Type | Required | Default | Notes |
