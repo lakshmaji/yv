@@ -10,7 +10,8 @@ import type { EditOp } from '../model/edits';
 import { newId } from '../model/ids';
 import { sampleBoard, SAMPLES, type SampleId } from '../sample';
 import type { BoardBridge, Notice } from '../store';
-import { boardsIn, copyName } from './tree';
+import { copyName } from '../model/names';
+import { boardsIn } from './tree';
 
 export interface BoardLibraryDeps {
   db: PGliteInterface;

@@ -8,7 +8,8 @@ import * as sql from '../db/folders';
 import type { Persister } from '../db/persist';
 import type { BoardSummary } from '../db/repo';
 import { newId } from '../model/ids';
-import { boardsIn, copyName, folderDestinations, folderNames, freeName, planFolderCopy, subtree } from './tree';
+import { copyName, freeName } from '../model/names';
+import { boardsIn, folderDestinations, folderNames, planFolderCopy, subtree } from './tree';
 
 export interface FolderLibraryDeps {
   db: PGliteInterface;

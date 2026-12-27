@@ -1,7 +1,7 @@
 // The folder tree, worked out from the flat lists of folders and boards.
 import type { CopyPlan, Folder } from '../db/folders';
 import { newId } from '../model/ids';
-import { MAX_FIELD } from '../model/limits';
+import { copyName } from '../model/names';
 
 /** What the tree needs of a board. */
 export interface Filed {
@@ -79,17 +79,6 @@ export function folderDestinations(folders: readonly Folder[], id: string): { id
   const others = destinations(folders.filter((f) => !inside.has(f.id)), self.parentId);
   return self.parentId === null ? others : [{ id: null, label: 'Projects (as its own project)' }, ...others];
 }
-
-/** name, or name numbered from 2 until it is not taken. */
-export function freeName(name: string, taken: ReadonlySet<string>): string {
-  let next = name;
-  for (let n = 2; taken.has(next); n++) next = `${name} ${n}`;
-  return next;
-}
-
-/** What a copy of `of` is called: short enough, numbered, to stay what a board file holds. */
-export const copyName = (of: string, taken: ReadonlySet<string>): string =>
-  freeName(`${[...of].slice(0, MAX_FIELD - 12).join('')} (copy)`, taken);
 
 /** The names of the folders directly inside parentId. */
 export const folderNames = (folders: readonly Folder[], parentId: string | null): Set<string> =>
