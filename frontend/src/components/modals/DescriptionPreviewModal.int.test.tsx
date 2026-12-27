@@ -27,4 +27,19 @@ describe('a link in a command description', () => {
     expect(fireEvent.click(screen.getByText('the runbook'))).toBe(false);
     expect(fake.opened).toEqual(['https://wiki.example.com/run']);
   });
+
+  it('shows no link of a kind the click guard cannot see', () => {
+    const description = 'Read <math><mi href="https://wiki.example.com/math">this</mi></math> '
+      + 'or <svg><a xlink:href="https://wiki.example.com/svg"><text>that</text></a></svg> first.';
+    setProjects([{
+      id: 'p', name: 'shop', workingDir: '/shop', groups: [],
+      commands: [{ id: 'c2', label: 'Serve', command: 'go run .', group: '', description }],
+    }]);
+    setSelectedId('p');
+    setPreviewingCmd('c2');
+    render(() => <DescriptionPreviewModal />);
+    const body = document.querySelector('.description-preview-body')?.innerHTML;
+    expect(body).toContain('first.');
+    expect(body).not.toMatch(/href|<svg|<math/);
+  });
 });

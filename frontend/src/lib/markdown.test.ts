@@ -54,6 +54,16 @@ describe('renderMarkdown', () => {
     expect(renderMarkdown(markdown)).toBe(html);
   });
 
+  // SVG and MathML link too, and followLink's `a[href]` sees neither form, so
+  // WebKit followed them and the page replaced the app.
+  it.each([
+    { name: 'an SVG link by xlink:href', markdown: '<svg><a xlink:href="https://example.com/x"><text>x</text></a></svg>' },
+    { name: 'an href on a MathML element', markdown: '<math><mi href="https://example.com/x">x</mi></math>' },
+    { name: 'an href on a MathML root', markdown: '<math href="https://example.com/x"><mtext>x</mtext></math>' },
+  ])('keeps out $name', ({ markdown }) => {
+    expect(renderMarkdown(markdown)).not.toMatch(/href|<svg|<math/);
+  });
+
   it('handles an empty description', () => {
     expect(renderMarkdown('')).toBe('');
   });

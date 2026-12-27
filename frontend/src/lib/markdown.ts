@@ -9,6 +9,9 @@ import DOMPurify from 'dompurify';
  */
 export function renderMarkdown(md: string): string {
   return DOMPurify.sanitize(marked.parse(md, { async: false }), {
+    // HTML only: SVG and MathML link too, by `xlink:href` or an `href` on
+    // almost any element, which followLink's selector does not see.
+    USE_PROFILES: { html: true },
     // The rendered result goes straight into innerHTML in the main app
     // window, not a sandboxed iframe — a `style` attribute survives
     // DOMPurify's defaults and `position: fixed` escapes the modal box, so a
