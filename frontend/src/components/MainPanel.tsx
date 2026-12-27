@@ -7,6 +7,7 @@ import { go } from '../wails';
 import { uid } from '../lib/utils';
 import { setGroupPath } from '../lib/projectEdits';
 import { notify } from '../lib/notify';
+import { trackListHeight } from '../lib/listHeight';
 import CommandRow from './CommandRow';
 import ShortcutsSection from './ShortcutsSection';
 import EnvSelector from './EnvSelector';
@@ -88,7 +89,7 @@ export default function MainPanel() {
 
         <ShortcutsSection />
 
-        <div id="commands-list">
+        <div id="commands-list" ref={trackListHeight}>
           <Show when={emptyHint()}>
             <p class="commands-empty">{emptyHint()}</p>
           </Show>
