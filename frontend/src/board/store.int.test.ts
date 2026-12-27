@@ -491,6 +491,23 @@ describe('a simulation that finishes after the view has moved on', () => {
     expect(store.trace()?.workflowId).toBe('checkout');
   });
 
+  // One board id was remembered, so the next board's run took its place and
+  // the first board could be started again.
+  it('a run on another board leaves this one running', async () => {
+    const a = (await store.createSample())!;
+    const release = holdSim();
+    const run = store.runWorkflow('checkout');
+    await store.createSample('chat');
+    simDone = Promise.resolve();
+    await store.runWorkflow('send-online');
+    expect(store.running()).toBe(false);
+    await store.open(a.id);
+    expect(store.running()).toBe(true);
+    release();
+    await run;
+    expect(store.running()).toBe(false);
+  });
+
   it.each(moves)('a hot re-run is dropped $name', async ({ move }) => {
     await store.createSample();
     await store.runWorkflow('checkout');

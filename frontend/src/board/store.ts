@@ -110,9 +110,11 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const [timeline, setTimeline] = createSignal(initialTimeline());
     const [activeWorkflow, setActiveWorkflow] = createSignal<string | null>(null);
     const [runs, setRuns] = createSignal<repo.RunSummary[]>([]);
-    // The board whose run is in progress; another board is not "running".
-    const [runningIn, setRunningIn] = createSignal<string | null>(null);
-    const running = () => runningIn() !== null && runningIn() === board()?.id;
+    // The boards with a run in progress; another board's is not this one's.
+    const [runningIn, setRunningIn] = createSignal<ReadonlySet<string>>(new Set());
+    const running = () => runningIn().has(board()?.id ?? '');
+    const setRunningOn = (id: string, on: boolean) =>
+      setRunningIn((ids) => new Set(on ? [...ids, id] : [...ids].filter((x) => x !== id)));
     const [follow, setFollow] = createSignal(false);
     const [autoRerun, setAutoRerun] = createSignal(true);
 
@@ -481,7 +483,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       const b = board();
       if (!b) return;
       setActiveWorkflow(workflowId);
-      setRunningIn(b.id);
+      setRunningOn(b.id, true);
       try {
         const t = await simulateActive();
         if (!t) return fail(`no workflow ${workflowId}`);
@@ -498,7 +500,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       } catch (e) {
         fail(e, 'run failed: ');
       } finally {
-        if (runningIn() === b.id) setRunningIn(null);
+        setRunningOn(b.id, false);
       }
     };
 
