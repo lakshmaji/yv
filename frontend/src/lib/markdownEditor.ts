@@ -25,17 +25,27 @@ export function shortcutOp(e: Keys, p: Platform): MarkdownOp | null {
   return key === 'b' ? 'bold' : key === 'i' ? 'italic' : null;
 }
 
+/** Whether text on either side runs into what is between: a `_` there is part of
+ *  a word, as in DB_HOST_NAME, and not italics. */
+const inWord = (before: string, after: string) => /[\p{L}\p{N}]$/u.test(before) || /^[\p{L}\p{N}]/u.test(after);
+const withoutWordJoins = (s: string) => s.replace(/([\p{L}\p{N}])_+(?=[\p{L}\p{N}])/gu, '$1');
+
 /** The text with `marker` taken off what is selected, or null when it is not on it. */
 function unwrap(before: string, selected: string, after: string, marker: string): MarkdownInsert | null {
   const n = marker.length;
+  const italic = marker === '_';
+  // With nothing selected the pair round the cursor is the one just put there.
+  const partOfName = (left: string, right: string) => italic && !!selected && inWord(left, right);
   // Round the selection: **|word|**
-  if (before.endsWith(marker) && after.startsWith(marker)) {
+  if (before.endsWith(marker) && after.startsWith(marker) && !partOfName(before.slice(0, -n), after.slice(n))) {
     const start = before.length - n;
     return { text: before.slice(0, start) + selected + after.slice(n), start, end: start + selected.length };
   }
   // Inside it: |**word**|
   const inner = selected.slice(n, -n);
-  if (selected.length > 2 * n && selected.startsWith(marker) && selected.endsWith(marker) && !inner.includes(marker)) {
+  const others = italic ? withoutWordJoins(inner) : inner;
+  if (selected.length > 2 * n && selected.startsWith(marker) && selected.endsWith(marker) && !others.includes(marker)
+    && !partOfName(before, after)) {
     return { text: before + inner + after, start: before.length, end: before.length + inner.length };
   }
   return null;

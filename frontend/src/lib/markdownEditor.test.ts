@@ -60,6 +60,42 @@ describe('applyMarkdownOp', () => {
       want: { text: '****a** and **b****', start: 0, end: 19 },
     },
     {
+      name: 'italic leaves the underscores of a name it is inside',
+      text: 'DB_HOST_NAME',
+      start: 3, end: 7, op: 'italic',
+      want: { text: 'DB__HOST__NAME', start: 3, end: 9 },
+    },
+    {
+      name: 'and takes its own off again',
+      text: 'DB__HOST__NAME',
+      start: 3, end: 9, op: 'italic',
+      want: { text: 'DB_HOST_NAME', start: 3, end: 7 },
+    },
+    {
+      name: 'a selection holding a name’s underscores keeps them',
+      text: 'DB_HOST_NAME',
+      start: 2, end: 8, op: 'italic',
+      want: { text: 'DB__HOST__NAME', start: 2, end: 10 },
+    },
+    {
+      name: 'italic comes off a name with underscores of its own',
+      text: '_DB_HOST_',
+      start: 0, end: 9, op: 'italic',
+      want: { text: 'DB_HOST', start: 0, end: 7 },
+    },
+    {
+      name: 'two italic words selected together are not one to take it off',
+      text: '_a_ and _b_',
+      start: 0, end: 11, op: 'italic',
+      want: { text: '__a_ and _b__', start: 0, end: 13 },
+    },
+    {
+      name: 'italic pressed twice inside a word leaves nothing',
+      text: 'ab__cd',
+      start: 3, end: 3, op: 'italic',
+      want: { text: 'abcd', start: 2, end: 2 },
+    },
+    {
       name: 'code wraps a selection',
       text: 'run make',
       start: 4, end: 8, op: 'code',
