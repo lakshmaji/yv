@@ -39,6 +39,14 @@ export default function Spotlight() {
     row?.scrollIntoView({ block: 'nearest' });
   });
 
+  // A list scrolled under a resting pointer reports a move too, so only a
+  // pointer that has changed place picks a row.
+  let pointer: string | undefined;
+  const place = (e: MouseEvent) => `${e.clientX},${e.clientY}`;
+  function point(e: MouseEvent, index: number) {
+    if (pointer !== undefined && place(e) !== pointer) setCursor(index);
+  }
+
   function close() {
     setSpotlightOpen(false);
     setSearchQuery('');
@@ -98,7 +106,7 @@ export default function Spotlight() {
   onCleanup(() => window.removeEventListener('keydown', handleWindowKey));
 
   return (
-    <div id="spotlight-overlay" onClick={handleOverlayClick}>
+    <div id="spotlight-overlay" onClick={handleOverlayClick} onMouseMove={e => { pointer = place(e); }}>
       <div id="spotlight-panel">
         <div class="spotlight-search">
           <span class="spotlight-icon">⌕</span>
@@ -126,7 +134,7 @@ export default function Spotlight() {
                   class="spotlight-row"
                   classList={{ selected: i() === cursor() }}
                   data-index={i()}
-                  onMouseEnter={() => setCursor(i())}
+                  onMouseMove={e => point(e, i())}
                   onClick={e => activate(i(), e.metaKey || e.ctrlKey)}
                 >
                   <div class="spotlight-row-main">

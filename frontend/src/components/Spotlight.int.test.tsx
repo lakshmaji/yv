@@ -32,3 +32,33 @@ describe('revealing a search result', () => {
     expect([appMode(), activeView(), selectedId()]).toEqual(['commands', 'commands', 'p']);
   });
 });
+
+describe('the pointer over the results', () => {
+  // The browser reports a move under a resting pointer when the list scrolls,
+  // which used to take the selection back from the arrow keys.
+  it('picks a row only when it moves', () => {
+    const commands = ['one', 'two', 'three'].map((n, i) => ({ id: `c${i}`, label: `task ${n}`, command: n, group: '' }));
+    setProjects([{ id: 'p', name: 'shop', workingDir: '/shop', groups: [], commands }]);
+    setSpotlightOpen(true);
+    setSearchQuery('task');
+    render(() => <Spotlight />);
+    const input = screen.getByRole('textbox');
+    const rows = () => [...document.querySelectorAll('.spotlight-row')];
+    const selected = () => rows().findIndex((r) => r.classList.contains('selected'));
+    // What the browser sends when a row arrives under the pointer, moved or not.
+    const at = (row: number, clientY: number) => {
+      fireEvent.mouseEnter(rows()[row], { clientX: 50, clientY });
+      fireEvent.mouseMove(rows()[row], { clientX: 50, clientY });
+    };
+
+    at(0, 100);
+    at(2, 160);
+    expect(selected()).toBe(2);
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    at(2, 160);
+    expect(selected()).toBe(0);
+    at(1, 130);
+    expect(selected()).toBe(1);
+  });
+});
