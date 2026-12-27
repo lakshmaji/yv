@@ -114,8 +114,9 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
         return donePromise;
       }
       workingDir = picked;
-      // Persist the chosen path so future runs use it automatically.
-      if (cmd.group) await setGroupPath(proj.id, cmd.group, picked);
+      // It replaces the missing folder where that is set: the group's own, else
+      // the project's, which the other groups run in too.
+      if (cmd.group && proj.groupPaths?.[cmd.group]) await setGroupPath(proj.id, cmd.group, picked);
       else await setProjectDir(proj.id, picked);
     }
 

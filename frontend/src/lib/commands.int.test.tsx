@@ -174,6 +174,18 @@ describe('a missing folder', () => {
     expect((fake.saved[0] as Project[])[0].groupPaths).toEqual({ api: '/picked', web: '/shop/web' });
   });
 
+  // A moved checkout was saved as the folder of one group, so every other
+  // group kept asking and the header kept the old path.
+  it('replaces the project folder when the group has none of its own', async () => {
+    setProjects(fixture().map((p) => (p.id === 'p' ? { ...p, groupPaths: { web: '/shop/web' } } : p)));
+    fake.missing.add('/shop');
+    await runCommand(serve, 'p');
+    expect(fake.runs).toEqual([{ cmd: 'c1', dir: '/picked', project: 'p' }]);
+    const saved = (fake.saved[0] as Project[])[0];
+    expect(saved.workingDir).toBe('/picked');
+    expect(saved.groupPaths).toEqual({ web: '/shop/web' });
+  });
+
   it('leaves the command as never run when the picker is cancelled', async () => {
     fake.missing.add('/shop/api');
     fake.picked = '';
