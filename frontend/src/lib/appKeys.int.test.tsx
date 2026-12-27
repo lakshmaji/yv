@@ -36,6 +36,7 @@ beforeEach(() => {
 
 const dialog = '<div class="modal-overlay"></div>';
 const onTheBoard = `<div class="board-view">${dialog}</div>`;
+const behindTheBoard = `<main id="main">${dialog}</main>`;
 
 const cases: { name: string; before?: () => void; dom?: string; key: string; mods?: KeyboardEventInit; want: () => unknown; is: unknown }[] = [
   { name: '⌘K does not open the search over a dialog', dom: dialog, key: 'k', want: spotlightOpen, is: false },
@@ -145,6 +146,8 @@ describe('whether anything is stacked over the app', () => {
     { name: 'a share or discovery dialog is', dom: dialog, mode: 'commands' as const, search: false, is: true },
     { name: 'a dialog on the board being shown is', dom: onTheBoard, mode: 'board' as const, search: false, is: true },
     { name: 'a dialog on the hidden board is not', dom: onTheBoard, mode: 'commands' as const, search: false, is: false },
+    { name: 'a Discovery dialog behind the Board tab is not', dom: behindTheBoard, mode: 'board' as const, search: false, is: false },
+    { name: 'a Discovery dialog on the Commands tab is', dom: behindTheBoard, mode: 'commands' as const, search: false, is: true },
     { name: 'the ⌘K search is', dom: '', mode: 'commands' as const, search: true, is: true },
   ])('$name', ({ dom, mode, search, is }) => {
     document.body.innerHTML = dom;

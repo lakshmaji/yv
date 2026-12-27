@@ -197,6 +197,21 @@ describe('keyboard', () => {
     input.remove();
   });
 
+  // Discovery's dialogs stay mounted behind this tab, where nothing shows them.
+  it('works with a dialog left open behind the Commands tab', async () => {
+    setAppMode('board');
+    onTestFinished(() => {
+      setAppMode('commands');
+      document.getElementById('main')?.remove();
+    });
+    await openSample();
+    fireEvent.click(card('Shop Platform'));
+    await waitFor(() => expect(store.focus()).toBe('shop'));
+    document.body.insertAdjacentHTML('beforeend', '<main id="main"><div class="modal-overlay"></div></main>');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(store.focus()).toBeNull());
+  });
+
   const cases: { name: string; key: KeyboardEventInit; handled: boolean }[] = [
     { name: 'space without a trace', key: { key: ' ' }, handled: false },
     { name: 'arrow without a trace', key: { key: 'ArrowRight' }, handled: false },

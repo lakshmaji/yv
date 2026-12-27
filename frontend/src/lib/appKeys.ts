@@ -9,6 +9,7 @@ import {
   spotlightOpen, updateModalOpen, incomingConnect, incomingShare,
 } from '../store';
 import { stopAllCommands } from './commands';
+import { dialogShowing, dialogsInView } from './dialogs';
 import { escapeCloses } from './discardGuard';
 import { keepTabIn } from './keepTabIn';
 import { dismissNotice, notice } from './notify';
@@ -26,15 +27,6 @@ export function anyModalOpen(): boolean {
     settingsModalOpen() || shortcutsModalOpen() || aboutModalOpen() ||
     updateModalOpen() || scanModalOpen() || spotlightOpen()) || dialogShowing();
 }
-
-/** The dialogs in view. The board stays mounted while hidden, so its dialogs
- *  count only while the board is showing. */
-function dialogsInView(): Element[] {
-  return [...document.querySelectorAll('.modal-overlay')]
-    .filter((el) => appMode() === 'board' || !el.closest('.board-view'));
-}
-
-const dialogShowing = () => dialogsInView().length > 0;
 
 /** The dialog the keys are in, else the one drawn last. */
 function frontDialog(): Element | undefined {

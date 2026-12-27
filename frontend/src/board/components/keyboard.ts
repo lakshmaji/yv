@@ -1,5 +1,6 @@
 // Board keyboard shortcuts as a pure function of the store and the event, so
 // every binding is testable without a DOM to dispatch into.
+import { dialogShowing } from '../../lib/dialogs';
 import type { BoardStore } from '../store';
 import type { PanelControl } from './panels';
 
@@ -21,7 +22,7 @@ export function boardKeydown(s: BoardStore, e: KeyboardEvent, panels?: PanelCont
   if (e.defaultPrevented || isTyping(e.target)) return false;
   // A dialog owns the keyboard: Escape closes it rather than leaving a level,
   // and ⌘Z must not undo an edit on the board hidden behind it.
-  if (typeof document !== 'undefined' && document.querySelector('.modal-overlay')) return false;
+  if (typeof document !== 'undefined' && dialogShowing('board')) return false;
   const mod = e.metaKey || e.ctrlKey;
   const hasTrace = !!s.trace();
   if (mod && e.key.toLowerCase() === 'z') {
