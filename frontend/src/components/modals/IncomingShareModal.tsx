@@ -8,6 +8,7 @@ import {
   recvProgress,
 } from '../../store';
 import { closeOffer, offerExpired } from '../../lib/incomingOffers';
+import { takeFocus } from '../../lib/takeFocus';
 import { go } from '../../wails';
 import { formatBytes } from '../../lib/utils';
 
@@ -27,13 +28,7 @@ export default function IncomingShareModal() {
   // need different things done about them.
   const [openError, setOpenError] = createSignal<string | null>(null);
 
-  let declineRef: HTMLButtonElement | undefined;
-
   onMount(() => {
-    // Decline takes the focus, so a stray Return or Space does not import
-    // someone else's config.
-    declineRef?.focus();
-
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || incomingBusy()) return;
       e.preventDefault();
@@ -195,8 +190,10 @@ export default function IncomingShareModal() {
           </Show>
 
           <div class="modal-footer">
+            {/* Focused unless something is drawn over the prompt: Return or
+                Space must not import someone else's config. */}
             <button
-              ref={declineRef}
+              ref={takeFocus}
               class="btn-cancel"
               disabled={incomingBusy()}
               onClick={() => void respond(false)}

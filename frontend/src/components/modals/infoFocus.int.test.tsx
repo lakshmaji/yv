@@ -2,6 +2,7 @@
 // Keyboard Shortcuts, About and the update dialog open over whatever is up, by
 // the menu or on their own, so what is typed must stop reaching it.
 import { cleanup, render, screen } from '@solidjs/testing-library';
+import { Show } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => {
@@ -10,8 +11,13 @@ vi.hoisted(() => {
   w.runtime = new Proxy({}, { get: () => () => () => {} });
 });
 
-import { setAboutModalOpen, setShortcutsModalOpen, setUpdateModalOpen } from '../../store';
+import {
+  incomingConnect, incomingShare, setAboutModalOpen, setIncomingConnect, setIncomingShare, setShortcutsModalOpen,
+  setUpdateModalOpen,
+} from '../../store';
 import AboutModal from './AboutModal';
+import IncomingConnectModal from './IncomingConnectModal';
+import IncomingShareModal from './IncomingShareModal';
 import KeyboardShortcutsModal from './KeyboardShortcutsModal';
 import UpdateModal from './UpdateModal';
 
@@ -20,6 +26,8 @@ afterEach(() => {
   setShortcutsModalOpen(false);
   setAboutModalOpen(false);
   setUpdateModalOpen(false);
+  setIncomingShare(null);
+  setIncomingConnect(null);
 });
 
 const dialogs = [
@@ -93,6 +101,48 @@ describe('a dialog that only tells', () => {
     await Promise.resolve();
     expect(document.activeElement).toBe(search);
     open(false);
+    expect(document.activeElement).toBe(search);
+  });
+});
+
+// A device's prompt arrives on its own. Focusing under the search or a message,
+// it took Return for Decline, or the typing for its code.
+const prompts = [
+  {
+    name: 'a share offer', control: 'BUTTON Decline',
+    Prompt: () => <Show when={incomingShare()?.transferId} keyed><IncomingShareModal /></Show>,
+    show: () => setIncomingShare({ transferId: 't', fromName: 'Bob', scope: 'app', projectCount: 1 }),
+    hide: () => setIncomingShare(null),
+  },
+  {
+    name: 'a connect request', control: 'INPUT ',
+    Prompt: () => <Show when={incomingConnect()?.requestId} keyed><IncomingConnectModal /></Show>,
+    show: () => setIncomingConnect({ requestId: 'r', peerId: 'p', fromName: 'Bob' }),
+    hide: () => setIncomingConnect(null),
+  },
+];
+const focused = () => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.trim()}`;
+
+describe('a device\u2019s prompt', () => {
+  it.each(prompts)('takes the focus for $name, and gives it back', async ({ Prompt, show, hide, control }) => {
+    render(() => <><input aria-label="behind" /><Prompt /></>);
+    const behind = screen.getByLabelText('behind');
+    behind.focus();
+    show();
+    await Promise.resolve();
+    expect(focused()).toBe(control);
+    hide();
+    expect(document.activeElement).toBe(behind);
+  });
+
+  it.each(prompts)('leaves it on the search over $name', async ({ Prompt, show, hide }) => {
+    render(() => <><Prompt /><div id="spotlight-overlay"><input aria-label="search" /></div></>);
+    const search = screen.getByLabelText('search');
+    search.focus();
+    show();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(search);
+    hide();
     expect(document.activeElement).toBe(search);
   });
 });

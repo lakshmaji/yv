@@ -1,6 +1,7 @@
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { incomingConnect, setIncomingConnect } from '../../store';
 import { go } from '../../wails';
+import { takeFocus } from '../../lib/takeFocus';
 
 /**
  * The other half of the connection step: someone nearby is asking to connect,
@@ -27,8 +28,6 @@ export default function IncomingConnectModal() {
   const ready = () => !busy() && code().trim().length > 0;
 
   onMount(() => {
-    inputRef?.focus();
-
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented && !busy()) {
         e.preventDefault();
@@ -94,7 +93,7 @@ export default function IncomingConnectModal() {
         </div>
 
         <input
-          ref={inputRef}
+          ref={(el) => { inputRef = el; takeFocus(el); }}
           class="connect-code-input"
           classList={{ 'input-error': !!error() }}
           autocomplete="off"
