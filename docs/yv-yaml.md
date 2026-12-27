@@ -12,6 +12,9 @@ At the **root of a repository**, named exactly `yv.yaml` (or `yv.yml`). Nothing 
 matches — `yv.yaml.example`, `.yv.yaml` and `config/yv.yaml` are all ignored by the
 scanner, though you can still import them by hand.
 
+It is at most 1 MB. It may be a link to another file, which is read in its place; a
+link to anything else is refused.
+
 ## The shortest useful file
 
 ```yaml

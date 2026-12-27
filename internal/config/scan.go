@@ -148,7 +148,7 @@ func (s *Store) ScanForConfigs(ctx context.Context, root string) models.ScanResu
 			return fs.SkipAll
 		}
 
-		res.Hits = append(res.Hits, readHit(path, d, existing, seen))
+		res.Hits = append(res.Hits, readHit(path, existing, seen))
 		return nil
 	})
 

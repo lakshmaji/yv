@@ -231,7 +231,7 @@ func (s *Store) ImportProjects(ctx context.Context) (string, error) {
 		return "", nil
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := readBounded(path, maxImportSize)
 	if err != nil {
 		return "", err
 	}
@@ -334,7 +334,7 @@ func (s *Store) ImportProject(ctx context.Context) (string, error) {
 		return "", nil
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := readBounded(path, maxImportSize)
 	if err != nil {
 		return "", err
 	}
