@@ -255,13 +255,13 @@ func TestQueryIncludesUnflushedMinute(t *testing.T) {
 	s := newTestStore(t, 365)
 	s.SetEnabled(true)
 
-	now := time.Now()
+	at := recentMinute(1)
 	for i := 0; i < 3; i++ {
-		s.Observe(now, sampleStats("c1", "Build", "p1", "g", 500, 1))
+		s.Observe(at, sampleStats("c1", "Build", "p1", "g", 500, 1))
 	}
 
 	// Nothing has been flushed yet; the live dashboard must still see it.
-	res := s.Query(models.MetricsQuery{From: now.Add(-time.Hour).Unix(), To: now.Unix() + 1, GroupBy: "command"})
+	res := s.Query(models.MetricsQuery{From: at.Add(-time.Hour).Unix(), To: at.Unix() + 60, GroupBy: "command"})
 	if len(res.Series) != 1 {
 		t.Fatalf("want the in-memory minute folded in, got %d series", len(res.Series))
 	}
@@ -297,7 +297,7 @@ func TestSkipsCorruptLines(t *testing.T) {
 	s := newTestStore(t, 365)
 	s.SetEnabled(true)
 
-	start := time.Now().Truncate(time.Minute)
+	start := recentMinute(10)
 	dir, err := Dir()
 	if err != nil {
 		t.Fatalf("Dir: %v", err)
@@ -534,18 +534,18 @@ func TestEnableAfterDisableResumes(t *testing.T) {
 	s := newTestStore(t, 365)
 
 	s.SetEnabled(true)
-	s.Observe(time.Now(), sampleStats("c1", "Build", "p1", "g", 100, 1))
+	start := recentMinute(10)
+	s.Observe(start, sampleStats("c1", "Build", "p1", "g", 100, 1))
 	s.SetEnabled(false)
 
 	// Existing data survives a disable.
 	s.SetEnabled(true)
-	s.Observe(time.Now(), sampleStats("c1", "Build", "p1", "g", 200, 1))
+	s.Observe(start.Add(3*time.Second), sampleStats("c1", "Build", "p1", "g", 200, 1))
 	if err := s.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 
-	now := time.Now()
-	res := s.Query(models.MetricsQuery{From: now.Add(-time.Hour).Unix(), To: now.Unix() + 60, GroupBy: "command"})
+	res := s.Query(models.MetricsQuery{From: start.Unix(), To: start.Add(time.Minute).Unix(), GroupBy: "command"})
 	if len(res.Series) != 1 {
 		t.Fatalf("want data after re-enabling, got %d series", len(res.Series))
 	}
