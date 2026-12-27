@@ -118,7 +118,7 @@ shortcuts:
 | `workingDir` | string | no | the group or project dir | Overrides both. |
 | `interactive` | bool | no | `false` | Shows a stdin box while the command runs. |
 | `preCommands` | list of strings | no | — | Run in order **before** the command; a failure stops it starting. |
-| `postCommands` | list of [PostCommand](#postcommand) | no | — | Run **after** the command finishes. |
+| `postCommands` | list of [PostCommand](#postcommand) | no | — | Run one after another **once the command has started**, alongside it; skipped if it fails or is stopped. With post-commands, the pre-commands get a shell of their own, so their `export`s do not reach the command. |
 
 ### PostCommand
 
