@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardSide } from '../../types';
-import { clampSize, createPanelSizes, dragSize, keyMove } from './panelSizes';
+import { clampSize, createPanelSizes, dragSize, initialSize, keyMove } from './panelSizes';
 
 describe('clampSize', () => {
   const cases: { name: string; side: BoardSide; px: number; want: number }[] = [
@@ -38,6 +38,18 @@ describe('keyMove', () => {
   ];
   it.each(cases)('$name', ({ side, key, want }) => {
     expect(keyMove(side, key)).toEqual(want);
+  });
+});
+
+describe('initialSize', () => {
+  const cases: { name: string; side: BoardSide; height: number; want: number }[] = [
+    { name: 'the replay log at full size in a usual window', side: 'bottom', height: 800, want: 200 },
+    { name: 'shorter at the smallest window', side: 'bottom', height: 600, want: 150 },
+    { name: 'never below its minimum', side: 'bottom', height: 300, want: 100 },
+    { name: 'the side panels keep their width', side: 'left', height: 600, want: 220 },
+  ];
+  it.each(cases)('$name', ({ side, height, want }) => {
+    expect(initialSize(side, height)).toBe(want);
   });
 });
 

@@ -12,6 +12,9 @@ export const PANEL_SIZES: Record<BoardSide, { initial: number; min: number; max:
 
 const KEY_STEP = 16;
 
+/** Above this much window, the replay log starts at its full size. */
+const ROOM_ABOVE_LOG = 450;
+
 export function clampSize(side: BoardSide, px: number): number {
   const { min, max } = PANEL_SIZES[side];
   return Math.round(Math.min(max, Math.max(min, px)));
@@ -34,21 +37,28 @@ export function keyMove(side: BoardSide, key: string): readonly [number, number]
   return KEY_MOVES[side][key] ?? null;
 }
 
+/** Where a panel starts: in a short window the replay log gives up room, or the
+ *  diagram it replays on is left a sliver. */
+export function initialSize(side: BoardSide, windowHeight: number): number {
+  const { initial } = PANEL_SIZES[side];
+  return side === 'bottom' ? clampSize(side, Math.min(initial, windowHeight - ROOM_ABOVE_LOG)) : initial;
+}
+
 export interface PanelSizes {
   size: (side: BoardSide) => number;
   set: (side: BoardSide, px: number) => void;
   reset: (side: BoardSide) => void;
 }
 
-export function createPanelSizes(): PanelSizes {
+export function createPanelSizes(windowHeight = typeof window === 'undefined' ? Infinity : window.innerHeight): PanelSizes {
   const signals = {
-    left: createSignal(PANEL_SIZES.left.initial),
-    right: createSignal(PANEL_SIZES.right.initial),
-    bottom: createSignal(PANEL_SIZES.bottom.initial),
+    left: createSignal(initialSize('left', windowHeight)),
+    right: createSignal(initialSize('right', windowHeight)),
+    bottom: createSignal(initialSize('bottom', windowHeight)),
   };
   return {
     size: (side) => signals[side][0](),
     set: (side, px) => { signals[side][1](clampSize(side, px)); },
-    reset: (side) => { signals[side][1](PANEL_SIZES[side].initial); },
+    reset: (side) => { signals[side][1](initialSize(side, windowHeight)); },
   };
 }
