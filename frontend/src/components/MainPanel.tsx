@@ -24,6 +24,11 @@ export default function MainPanel() {
     return p.workingDir;
   };
 
+  const emptyHint = () => {
+    if (filteredCommands().length) return '';
+    return isAllGroups() ? 'No commands yet. Add one below.' : `No commands in ${selectedGroup()} yet. Add one below.`;
+  };
+
   async function handleChangePath() {
     const p = proj();
     if (!p) return;
@@ -84,6 +89,9 @@ export default function MainPanel() {
         <ShortcutsSection />
 
         <div id="commands-list">
+          <Show when={emptyHint()}>
+            <p class="commands-empty">{emptyHint()}</p>
+          </Show>
           <For each={filteredCommands()}>
             {(cmd) => <CommandRow cmd={cmd} />}
           </For>

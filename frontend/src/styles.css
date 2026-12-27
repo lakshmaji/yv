@@ -1767,6 +1767,13 @@
     }
     #add-cmd-submit:hover { filter: brightness(1.15); }
 
+    .commands-empty {
+      margin: auto;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
     #no-project {
       display: flex;
       flex: 1;
