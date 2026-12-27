@@ -3,6 +3,7 @@ import { getCmdState, updateCmdState, rowKey } from '../store';
 import { go, runtime } from '../wails';
 import { lineClass } from '../lib/utils';
 import { createFollow } from '../lib/followEnd';
+import { exitBadge } from '../lib/exitBadge';
 import { notify } from '../lib/notify';
 import type { CommandConfig } from '../types';
 
@@ -71,12 +72,8 @@ export default function Terminal(props: TerminalProps) {
   return (
     <div class="cmd-terminal">
       <div class="terminal-toolbar">
-        <Show when={state().exitCode !== null}>
-          <span
-            class={`exit-badge ${state().exitCode === 0 ? 'exit-ok' : 'exit-err'}`}
-          >
-            exited {state().exitCode}
-          </span>
+        <Show when={exitBadge(state())}>
+          {(badge) => <span class={`exit-badge exit-${badge().tone}`}>{badge().text}</span>}
         </Show>
         <div class="terminal-actions">
           <Show when={state().lines.length > 0}>

@@ -75,4 +75,11 @@ describe('the output of a command', () => {
     show(30);
     expect(box.scrollTop).toBe(500);
   });
+
+  it('says a stopped run was stopped, not that it failed', () => {
+    render(() => <Terminal cmd={cmd} />);
+    updateCmdState('c1', { exitCode: -1, stopped: true });
+    expect(document.querySelector('.exit-badge')?.textContent).toBe('stopped');
+    updateCmdState('c1', { exitCode: null, stopped: false });
+  });
 });

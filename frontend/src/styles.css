@@ -1012,6 +1012,7 @@
     }
     .exit-ok  { background: #3fb95022; color: var(--green); border: 1px solid var(--green); }
     .exit-err { background: #f8514922; color: var(--red);   border: 1px solid var(--red); }
+    .exit-stopped { background: #8b949e22; color: var(--muted); border: 1px solid var(--muted); }
 
     /* On the right whether or not there is an exit badge to the left. */
     .terminal-actions {
