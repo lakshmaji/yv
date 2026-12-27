@@ -5,6 +5,14 @@ import { createMemo, createSignal, For, Show } from 'solid-js';
 import { legend } from '../render/colors';
 import { useBoard } from './context';
 
+/** What the legend takes of the canvas's bottom-left corner, for Fit to keep clear. */
+export function legendCorner(canvas: Element): { w: number; h: number } {
+  const legend = canvas.querySelector('.board-legend')?.getBoundingClientRect();
+  if (!legend) return { w: 0, h: 0 };
+  const box = canvas.getBoundingClientRect();
+  return { w: legend.right - box.left, h: box.bottom - legend.top };
+}
+
 export default function Legend() {
   const s = useBoard();
   const [open, setOpen] = createSignal(true);

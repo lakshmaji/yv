@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampZoom, fitRect, lerpCamera, MAX_ZOOM, MIN_ZOOM, pan, reveal, screenToWorld, worldToScreen, zoomAt, type Camera } from './camera';
+import { clampZoom, fitClear, fitRect, lerpCamera, MAX_ZOOM, MIN_ZOOM, pan, reveal, screenToWorld, worldToScreen, zoomAt, type Camera } from './camera';
 
 const cam: Camera = { tx: 10, ty: 20, k: 2 };
 
@@ -44,6 +44,27 @@ describe('fitRect', () => {
     expect(c.k).toBeGreaterThanOrEqual(MIN_ZOOM);
   });
   it('an empty viewport gives identity', () => expect(fitRect({ x: 0, y: 0, w: 1, h: 1 }, { w: 0, h: 0 }).k).toBe(1));
+});
+
+describe('fitClear', () => {
+  // 300×300 in a 400×400 view fits at 304/300 with its corner at 48,48; in the
+  // 400×300 left above a 100-high panel, with 16 to spare, at 268/300 from 66,16.
+  const whole = { k: 304 / 300, tx: 48, ty: 48 };
+  const above = { k: 268 / 300, tx: 66, ty: 16 };
+  const low = [{ x: 0, y: 250, w: 50, h: 50 }];
+  const cases: { name: string; boxes: typeof low; corner: { w: number; h: number }; want: Camera }[] = [
+    { name: 'a box that would be under the panel is fitted above it', boxes: low, corner: { w: 120, h: 100 }, want: above },
+    { name: 'a box beside the panel leaves the fit alone', boxes: [{ x: 250, y: 250, w: 50, h: 50 }], corner: { w: 120, h: 100 }, want: whole },
+    { name: 'a box above the panel leaves the fit alone', boxes: [{ x: 0, y: 0, w: 50, h: 50 }], corner: { w: 120, h: 100 }, want: whole },
+    { name: 'no panel', boxes: low, corner: { w: 0, h: 0 }, want: whole },
+    { name: 'a panel of half the height is not fitted around', boxes: low, corner: { w: 120, h: 200 }, want: whole },
+  ];
+  it.each(cases)('$name', ({ boxes, corner, want }) => {
+    const got = fitClear({ x: 0, y: 0, w: 300, h: 300 }, boxes, { w: 400, h: 400 }, corner);
+    expect(got.k).toBeCloseTo(want.k);
+    expect(got.tx).toBeCloseTo(want.tx);
+    expect(got.ty).toBeCloseTo(want.ty);
+  });
 });
 
 describe('zoom and pan', () => {

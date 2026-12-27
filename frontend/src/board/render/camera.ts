@@ -27,6 +27,21 @@ export function fitRect(r: Rect, v: Viewport, padding = 48, maxZoom = 1.25): Cam
   return { k, tx: v.w / 2 - (r.x + r.w / 2) * k, ty: v.h / 2 - (r.y + r.h / 2) * k };
 }
 
+/**
+ * fitRect, keeping boxes out from under a panel in the bottom-left corner (the
+ * legend): when one would land there, r is fitted into the height above it. A
+ * panel taking half the view or more is not worth shrinking everything for.
+ */
+export function fitClear(r: Rect, boxes: readonly Rect[], v: Viewport, corner: { w: number; h: number }): Camera {
+  const cam = fitRect(r, v);
+  const under = (b: Rect) => {
+    const at = worldToScreen(cam, b);
+    return at.x < corner.w && at.y + b.h * cam.k > v.h - corner.h;
+  };
+  // With less height to show it in, the margins give way too.
+  return corner.h < v.h / 2 && boxes.some(under) ? fitRect(r, { w: v.w, h: v.h - corner.h }, 16) : cam;
+}
+
 export function clampZoom(k: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number.isFinite(k) ? k : 1));
 }

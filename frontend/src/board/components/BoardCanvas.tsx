@@ -7,7 +7,7 @@ import { isUnder, type FocusId } from '../model/hierarchy';
 import { newId } from '../model/ids';
 import { takenIds } from '../model/versions';
 import { getEntry } from '../catalog/registry';
-import { fitRect, identity, lerpCamera, pan, reveal, screenToWorld, zoomAt, type Camera } from '../render/camera';
+import { fitClear, identity, lerpCamera, pan, reveal, screenToWorld, zoomAt, type Camera } from '../render/camera';
 import { chooseRenderMode } from '../render/detect';
 import {
   dragSegment, insertCorner, moveCorner, spanAt, nearestSpan, routeOf,
@@ -19,10 +19,10 @@ import { center, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
 import { applyHighlight, highlightFor } from '../render/highlight';
 import { anchorBirdsEye } from '../render/anchor';
-import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
+import { buildBirdsEyeScene, buildScene, focusShowing, type Scene } from '../render/scene';
 import { useBoard } from './context';
 import { createReducedMotion } from './motion';
-import Legend from './Legend';
+import Legend, { legendCorner } from './Legend';
 import RouteHandles, { type RouteShape } from './RouteHandles';
 import ArrowPanel from './ArrowPanel';
 import StylePanel from './StylePanel';
@@ -108,11 +108,15 @@ export default function BoardCanvas(props: { active: () => boolean }) {
     raf = requestAnimationFrame(step);
   };
 
+  /** The camera that shows the whole of sc, clear of the legend. */
+  const fitted = (sc: Scene, v: { w: number; h: number }) =>
+    fitClear(sc.bounds, sc.nodes.filter((n) => !n.frame).map((n) => n.rect), v, legendCorner(host));
+
   const fit = () => {
     const sc = untrack(scene);
     if (!sc || !size().w) return;
     userMoved = false;
-    setCamera(fitRect(sc.bounds, size()));
+    setCamera(fitted(sc, size()));
   };
 
   let lastFocus: FocusId | undefined;
@@ -126,7 +130,7 @@ export default function BoardCanvas(props: { active: () => boolean }) {
       const sc = untrack(scene);
       const v = untrack(size);
       if (!sc || !v.w) return;
-      const target = fitRect(sc.bounds, v);
+      const target = fitted(sc, v);
       const prev = lastFocus;
       const sameBoard = lastBoard === boardId;
       const viewChanged = lastView !== view;
