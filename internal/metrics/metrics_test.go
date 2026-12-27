@@ -207,6 +207,29 @@ func TestDisableDropsPartialBucket(t *testing.T) {
 	}
 }
 
+// Every settings save tells the store again whether it is on, whatever setting
+// changed: the minute being collected must survive that.
+func TestEnablingAgainKeepsThePartialBucket(t *testing.T) {
+	s := newTestStore(t, 365)
+	s.SetEnabled(true)
+
+	start := recentMinute(10)
+	s.Observe(start, sampleStats("c1", "Build", "p1", "g", 100, 1))
+	s.SetEnabled(true)
+	s.Observe(start.Add(3*time.Second), sampleStats("c1", "Build", "p1", "g", 100, 1))
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	res := s.Query(models.MetricsQuery{From: start.Unix(), To: start.Add(time.Minute).Unix(), GroupBy: "command"})
+	if len(res.Series) != 1 || len(res.Series[0].Points) != 1 {
+		t.Fatalf("Query() series = %+v, want one point", res.Series)
+	}
+	if n := res.Series[0].Points[0].N; n != 2 {
+		t.Errorf("N = %d, want 2: the sample from before the second enable is gone", n)
+	}
+}
+
 func TestPartialBucketFlushedOnClose(t *testing.T) {
 	s := newTestStore(t, 365)
 	s.SetEnabled(true)

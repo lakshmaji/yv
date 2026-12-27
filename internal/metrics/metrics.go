@@ -90,13 +90,15 @@ func NewStore(retentionDays func() int) *Store {
 
 // SetEnabled turns collection on or off. Disabling discards the
 // partially-accumulated minute without writing it and closes the day files, so
-// once this returns nothing further reaches the disk.
+// once this returns nothing further reaches the disk. Setting what is already
+// set changes nothing: every settings save does.
 func (s *Store) SetEnabled(on bool) {
-	s.enabled.Store(on)
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.enabled.Swap(on) == on {
+		return
+	}
 	s.buckets = make(map[bucketKey]*acc)
 	s.minute = 0
 	if !on {
