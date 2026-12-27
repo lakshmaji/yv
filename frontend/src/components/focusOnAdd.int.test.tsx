@@ -32,6 +32,16 @@ function app() {
   ));
 }
 
+// The ✎ that opens it is behind it, so typing would go nowhere.
+describe('opening a command to edit', () => {
+  it('starts on its label', async () => {
+    app();
+    setEditingCmd('up');
+    await Promise.resolve();
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Label'));
+  });
+});
+
 describe('adding something to type into', () => {
   it.each<{ name: string; open: () => void; button: string; cursor: () => Element | undefined }>([
     { name: 'a group', open: () => {}, button: '+ Add Group', cursor: () => screen.getByPlaceholderText('Group name') },

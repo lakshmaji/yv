@@ -12,6 +12,7 @@ import { commandName } from '../../lib/commandName';
 import { createDiscardGuard } from '../../lib/discardGuard';
 import DiscardConfirm from './DiscardConfirm';
 import { focusLast } from '../../lib/focusLast';
+import { takeFocus } from '../../lib/takeFocus';
 import type { CommandConfig } from '../../types';
 
 const TOOLBAR_OPS: Array<{ op: MarkdownOp; label: string; title: string }> = [
@@ -188,7 +189,7 @@ export default function EditCommandModal() {
       <div class="modal-overlay" onClick={handleOverlayClick}>
         <div class="modal-box edit-command-box" ref={box}>
           <div class="modal-title">Edit Command</div>
-          <input ref={labelRef} placeholder="Label" value={label()} onInput={e => setLabel(e.currentTarget.value)} />
+          <input ref={(el) => { labelRef = el; takeFocus(el); }} placeholder="Label" value={label()} onInput={e => setLabel(e.currentTarget.value)} />
           <input placeholder="Group" value={group()} onInput={e => setGroup(e.currentTarget.value)} />
           {/* A textarea, here and for the hooks: a command may be several lines,
               which a one-line box runs together as soon as it is typed in. */}
