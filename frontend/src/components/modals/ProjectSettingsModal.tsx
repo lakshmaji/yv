@@ -46,7 +46,10 @@ export default function ProjectSettingsModal() {
     if (!id) return;
     const n = name().trim();
     const d = dir().trim();
-    if (!n) return;
+    if (!n) {
+      notify('Enter a project name.');
+      return;
+    }
     const result = await go.UpdateProject(id, n, d, labelBgColor(), labelTxColor());
     if (result !== 'ok') { notify('Save failed: ' + result); return; }
     setProjects(await go.LoadProjects() as any);

@@ -282,6 +282,16 @@ describe('a command without a label', () => {
   });
 });
 
+describe('project settings', () => {
+  it('says a name is needed instead of ignoring Save', async () => {
+    app();
+    setSettingsProjectId('q');
+    fireEvent.input(screen.getByDisplayValue('docs'), { target: { value: '  ' } });
+    fireEvent.click(screen.getByText('Save'));
+    expect(notice()).toBe('Enter a project name.');
+  });
+});
+
 describe('editing a command', () => {
   it('keeps the command as it was, and the form as typed, when the save fails', async () => {
     go.result = 'error: disk full';
