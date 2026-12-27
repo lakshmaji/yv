@@ -12,11 +12,9 @@ import (
 	"yv/internal/models"
 )
 
-// loginPath captures the user's full login-shell PATH exactly once at startup.
-// We run "zsh -l -c 'echo $PATH'" silently (stderr discarded) so the brew
-// shellenv warning never reaches any terminal row. The result gives every tool
-// the user has — Homebrew, Android SDK, rbenv, nvm, etc. — without needing to
-// hard-code individual tool directories.
+// loginPath holds the user's full login-shell PATH, asked for once (see
+// pathFromShell). It gives every tool the user has — Homebrew, Android SDK,
+// rbenv, nvm, etc. — without hard-coding individual tool directories.
 var (
 	loginPathOnce  sync.Once
 	loginPathValue string
