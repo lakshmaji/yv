@@ -151,9 +151,7 @@ means:
 - **Pick an id once and never change it.** Changing it makes a second, unrelated
   project rather than updating the first.
 - Command ids only have to be unique within their project: two repos may both have an
-  `up`, and each runs and stops on its own. The dashboard's "by command" charts add
-  them together, so prefix them with the project id (`checkout-api-up`) if you want
-  them apart.
+  `up`, and each runs and stops on its own, and is charted on its own.
 - Two repos sharing an `id` will overwrite each other. Use the repository name. When a
   scan finds two files with one `id`, as in two clones of a repo, only one can be ticked.
 
