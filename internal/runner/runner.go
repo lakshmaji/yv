@@ -202,17 +202,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 		if len(cmd.PostCommands) == 0 {
 			// Pre-hooks + main command in one PTY session so that environment changes
 			// in pre-hooks (eval, export, source, direnv) carry into the main command.
-			var script strings.Builder
-			script.WriteString("set -e\n")
-			for i, preCmd := range cmd.PreCommands {
-				escaped := strings.ReplaceAll(preCmd, "'", `'\''`)
-				fmt.Fprintf(&script, "echo '[PRE] %d/%d: %s'\n", i+1, len(cmd.PreCommands), escaped)
-				script.WriteString(preCmd + "\n")
-				script.WriteString("wait\n")
-			}
-			script.WriteString(cmd.Command + "\n")
-
-			exitCode, err := r.runShellCommand(runCtx, key, script.String(), workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, shellScript(cmd.PreCommands, cmd.Command), workDir, environ, emit)
 			result := models.CommandResult{}
 			if err != nil {
 				result.ExitCode = -1
@@ -232,15 +222,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 
 		// 1. Pre-hooks (if any) — separate PTY session
 		if len(cmd.PreCommands) > 0 {
-			var preScript strings.Builder
-			preScript.WriteString("set -e\n")
-			for i, preCmd := range cmd.PreCommands {
-				escaped := strings.ReplaceAll(preCmd, "'", `'\''`)
-				fmt.Fprintf(&preScript, "echo '[PRE] %d/%d: %s'\n", i+1, len(cmd.PreCommands), escaped)
-				preScript.WriteString(preCmd + "\n")
-				preScript.WriteString("wait\n")
-			}
-			exitCode, err := r.runShellCommand(runCtx, key, preScript.String(), workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, shellScript(cmd.PreCommands, ""), workDir, environ, emit)
 			if err != nil || exitCode != 0 {
 				result := models.CommandResult{ExitCode: exitCode}
 				if err != nil {
