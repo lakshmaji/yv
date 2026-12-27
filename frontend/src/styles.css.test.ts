@@ -65,6 +65,19 @@ describe('the shortcuts section', () => {
   });
 });
 
+describe('the dashboard', () => {
+  // The Commands | Board tabs float over the top of the window. Scrolling under
+  // them, a chart's title was drawn behind the tabs.
+  const cases: { name: string; selector: string; property: string; want: string }[] = [
+    { name: 'scrolls from below the tabs', selector: '#main.dashboard', property: 'margin-top', want: '32px' },
+    { name: 'leaves its heading where it was', selector: '#main.dashboard #dashboard-header', property: 'padding-top', want: '0' },
+    { name: 'leaves its heading as tall as it was', selector: '#main.dashboard #dashboard-header', property: 'min-height', want: '36px' },
+  ];
+  it.each(cases)('$name', ({ selector, property, want }) => {
+    expect(cssRule(css, selector).get(property)).toBe(want);
+  });
+});
+
 describe('the shortcut editor', () => {
   // A long command name kept its width and made the list scroll sideways.
   const cases: { name: string; selector: string; property: string; want: string }[] = [
