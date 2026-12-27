@@ -30,6 +30,7 @@ import StylePanel from './StylePanel';
 import ToolStrip from './ToolStrip';
 import NodeCard from './NodeCard';
 import NodeMenu, { createNodeMenu } from './NodeMenu';
+import { createOpenEcho } from './openEcho';
 import { boxMenu } from './boxActions';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
@@ -236,7 +237,7 @@ export default function BoardCanvas(props: { active: () => boolean }) {
       userMoved = true;
     };
     follow(e, move, (ev) => {
-      if (moved || !ev) return;
+      if (moved || !ev || echo.swallows(ev)) return;
       const sc = scene();
       const hit = sc && edgeAt(sc, toWorld(ev), 8 / camera().k);
       s.setSelection(hit ? { kind: 'relation', id: hit.relationIds[0] } : null);
@@ -253,24 +254,26 @@ export default function BoardCanvas(props: { active: () => boolean }) {
 
   // ── nodes: open, select, move, connect ────────────────────────────────
   let suppressClick = false;
+  const echo = createOpenEcho();
 
-  const onActivate = (id: string) => {
+  const onActivate = (id: string, e: MouseEvent) => {
     if (suppressClick) {
       suppressClick = false;
       return;
     }
     const n = nodeById().get(id);
-    if (!n) return;
+    if (!n || echo.swallows(e)) return;
     // Bird's-eye shows every level already: a click only selects.
     if (s.view() === 'birdseye') return s.setSelection({ kind: 'element', id });
     if (n.ghost) {
       // A neighbour from outside: go to where it lives.
       s.focusTo(focusShowing(s.hierarchy(), id));
       s.setSelection({ kind: 'element', id });
-      return;
+      return echo.opened(e);
     }
     // An expanded box is already open where it is: a click on its strip selects it.
-    if (s.mode() === 'edit' || n.frame || !s.drill(id)) s.setSelection({ kind: 'element', id });
+    if (s.mode() !== 'edit' && !n.frame && s.drill(id)) return echo.opened(e);
+    s.setSelection({ kind: 'element', id });
   };
 
   // ── the right-click menu (levels view) ────────────────────────────────
@@ -283,9 +286,12 @@ export default function BoardCanvas(props: { active: () => boolean }) {
     () => [s.view(), boardId(), s.focus(), props.active()],
   );
 
-  const onOpen = (id: string) => {
-    if (s.view() === 'birdseye') return s.openFromBirdseye(id);
-    if (!s.drill(id)) s.setSelection({ kind: 'element', id });
+  // A double-click, or Enter.
+  const onOpen = (id: string, e?: MouseEvent) => {
+    if (e && echo.swallows(e)) return;
+    if (s.view() === 'birdseye') s.openFromBirdseye(id);
+    else if (!s.drill(id)) return s.setSelection({ kind: 'element', id });
+    if (e) echo.opened(e);
   };
 
   const onDragStart = (id: string, e: PointerEvent) => {

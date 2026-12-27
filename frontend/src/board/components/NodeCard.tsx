@@ -16,7 +16,7 @@ export interface NodeCardProps {
   /** 'icon' draws the icon itself with the name underneath, and no box. */
   style: NodeStyle;
   onActivate: (id: string, e: MouseEvent) => void;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, e?: MouseEvent) => void;
   onDragStart: (id: string, e: PointerEvent) => void;
   onConnectStart: (id: string, e: PointerEvent) => void;
   /**
@@ -78,7 +78,7 @@ function GroupFrame(p: NodeCardProps & { depth: number }) {
         aria-label={`${n().el.name}${spoken(version())}, group — double-click to open`}
         classList={{ editing: p.editing }}
         onClick={(e) => click(p, e)}
-        onDblClick={() => p.onOpen(n().id)}
+        onDblClick={(e) => p.onOpen(n().id, e)}
         onContextMenu={(e) => p.onMenu?.(n().id, e)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') p.onOpen(n().id);
@@ -128,7 +128,7 @@ function Card(p: NodeCardProps) {
         linked: !!n().linked,
       }}
       onClick={(e) => click(p, e)}
-      onDblClick={() => p.onOpen(n().id)}
+      onDblClick={(e) => p.onOpen(n().id, e)}
       onContextMenu={(e) => p.onMenu?.(n().id, e)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') p.onOpen(n().id);

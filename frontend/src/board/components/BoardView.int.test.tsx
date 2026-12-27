@@ -60,6 +60,22 @@ describe('drill-down', () => {
     expect(document.querySelector('[data-renderer="dom-overlay"]')).not.toBeNull();
   });
 
+  // The second click of a double-click used to land on the level just opened,
+  // picking an arrow there, or opening a box.
+  it('opens once on a double-click, and picks nothing inside', async () => {
+    await openSample();
+    const at = { clientX: 200, clientY: 150 };
+    fireEvent.click(card('Shop Platform'), { ...at, detail: 1 });
+    await waitFor(() => expect(visible()).toContain('EKS cluster'));
+    fireEvent.click(card('EKS cluster'), { ...at, detail: 2 });
+    fireEvent.dblClick(card('EKS cluster'), { ...at, detail: 2 });
+    expect(crumbs().slice(1)).toEqual(['Shop Platform']);
+    expect(store.selection()).toBeNull();
+    // A click of its own, elsewhere, opens as ever.
+    fireEvent.click(card('EKS cluster'), { clientX: 400, clientY: 300, detail: 1 });
+    await waitFor(() => expect(crumbs().slice(1)).toEqual(['Shop Platform', 'EKS cluster']));
+  });
+
   const path: { click: string; shows: string; crumbs: string[] }[] = [
     { click: 'Shop Platform', shows: 'EKS cluster', crumbs: ['Shop Platform'] },
     { click: 'EKS cluster', shows: 'Orders service', crumbs: ['Shop Platform', 'EKS cluster'] },
