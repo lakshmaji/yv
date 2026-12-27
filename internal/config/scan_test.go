@@ -428,6 +428,26 @@ func TestValidateScannedBounds(t *testing.T) {
 			t.Error("expected a rejection")
 		}
 	})
+	// The spec promises hex: anything else would go into a style attribute.
+	t.Run("label colours", func(t *testing.T) {
+		tests := []struct {
+			name, color string
+			wantErr     bool
+		}{
+			{name: "hex, trimmed", color: " #1f6feb "},
+			{name: "a url", color: "url(https://example.com/x.png)", wantErr: true},
+			{name: "a named colour", color: "red", wantErr: true},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				p := models.Project{ID: "p", LabelBgColor: tc.color, Commands: []models.CommandConfig{{ID: "c1", Command: "make"}}}
+				_, err := validateScanned(&p, "/tmp")
+				if tc.wantErr != (err != nil) {
+					t.Errorf("err = %v, want error %v", err, tc.wantErr)
+				}
+			})
+		}
+	})
 	t.Run("description bounds", func(t *testing.T) {
 		tests := []struct {
 			name    string

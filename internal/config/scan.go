@@ -234,6 +234,10 @@ func validateScanned(p *models.Project, dir string) (int, error) {
 	if p.WorkingDir = strings.TrimSpace(p.WorkingDir); p.WorkingDir == "" {
 		p.WorkingDir = dir
 	}
+	p.LabelBgColor, p.LabelTxColor = strings.TrimSpace(p.LabelBgColor), strings.TrimSpace(p.LabelTxColor)
+	if err := checkLabelColors(*p); err != nil {
+		return 0, err
+	}
 
 	if len(p.Commands) > maxCommandsPerProject {
 		return 0, fmt.Errorf("%d commands, more than the %d allowed", len(p.Commands), maxCommandsPerProject)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -233,7 +234,8 @@ func (s *Store) ImportProjects(ctx context.Context) (string, error) {
 
 // ImportProjectsFromSlice merges projects into the stored config by ID: a
 // project with an unseen ID is appended, one whose ID already exists is skipped
-// rather than overwritten. Returns a human-readable summary.
+// rather than overwritten, and one that fails checkImported is refused. Returns
+// a human-readable summary.
 //
 // Separate from ImportProjects because the merge is also the landing point for
 // projects arriving over the network from another device — one implementation
@@ -260,8 +262,13 @@ func (s *Store) importSlice(incoming []models.Project, source string) (string, e
 
 	added, skipped := 0, 0
 	var records []models.ImportRecord
+	var refused []string
 	for _, p := range incoming {
-		if p.ID == "" || seen[p.ID] {
+		if err := checkImported(p); err != nil {
+			refused = append(refused, fmt.Sprintf("%q (%v)", p.Name, err))
+			continue
+		}
+		if seen[p.ID] {
 			skipped++
 			continue
 		}
@@ -287,10 +294,14 @@ func (s *Store) importSlice(incoming []models.Project, source string) (string, e
 	}
 	appendImports(records)
 
+	summary := fmt.Sprintf("Imported %d project(s)", added)
 	if skipped > 0 {
-		return fmt.Sprintf("Imported %d project(s), skipped %d (already exist)", added, skipped), nil
+		summary += fmt.Sprintf(", skipped %d (already exist)", skipped)
 	}
-	return fmt.Sprintf("Imported %d project(s)", added), nil
+	if len(refused) > 0 {
+		summary += ", refused " + strings.Join(refused, ", ")
+	}
+	return summary, nil
 }
 
 // ImportProject opens a file dialog and imports exactly one project from JSON or YAML.
@@ -316,6 +327,9 @@ func (s *Store) ImportProject(ctx context.Context) (string, error) {
 	p, err := unmarshalOneProject(data)
 	if err != nil {
 		return "", fmt.Errorf("parse: %w", err)
+	}
+	if err := checkImported(p); err != nil {
+		return "", fmt.Errorf("project %q: %w", p.Name, err)
 	}
 
 	// The lock is taken here, not around the dialog: a file picker sitting open

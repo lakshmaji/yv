@@ -68,3 +68,21 @@ describe('the new project form', () => {
     expect(document.getElementById('new-project-form') !== null).toBe(open);
   });
 });
+
+describe('a project colour', () => {
+  // It is written into style attributes, where url() would reach the network.
+  it('is drawn only when it is a hex colour', () => {
+    setProjects([
+      { id: 'a', name: 'ok', workingDir: '/', groups: [], commands: [], labelBgColor: '#16a34a' },
+      { id: 'b', name: 'bad', workingDir: '/', groups: [], commands: [], labelBgColor: 'url(https://example.com/x.png)' },
+    ]);
+    render(() => <Sidebar onResize={() => {}} />);
+    const styles = [...document.querySelectorAll<HTMLElement>('.project-item')]
+      .map((item) => [...item.querySelectorAll<HTMLElement>('.project-avatar, .project-dot, .project-name')]
+        .map((el) => el.style.background));
+    expect(styles).toEqual([
+      ['rgb(22, 163, 74)', 'rgb(22, 163, 74)', 'rgb(22, 163, 74)'],
+      ['', '', ''],
+    ]);
+  });
+});

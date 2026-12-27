@@ -103,8 +103,8 @@ shortcuts:
 | `groupPaths` | map of group → path | no | — | Per-group working directory override. |
 | `commands` | list of [Command](#command) | **yes** | — | At least one usable entry. Max 500. |
 | `shortcuts` | list of [Shortcut](#shortcut) | no | — | Runs several commands in order. |
-| `labelBgColor` | string | no | theme | `#rgb` or `#rrggbb`. |
-| `labelTxColor` | string | no | theme | `#rgb` or `#rrggbb`. |
+| `labelBgColor` | string | no | theme | `#rgb` or `#rrggbb`; anything else rejects the file. |
+| `labelTxColor` | string | no | theme | `#rgb` or `#rrggbb`; anything else rejects the file. |
 
 ### Command
 

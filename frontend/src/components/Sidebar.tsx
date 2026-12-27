@@ -14,6 +14,7 @@ import { go } from '../wails';
 import { uid } from '../lib/utils';
 import { notify } from '../lib/notify';
 import { dashboardKeys, withMod } from '../lib/platform';
+import { isValidColor } from '../lib/envColors';
 import ResizeHandle from './ResizeHandle';
 import { sidebarWidth, setSidebarWidth } from '../store';
 
@@ -195,18 +196,23 @@ export default function Sidebar(props: SidebarProps) {
             const rc = (): number => projectRunningCount(p.id);
             const initials = (): string => p.name.slice(0, 2).toUpperCase();
 
-            const hasColor = (): boolean => !!(p.labelBgColor || p.labelTxColor);
-            const dotStyle = () => p.labelBgColor ? { background: p.labelBgColor } : {};
+            // Older data was never checked, and these go into style attributes.
+            const bg = () => (isValidColor(p.labelBgColor) ? p.labelBgColor : undefined);
+            const tx = () => (isValidColor(p.labelTxColor) ? p.labelTxColor : undefined);
+            const hasColor = (): boolean => !!(bg() || tx());
+            const dotStyle = () => (bg() ? { background: bg() } : {});
             const avatarStyle = () => {
               const s: Record<string, string> = {};
-              if (p.labelBgColor) { s['background'] = p.labelBgColor; s['border-color'] = p.labelBgColor; }
-              if (p.labelTxColor) s['color'] = p.labelTxColor;
+              const [b, t] = [bg(), tx()];
+              if (b) { s['background'] = b; s['border-color'] = b; }
+              if (t) s['color'] = t;
               return s;
             };
             const nameStyle = () => {
               const s: Record<string, string> = {};
-              if (p.labelBgColor) s['background'] = p.labelBgColor;
-              if (p.labelTxColor) s['color'] = p.labelTxColor;
+              const [b, t] = [bg(), tx()];
+              if (b) s['background'] = b;
+              if (t) s['color'] = t;
               return s;
             };
 
