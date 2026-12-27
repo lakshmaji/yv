@@ -220,6 +220,27 @@ describe('card actions', () => {
     await waitFor(() => expect([...cards()].sort()).toEqual([...want].sort()));
   });
 
+  // A longer name could not be exported.
+  it('every box that names a project, folder or board stops at what a board file holds', async () => {
+    const limit = (label: string) => screen.getByLabelText<HTMLInputElement>(label).maxLength;
+    const drop = (label: string) => fireEvent.keyDown(screen.getByLabelText(label), { key: 'Escape' });
+    click('Create project');
+    expect(limit('Project name')).toBe(512);
+    drop('Project name');
+    await payments();
+    click('New board');
+    expect(limit('Board name')).toBe(512);
+    drop('Board name');
+    clickCard('checkout', 'Rename checkout');
+    expect(limit('New folder name')).toBe(512);
+    drop('New folder name');
+    clickCard('Shop on AWS', 'Rename Shop on AWS');
+    expect(limit('New board name')).toBe(512);
+    drop('New board name');
+    fireEvent.click(tree().getByRole('button', { name: 'Rename Shop on AWS' }));
+    expect(limit('New board name')).toBe(512);
+  });
+
   it('moves a board into another folder', async () => {
     await payments();
     clickCard('Shop on AWS', 'Move Shop on AWS');

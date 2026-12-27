@@ -4,6 +4,7 @@ import type { Board } from '../../types';
 import type { Folder } from '../db/folders';
 import type { BoardSummary } from '../db/repo';
 import { contentsLabel, contentsOf, subtree } from '../library/tree';
+import { MAX_FIELD } from '../model/limits';
 import { sampleBoard, SAMPLES, type SampleId } from '../sample';
 import { useBoard } from './context';
 import FolderIcon from './FolderIcon';
@@ -68,7 +69,7 @@ export function FolderCard(p: CardProps & { folder: Folder; onMove: () => void }
           when={p.renaming}
           fallback={<button class="card-name" onClick={open}><FolderIcon /><span>{p.folder.name}</span></button>}
         >
-          <RenameField class="board-rename-input" name={p.folder.name} label="New folder name" onDone={p.onRenamed} />
+          <RenameField class="board-rename-input" name={p.folder.name} label="New folder name" maxLength={MAX_FIELD} onDone={p.onRenamed} />
         </Show>
         <span class="card-meta">{meta()}</span>
       </div>
@@ -88,7 +89,7 @@ export function BoardCard(p: CardProps & { board: BoardSummary; onMove: () => vo
       </button>
       <div class="card-body">
         <Show when={p.renaming} fallback={<button class="card-name" onClick={open}><span>{p.board.name}</span></button>}>
-          <RenameField class="board-rename-input" name={p.board.name} label="New board name" onDone={p.onRenamed} />
+          <RenameField class="board-rename-input" name={p.board.name} label="New board name" maxLength={MAX_FIELD} onDone={p.onRenamed} />
         </Show>
         <span class="card-meta">{p.board.elementCount} element{p.board.elementCount === 1 ? '' : 's'}</span>
       </div>

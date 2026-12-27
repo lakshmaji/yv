@@ -10,7 +10,7 @@ import type { EditOp } from '../model/edits';
 import { newId } from '../model/ids';
 import { sampleBoard, SAMPLES, type SampleId } from '../sample';
 import type { BoardBridge, Notice } from '../store';
-import { boardsIn, freeName } from './tree';
+import { boardsIn, copyName } from './tree';
 
 export interface BoardLibraryDeps {
   db: PGliteInterface;
@@ -72,7 +72,7 @@ export function createBoardLibrary(deps: BoardLibraryDeps) {
     let fresh = b;
     if (taken.has(b.id)) {
       const names = new Set(boardsIn(await repo.listBoards(db), folderId).map((x) => x.name));
-      fresh = { ...b, id: newId(b.id, taken), name: names.has(b.name) ? freeName(`${b.name} (copy)`, names) : b.name };
+      fresh = { ...b, id: newId(b.id, taken), name: names.has(b.name) ? copyName(b.name, names) : b.name };
     }
     await repo.insertBoard(db, fresh, folderId);
     persister.schedule();

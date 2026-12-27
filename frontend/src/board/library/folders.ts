@@ -8,7 +8,7 @@ import * as sql from '../db/folders';
 import type { Persister } from '../db/persist';
 import type { BoardSummary } from '../db/repo';
 import { newId } from '../model/ids';
-import { boardsIn, folderDestinations, folderNames, freeName, planFolderCopy, subtree } from './tree';
+import { boardsIn, copyName, folderDestinations, folderNames, freeName, planFolderCopy, subtree } from './tree';
 
 export interface FolderLibraryDeps {
   db: PGliteInterface;
@@ -108,7 +108,7 @@ export function createFolderLibrary({ db, persister, boards, refreshBoards, boar
     if (!source) return fail(`board ${id} no longer exists`);
     const copy = newId(source.name, new Set(boards().map((b) => b.id)));
     const taken = new Set(boardsIn(boards(), source.folderId).map((b) => b.name));
-    const name = freeName(`${source.name} (copy)`, taken);
+    const name = copyName(source.name, taken);
     await sql.copyInto(db, { folders: [], boards: [{ from: id, id: copy, name, folderId: source.folderId }] });
     await changed();
     return copy;

@@ -4,6 +4,7 @@ import { createSignal, For, Show } from 'solid-js';
 import type { Folder } from '../db/folders';
 import type { BoardSummary } from '../db/repo';
 import { boardsIn, childFolders, folderPath } from '../library/tree';
+import { MAX_FIELD } from '../model/limits';
 import { useBoard } from './context';
 import FolderIcon from './FolderIcon';
 import NameForm from './NameForm';
@@ -61,6 +62,7 @@ export default function ProjectTree() {
           class="board-rename-input"
           name={shownName(p.board)}
           label="New board name"
+          maxLength={MAX_FIELD}
           onDone={(next) => {
             setRenaming(null);
             if (next) void s.rename(p.board.id, next);
