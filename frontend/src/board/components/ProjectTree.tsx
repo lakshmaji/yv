@@ -8,7 +8,7 @@ import { useBoard } from './context';
 import FolderIcon from './FolderIcon';
 import NameForm from './NameForm';
 import { BOARD_GOES, DeleteDialog } from './ProjectDialogs';
-import RenameField from './RenameField';
+import RenameField from '../../components/RenameField';
 
 const indent = (depth: number, extra = 0) => ({ 'padding-left': `${6 + depth * 14 + extra}px` });
 /** Lines a board inside a folder up with the folder icons beside it, past their carets. */
@@ -58,6 +58,7 @@ export default function ProjectTree() {
         }
       >
         <RenameField
+          class="board-rename-input"
           name={shownName(p.board)}
           label="New board name"
           onDone={(next) => {

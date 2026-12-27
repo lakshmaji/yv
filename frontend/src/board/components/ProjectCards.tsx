@@ -7,7 +7,7 @@ import { contentsLabel, contentsOf, subtree } from '../library/tree';
 import { sampleBoard, SAMPLES, type SampleId } from '../sample';
 import { useBoard } from './context';
 import FolderIcon from './FolderIcon';
-import RenameField from './RenameField';
+import RenameField from '../../components/RenameField';
 import Thumbnail from './Thumbnail';
 
 /** The stored board behind a card, read once the card shows. */
@@ -68,7 +68,7 @@ export function FolderCard(p: CardProps & { folder: Folder; onMove: () => void }
           when={p.renaming}
           fallback={<button class="card-name" onClick={open}><FolderIcon /><span>{p.folder.name}</span></button>}
         >
-          <RenameField name={p.folder.name} label="New folder name" onDone={p.onRenamed} />
+          <RenameField class="board-rename-input" name={p.folder.name} label="New folder name" onDone={p.onRenamed} />
         </Show>
         <span class="card-meta">{meta()}</span>
       </div>
@@ -88,7 +88,7 @@ export function BoardCard(p: CardProps & { board: BoardSummary; onMove: () => vo
       </button>
       <div class="card-body">
         <Show when={p.renaming} fallback={<button class="card-name" onClick={open}><span>{p.board.name}</span></button>}>
-          <RenameField name={p.board.name} label="New board name" onDone={p.onRenamed} />
+          <RenameField class="board-rename-input" name={p.board.name} label="New board name" onDone={p.onRenamed} />
         </Show>
         <span class="card-meta">{p.board.elementCount} element{p.board.elementCount === 1 ? '' : 's'}</span>
       </div>
