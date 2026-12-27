@@ -85,6 +85,7 @@ type Release struct {
 type Updater struct {
 	current string
 	client  *http.Client
+	stall   time.Duration // how long a download may hear nothing
 }
 
 // New builds an updater for a binary reporting the given version. Pass
@@ -94,6 +95,7 @@ func New(currentVersion string) *Updater {
 	return &Updater{
 		current: currentVersion,
 		client:  &http.Client{Timeout: metadataTimeout},
+		stall:   stallTimeout,
 	}
 }
 

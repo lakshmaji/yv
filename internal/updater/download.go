@@ -24,6 +24,7 @@ const (
 	// A download has no overall timeout — a large artifact on a slow connection
 	// is not a failure. What is bounded is silence: stallTimeout without a single
 	// byte arriving means the far end is gone, whatever the connection says.
+	// Each Updater carries it, so a test need not wait a minute.
 	stallTimeout = 60 * time.Second
 
 	// Nothing published is anywhere near this. It exists so that a wrong URL
@@ -135,7 +136,20 @@ func verifyArtifact(rel *Release, hash string, size int64) error {
 
 // streamTo writes the body to path while hashing it, and returns the hex digest
 // and the byte count.
-func (u *Updater) streamTo(ctx context.Context, rel *Release, path string, onProgress func(Progress)) (string, int64, error) {
+func (u *Updater) streamTo(ctx context.Context, rel *Release, path string, onProgress func(Progress)) (_ string, _ int64, err error) {
+	// A connection that goes quiet blocks the read for ever, so silence is
+	// timed from outside it, and cancels the request.
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	stalled := fmt.Errorf("the download stalled for %s", u.stall)
+	quiet := time.AfterFunc(u.stall, func() { cancel(stalled) })
+	defer quiet.Stop()
+	defer func() {
+		if err != nil && errors.Is(context.Cause(ctx), stalled) {
+			err = stalled
+		}
+	}()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rel.DownloadURL, nil)
 	if err != nil {
 		return "", 0, err
@@ -167,7 +181,8 @@ func (u *Updater) streamTo(ctx context.Context, rel *Release, path string, onPro
 	}
 
 	h := sha256.New()
-	written, err := copyWithProgress(ctx, io.MultiWriter(f, h), resp.Body, total, onProgress)
+	body := &heard{r: resp.Body, on: func() { quiet.Reset(u.stall) }}
+	written, err := copyWithProgress(ctx, io.MultiWriter(f, h), body, total, onProgress)
 	if err != nil {
 		return "", 0, err
 	}
@@ -178,18 +193,26 @@ func (u *Updater) streamTo(ctx context.Context, rel *Release, path string, onPro
 	return hex.EncodeToString(h.Sum(nil)), written, nil
 }
 
-// copyWithProgress is io.Copy with three additions: cancellation, a stall
-// deadline, and throttled progress.
-//
-// Written out rather than using io.Copy with a wrapping reader because the
-// cancellation check belongs between chunks, where it can stop promptly, and a
-// reader wrapper would only see it on the next read — which on a dead connection
-// is exactly the read that never returns.
+// heard calls on for every read that brought data.
+type heard struct {
+	r  io.Reader
+	on func()
+}
+
+func (h *heard) Read(p []byte) (int, error) {
+	n, err := h.r.Read(p)
+	if n > 0 {
+		h.on()
+	}
+	return n, err
+}
+
+// copyWithProgress is io.Copy with cancellation, a size limit and throttled
+// progress.
 func copyWithProgress(ctx context.Context, dst io.Writer, src io.Reader, total int64, onProgress func(Progress)) (int64, error) {
 	buf := make([]byte, 32*1024)
 	var written int64
 	lastReport := time.Now()
-	lastData := time.Now()
 
 	report := func() {
 		if onProgress != nil {
@@ -204,7 +227,6 @@ func copyWithProgress(ctx context.Context, dst io.Writer, src io.Reader, total i
 
 		n, readErr := src.Read(buf)
 		if n > 0 {
-			lastData = time.Now()
 			if written+int64(n) > maxArtifactBytes {
 				return written, fmt.Errorf("the download exceeded %d bytes and was stopped", int64(maxArtifactBytes))
 			}
@@ -225,9 +247,6 @@ func copyWithProgress(ctx context.Context, dst io.Writer, src io.Reader, total i
 		}
 		if readErr != nil {
 			return written, fmt.Errorf("the download was interrupted: %w", readErr)
-		}
-		if n == 0 && time.Since(lastData) > stallTimeout {
-			return written, fmt.Errorf("the download stalled for %s", stallTimeout)
 		}
 	}
 }
