@@ -96,6 +96,13 @@ func (a *App) DownloadUpdate() string {
 // value is therefore always a failure, which is why the state is published
 // before anything irreversible starts.
 func (a *App) RestartToUpdate() string {
+	// Claimed for the whole install: a second press would move the new app
+	// aside while the first was putting it there.
+	if !a.upd.begin() {
+		return "error: an update is already in progress"
+	}
+	defer a.upd.end()
+
 	s := a.upd.session
 	s.mu.Lock()
 	artifact, version := s.pending, s.pendingVersion
@@ -125,7 +132,7 @@ func (a *App) RestartToUpdate() string {
 		}
 	}
 
-	if err := a.upd.Apply(a.getCtx(), artifact); err != nil {
+	if err := a.upd.install.Apply(a.getCtx(), artifact); err != nil {
 		s.mu.Lock()
 		s.applying = false
 		s.mu.Unlock()
@@ -139,18 +146,24 @@ func (a *App) RestartToUpdate() string {
 
 	// Past this point the new version is installed and the old one is gone, so
 	// there is no state worth preserving and every failure below is about
-	// getting the user back into an app that already exists.
+	// getting the user back into an app that already exists. Quitting is safe
+	// again, and the restart depends on it: the close handler refuses while
+	// applying is set, and the relaunch waits for this process to exit.
+	s.mu.Lock()
+	s.applying, s.pending = false, ""
+	s.mu.Unlock()
+
 	a.StopAllCommands()
 	a.closeMetrics()
 	a.StopDiscovery()
 
-	if err := a.upd.Relaunch(); err != nil {
-		s.mu.Lock()
-		s.applying = false
-		s.mu.Unlock()
-		return "error: yv was updated but could not restart itself — open it again: " + err.Error()
+	if err := a.upd.install.Relaunch(); err != nil {
+		message := "yv was updated but could not restart itself — quit and open it again: " + err.Error()
+		// Published too: the dialog shows states, not what a button returned.
+		a.publishUpdate(models.UpdateState{Status: models.UpdateFailed, Version: version, Message: message})
+		return "error: " + message
 	}
-	wailsRuntime.Quit(a.getCtx())
+	a.upd.quit(a.getCtx())
 	return "ok"
 }
 
@@ -380,12 +393,25 @@ func (a *App) publishUpdate(state models.UpdateState) {
 type appUpdater struct {
 	*updater.Updater
 	session *updateSession
+	// install and quit are fields so a test can restart without replacing the
+	// test binary.
+	install installer
+	quit    func(context.Context)
+}
+
+// installer is the part of the updater that replaces this install.
+type installer interface {
+	Apply(ctx context.Context, artifact string) error
+	Relaunch() error
 }
 
 func newAppUpdater(version string) *appUpdater {
+	u := updater.New(version)
 	return &appUpdater{
-		Updater: updater.New(version),
+		Updater: u,
 		session: &updateSession{state: models.UpdateState{Status: models.UpdateIdle, Current: version}},
+		install: u,
+		quit:    wailsRuntime.Quit,
 	}
 }
 

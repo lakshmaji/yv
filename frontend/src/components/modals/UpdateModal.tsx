@@ -1,4 +1,4 @@
-import { Show, createMemo } from 'solid-js';
+import { Show, createMemo, createSignal } from 'solid-js';
 import {
   updateModalOpen,
   setUpdateModalOpen,
@@ -25,6 +25,18 @@ export default function UpdateModal() {
 
   function close() {
     setUpdateModalOpen(false);
+  }
+
+  // Installing takes a while and publishes nothing until it is over; a
+  // failure arrives as a state of its own.
+  const [installing, setInstalling] = createSignal(false);
+  async function restart() {
+    setInstalling(true);
+    try {
+      await go.RestartToUpdate();
+    } finally {
+      setInstalling(false);
+    }
   }
 
   function handleOverlayClick(e: MouseEvent) {
@@ -128,8 +140,8 @@ export default function UpdateModal() {
             </Show>
 
             <Show when={state().status === 'ready'}>
-              <button class="btn-primary" onClick={() => go.RestartToUpdate()}>
-                Restart now
+              <button class="btn-primary" disabled={installing()} onClick={() => void restart()}>
+                {installing() ? 'Installing…' : 'Restart now'}
               </button>
             </Show>
 
