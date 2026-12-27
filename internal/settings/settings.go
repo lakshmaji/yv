@@ -257,10 +257,15 @@ func Normalize(in models.Settings) models.Settings {
 	out.DroneCrashClip = strings.TrimSpace(out.DroneCrashClip)
 
 	out.ScanDir = strings.TrimSpace(out.ScanDir)
-	if out.ScanInterval < 0 || out.ScanDir == "" {
+	switch {
+	case out.ScanInterval <= 0 || out.ScanDir == "":
 		// An interval with no folder to scan is not a setting, it is a timer
 		// with nothing to do.
 		out.ScanInterval = 0
+	default:
+		// Save refuses these, but a hand-edited file must not rescan without
+		// pause, nor overflow the timer's duration.
+		out.ScanInterval = min(max(out.ScanInterval, MinScanInterval), MaxScanInterval)
 	}
 	return out
 }

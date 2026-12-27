@@ -537,6 +537,19 @@ func TestNormalizeScanSettings(t *testing.T) {
 			wantInterval: 0,
 		},
 		{
+			name:         "a hand-edited interval below the floor is raised to it",
+			in:           models.Settings{ScanDir: "/tmp", ScanInterval: 1},
+			wantDir:      "/tmp",
+			wantInterval: 15,
+		},
+		{
+			// 2e11 minutes overflows time.Duration into a negative wait.
+			name:         "a hand-edited interval past the ceiling is lowered to it",
+			in:           models.Settings{ScanDir: "/tmp", ScanInterval: 200_000_000_000},
+			wantDir:      "/tmp",
+			wantInterval: 10080,
+		},
+		{
 			name:         "the zero value is scanning off",
 			in:           models.Settings{},
 			wantDir:      "",
