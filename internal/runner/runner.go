@@ -90,8 +90,9 @@ func (r *Runner) GetProcessSnapshot() []models.ProcessEntry {
 	r.cmdMetaMu.Lock()
 	for i := range entries {
 		if m, ok := r.cmdMeta[entries[i].Key]; ok {
+			// A command without a label goes by its id, not its key.
 			if m.CmdID != "" {
-				entries[i].CmdID = m.CmdID
+				entries[i].CmdID, entries[i].Label = m.CmdID, m.CmdID
 			}
 			if m.Label != "" {
 				entries[i].Label = m.Label

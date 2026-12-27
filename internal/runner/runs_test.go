@@ -112,8 +112,9 @@ func TestTheSameCommandIDInTwoProjectsIsTwoRuns(t *testing.T) {
 	if want := []string{"docs\x1fup", "shop\x1fup"}; !slices.Equal(running, want) {
 		t.Fatalf("running = %q, want %q", running, want)
 	}
+	// Neither has a label, so each goes by its command id.
 	for _, entry := range r.GetProcessSnapshot() {
-		if entry.CmdID != "up" || entry.Key != entry.ProjectID+"\x1fup" {
+		if entry.CmdID != "up" || entry.Label != "up" || entry.Key != entry.ProjectID+"\x1fup" {
 			t.Errorf("entry = %+v, want command up keyed by its project", entry)
 		}
 	}
