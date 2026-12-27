@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -74,6 +75,35 @@ func TestAFailedLineEndsTheRun(t *testing.T) {
 			_, err := os.Stat(filepath.Join(dir, "next"))
 			if got := err == nil; got != tc.wantNext {
 				t.Errorf("%q: the next line ran = %v, want %v", tc.command, got, tc.wantNext)
+			}
+		})
+	}
+}
+
+func TestAFailedLineEndsAPostCommand(t *testing.T) {
+	tests := []struct {
+		name     string
+		command  string
+		wantCode int
+		wantNext bool // whether what follows the first step ran
+	}{
+		{name: "a failed line", command: "false\ntouch next", wantCode: 1},
+		{name: "a failed step on one line", command: "false; touch next", wantCode: 1},
+		{name: "every line succeeding", command: "true\ntouch next", wantNext: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			posts := []models.PostCommand{{Command: tc.command}}
+
+			got := NewRunner().runPostCommands(context.Background(), "c", posts, dir, []string{"PATH=/usr/bin:/bin"}, func(string) {})
+
+			if got.ExitCode != tc.wantCode {
+				t.Errorf("%q: exit = %d, want %d", tc.command, got.ExitCode, tc.wantCode)
+			}
+			_, err := os.Stat(filepath.Join(dir, "next"))
+			if ran := err == nil; ran != tc.wantNext {
+				t.Errorf("%q: what follows ran = %v, want %v", tc.command, ran, tc.wantNext)
 			}
 		})
 	}

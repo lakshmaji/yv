@@ -124,7 +124,7 @@ shortcuts:
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `command` | string | **yes** | — | The shell command. |
+| `command` | string | **yes** | — | The shell command. It runs under `set -e`, like the command itself. |
 | `timeout` | int | no | `120` | Seconds. |
 
 ### Shortcut

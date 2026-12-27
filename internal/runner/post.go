@@ -27,7 +27,7 @@ func (r *Runner) runPostCommands(ctx context.Context, key string, posts []models
 		emit(fmt.Sprintf("[POST] %d/%d: %s", i+1, len(posts), post.Command))
 
 		tCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSec)*time.Second)
-		exitCode, err := r.runShellCommand(tCtx, key+":post", post.Command, workDir, environ, emit)
+		exitCode, err := r.runShellCommand(tCtx, key+":post", shellScript(nil, post.Command), workDir, environ, emit)
 		timedOut := tCtx.Err() == context.DeadlineExceeded
 		cancel()
 
