@@ -219,7 +219,7 @@ func (a *App) GetImportHistory(limit int) []models.ImportRecord {
 
 // GetEnvironments returns every environment defined for a project, plus the
 // active one. Values are included so the frontend can display and edit them.
-func (a *App) GetEnvironments(projectID string) models.ProjectEnvs {
+func (a *App) GetEnvironments(projectID string) (models.ProjectEnvs, error) {
 	return a.envs.Get(projectID)
 }
 

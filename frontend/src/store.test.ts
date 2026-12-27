@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dashError, dashLoading, loadDashboard, loadProjectEnvs, metricsResult, projectEnvs } from './store';
+import { dismissNotice, notice } from './lib/notify';
 import type { ActivityHeatmap, FrequencyResult, MetricsResult, ProjectEnvs } from './types';
 
 /** Fetchers that answer only when told to. */
@@ -59,5 +60,17 @@ describe('loadProjectEnvs', () => {
     release();
     await first;
     expect(projectEnvs()).toEqual(envs('b'));
+  });
+
+  // Commands run without an environment then, which looks like none was ever
+  // set up.
+  it('says once why the environments cannot be read', async () => {
+    const broken = async () => { throw '/cfg/environments.json cannot be read'; };
+    await loadProjectEnvs('a', broken);
+    expect(notice()).toBe('Could not load environments: /cfg/environments.json cannot be read');
+    dismissNotice();
+    await loadProjectEnvs('b', broken);
+    expect(notice()).toBeUndefined();
+    expect(projectEnvs()).toEqual({ environments: [], activeId: '' });
   });
 });

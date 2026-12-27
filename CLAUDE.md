@@ -422,6 +422,9 @@ namespace. A new bound type needs an alias there and a mirror in
 - Secrets live in `environments.json` (mode 0600), deliberately a separate file
   from `projects.json` so no export, share or committed `yv.yaml` can carry them.
   Deleting a project deletes its environments.
+- A `projects.json` or `environments.json` that cannot be read is never written
+  over: loading returns the error and every writer loads first. Treating it as
+  empty once replaced every project with a sample on the next save.
 - New `models.Settings` fields keep zero-value-means-default — which is why the
   field that persists is `SoundMuted` rather than a sound-enabled flag, and why
   an empty `ScanDir` means scanning is off. Upgrading must never start walking

@@ -21,6 +21,7 @@ import type {
   ScanHit,
 } from './types';
 import { variantById } from './lib/drone';
+import { notify } from './lib/notify';
 
 const DEFAULT_CMD_STATE: CmdState = {
   lines: [], collapsed: true, exitCode: null, stopped: false, running: false, trimmedCount: 0,
@@ -368,6 +369,7 @@ const activeEnv = createMemo(() => {
 const activeEnvVarCount = createMemo(() => activeEnv()?.vars?.length || 0);
 
 let envTicket = 0;
+let envProblem = '';
 
 /** Loads the environments of a project into the store (empty on failure). */
 async function loadProjectEnvs(projectId: string | null, fetch: (id: string) => Promise<ProjectEnvs>) {
@@ -380,8 +382,13 @@ async function loadProjectEnvs(projectId: string | null, fetch: (id: string) => 
   if (!projectId) return show();
   try {
     show(await fetch(projectId));
-  } catch {
+  } catch (err) {
     show();
+    // Commands run without an environment then, which is worth saying once.
+    if (String(err) !== envProblem) {
+      envProblem = String(err);
+      notify('Could not load environments: ' + envProblem);
+    }
   }
 }
 
