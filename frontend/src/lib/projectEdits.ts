@@ -4,7 +4,7 @@
 import { produce, reconcile } from 'solid-js/store';
 import { cmdState, projects, setProjects } from '../store';
 import { go } from '../wails';
-import type { Project, Shortcut } from '../types';
+import type { CommandConfig, Project, Shortcut } from '../types';
 
 /**
  * Applies an edit to one project and saves. A failed save is reported and the
@@ -59,6 +59,14 @@ export function deleteGroup(projectId: string, group: string): Promise<boolean> 
       if (c.group === group) c.group = '';
     }
     if (p.groupPaths) delete p.groupPaths[group];
+  });
+}
+
+/** Writes the command's new fields onto the one with its id. */
+export function saveCommand(projectId: string, command: CommandConfig): Promise<boolean> {
+  return editProject(projectId, (p) => {
+    const target = p.commands.find((c) => c.id === command.id);
+    if (target) Object.assign(target, command);
   });
 }
 

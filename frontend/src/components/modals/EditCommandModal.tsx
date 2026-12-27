@@ -1,6 +1,6 @@
-import { Show, Index, createSignal, createEffect } from 'solid-js';
-import { projects, setProjects, selectedProject, selectedId, editingCmd, setEditingCmd, getCmdState } from '../../store';
-import { deleteCommand } from '../../lib/projectEdits';
+import { Show, Index, createSignal, createEffect, on } from 'solid-js';
+import { selectedProject, editingCmd, setEditingCmd, getCmdState } from '../../store';
+import { deleteCommand, saveCommand } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { applyMarkdownOp, type MarkdownOp } from '../../lib/markdownEditor';
 import type { CommandConfig, PostCommand } from '../../types';
@@ -32,7 +32,9 @@ export default function EditCommandModal() {
     return proj.commands.find(c => c.id === id) || null;
   };
 
-  createEffect(() => {
+  // Loaded when a command is opened, not when it changes underneath: a save
+  // that fails puts the command back, and must not put the form back with it.
+  createEffect(on(editingCmd, () => {
     const c = cmd();
     if (c) {
       setLabel(c.label || '');
@@ -48,7 +50,7 @@ export default function EditCommandModal() {
           : []
       );
     }
-  });
+  }));
 
   function close() {
     setConfirmingDelete(false);
@@ -61,17 +63,14 @@ export default function EditCommandModal() {
 
   async function handleSave() {
     const c = cmd();
-    if (!c) return;
+    const proj = selectedProject();
+    if (!c || !proj) return;
     const l = label().trim();
     const co = command().trim();
     if (!l || !co) return;
 
-    const projIdx = projects.findIndex(p => p.id === selectedId());
-    if (projIdx === -1) return;
-    const cmdIdx = projects[projIdx].commands.findIndex(cm => cm.id === c.id);
-    if (cmdIdx === -1) return;
-
-    setProjects(projIdx, 'commands', cmdIdx, {
+    const saved = await saveCommand(proj.id, {
+      id: c.id,
       label: l,
       group: group().trim(),
       command: co,
@@ -86,13 +85,7 @@ export default function EditCommandModal() {
           timeout: h.timeout ? parseInt(h.timeout, 10) || 0 : 0,
         })),
     });
-
-    const result = await go.SaveProjects(projects as any);
-    if (result !== 'ok') {
-      alert('Save failed: ' + result);
-      return;
-    }
-    close();
+    if (saved) close();
   }
 
   async function handleDelete() {

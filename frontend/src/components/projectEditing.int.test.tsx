@@ -212,3 +212,23 @@ describe('removing what is running', () => {
     await vi.waitFor(() => expect(go.stopped).toEqual(['c1']));
   });
 });
+
+describe('editing a command', () => {
+  it('keeps the command as it was, and the form as typed, when the save fails', async () => {
+    go.result = 'error: disk full';
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    app();
+    setEditingCmd('c1');
+    const label = () => document.querySelector<HTMLInputElement>('.edit-command-box input')!;
+    fireEvent.input(label(), { target: { value: 'Serve it' } });
+    fireEvent.click(screen.getByText('Save'));
+    await vi.waitFor(() => expect(alert).toHaveBeenCalled());
+    expect(projects[0].commands[0].label).toBe('Serve');
+    expect(label().value).toBe('Serve it');
+
+    go.result = 'ok';
+    fireEvent.click(screen.getByText('Save'));
+    await vi.waitFor(() => expect(document.querySelector('.edit-command-box')).toBeNull());
+    expect(projects[0].commands[0].label).toBe('Serve it');
+  });
+});
