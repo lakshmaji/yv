@@ -61,6 +61,26 @@ describe('copyBox', () => {
     expect(c.relations[0].transforms).toEqual([{ id: 'transform-6', ops: [{ op: 'log' }] }]);
   });
 
+  // A route names what to send to; a copy's must name its own, or it calls
+  // nothing, or picks at random where its weights said otherwise.
+  it('points its routes at its own boxes and connections', () => {
+    const b = fixtureBoard();
+    b.elements.find((e) => e.id === 'api')!.transforms = [{ id: 't', ops: [
+      { op: 'route', args: { to: ['ctrl', 'r-ctrl-repo', 'db'] } },
+      { op: 'route', args: { to: 'repo, db' } },
+      { op: 'route', args: { weights: { ctrl: 3, db: 1 } } },
+    ] }];
+    b.relations.find((r) => r.id === 'r-ctrl-repo')!.transforms = [{ id: 'u', ops: [{ op: 'route', args: { to: ['repo'] } }] }];
+    const c = copyOf(b, 'api');
+    expect(byName(c, 'API (copy)').transforms![0].ops!.map((o) => o.args)).toEqual([
+      { to: ['controller-2', 'controller-2-repository-3-5', 'db'] },
+      { to: 'repository-3, db' },
+      { weights: { 'controller-2': 3, db: 1 } },
+    ]);
+    expect(c.relations[0].transforms![0].ops![0].args).toEqual({ to: ['repository-3'] });
+    expect(b.elements.find((e) => e.id === 'api')!.transforms![0].ops![0].args).toEqual({ to: ['ctrl', 'r-ctrl-repo', 'db'] });
+  });
+
   it('leaves the original as it was', () => {
     const b = rich();
     const before = structuredClone(b);

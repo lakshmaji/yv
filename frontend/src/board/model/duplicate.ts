@@ -1,7 +1,7 @@
 // A second copy of a box: what is inside it and the connections among them,
 // under new ids. Its versions, the workflows that start in it and the
 // connections out of it stay with the original. Pure.
-import type { Board, BoardElement, BoardRelation, Transform } from '../../types';
+import type { Board, BoardElement, BoardRelation, Transform, TransformOp } from '../../types';
 import { must } from './editError';
 import { buildHierarchy, childrenOf, parentOf, subtreeIds } from './hierarchy';
 import { newId } from './ids';
@@ -46,7 +46,8 @@ export function copyBox(b: Board, id: string, at: { x: number; y: number }, make
     return { ...copy, name: copyName(e.name, siblings), x: at.x, y: at.y };
   });
 
-  const relations = b.relations.filter((r) => inside.has(r.from) && inside.has(r.to)).map((r) => {
+  const wires = b.relations.filter((r) => inside.has(r.from) && inside.has(r.to));
+  const relations = wires.map((r) => {
     const from = ids.get(r.from)!;
     const to = ids.get(r.to)!;
     const copy: BoardRelation = { ...structuredClone(r), id: claim(`${from}-${to}`, taken.relations), from, to };
@@ -54,5 +55,23 @@ export function copyBox(b: Board, id: string, at: { x: number; y: number }, make
     return copy;
   });
 
+  // A route names what it sends to. An element's id wins, as it does there.
+  const renamed = new Map([...relations.map((r, i): [string, string] => [wires[i].id, r.id]), ...ids]);
+  for (const t of [...elements, ...relations].flatMap((x) => x.transforms ?? [])) reroute(t.ops ?? [], renamed);
+
   return { id: ids.get(id)!, elements, relations };
+}
+
+/** Points the route ops of a copy at the copy's own boxes and connections. */
+function reroute(ops: TransformOp[], renamed: Map<string, string>): void {
+  const own = (name: unknown) => renamed.get(String(name)) ?? String(name);
+  for (const { op, args } of ops) {
+    if (op !== 'route' || !args) continue;
+    // `to` is a list, or text with commas in it, as the op reads it.
+    if (Array.isArray(args.to)) args.to = args.to.map(own);
+    else if (typeof args.to === 'string') args.to = args.to.split(',').map((s) => own(s.trim())).join(', ');
+    if (args.weights && typeof args.weights === 'object') {
+      args.weights = Object.fromEntries(Object.entries(args.weights).map(([name, weight]) => [own(name), weight]));
+    }
+  }
 }
