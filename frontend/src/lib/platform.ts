@@ -21,6 +21,12 @@ export function shifted(key: string, p: Platform = platform): string {
   return p === 'mac' ? `⇧${key}` : `Shift+${key}`;
 }
 
+// Dashboard is a native menu item, and Ctrl+D is the terminal's end of input:
+// see menu.go.
+export function dashboardKeys(p: Platform = platform): string {
+  return p === 'mac' ? '⌘D' : 'Ctrl+Shift+D';
+}
+
 // Settings and the shortcuts list are native menu items, which Windows binds
 // differently: see menu_keys_windows.go.
 export function settingsKeys(p: Platform = platform): string {

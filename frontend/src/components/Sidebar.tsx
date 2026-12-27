@@ -13,7 +13,7 @@ import {
 import { go } from '../wails';
 import { uid } from '../lib/utils';
 import { notify } from '../lib/notify';
-import { withMod } from '../lib/platform';
+import { dashboardKeys, withMod } from '../lib/platform';
 import ResizeHandle from './ResizeHandle';
 import { sidebarWidth, setSidebarWidth } from '../store';
 
@@ -170,12 +170,12 @@ export default function Sidebar(props: SidebarProps) {
         id="dashboard-trigger"
         type="button"
         classList={{ active: activeView() === 'dashboard' }}
-        title={`Usage metrics across all projects (${withMod('D')})`}
+        title={`Usage metrics across all projects (${dashboardKeys()})`}
         onClick={() => setActiveView('dashboard')}
       >
         <span class="nav-trigger-icon">▤</span>
         <span class="nav-trigger-label">Dashboard</span>
-        <kbd class="nav-trigger-kbd">{withMod('D')}</kbd>
+        <kbd class="nav-trigger-kbd">{dashboardKeys()}</kbd>
       </button>
 
       <button

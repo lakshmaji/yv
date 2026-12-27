@@ -87,6 +87,9 @@ export function shortcutGroups(p: Platform): { title: string; items: Shortcut[] 
   const settings: Shortcut = p === 'windows'
     ? { label: 'Settings', combo: ['Ctrl', 'Shift', 'S'], keys: ['ctrl', 'shift', 's'] }
     : withMod('Settings', ',', ',');
+  const dashboard: Shortcut = mac
+    ? withMod('Dashboard', 'D', 'd')
+    : { label: 'Dashboard', combo: ['Ctrl', 'Shift', 'D'], keys: ['ctrl', 'shift', 'd'] };
   const shortcuts: Shortcut = p === 'windows'
     ? { label: 'Keyboard Shortcuts', combo: ['F1'], keys: ['f1'] }
     : withMod('Keyboard Shortcuts', '/', '/');
@@ -99,7 +102,7 @@ export function shortcutGroups(p: Platform): { title: string; items: Shortcut[] 
         withMod('Open Spotlight Search', 'K', 'k'),
         withMod('Toggle Sidebar', 'B', 'b'),
         withMod('Stop All Commands', '.', '.'),
-        withMod('Dashboard', 'D', 'd'),
+        dashboard,
         settings,
         shortcuts,
         { label: 'Close / Cancel', combo: ['esc'], keys: ['esc'] },

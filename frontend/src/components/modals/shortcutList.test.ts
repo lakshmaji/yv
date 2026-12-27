@@ -14,6 +14,8 @@ describe('the shortcuts list on each platform', () => {
     expect([combo('Open Spotlight Search'), combo('Settings'), combo('Keyboard Shortcuts')])
       .toEqual([search, settings, help]);
     if (p !== 'mac') expect(items.flatMap((i) => i.combo).filter((c) => c === '⌘')).toEqual([]);
+    // A menu takes its key first, so none may be one the terminal needs.
+    expect(items.filter((i) => i.combo.join(' ') === combo('Send EOF'))).toHaveLength(1);
     // Hovering a row lights its keys, so each must be on the drawn keyboard.
     const drawn = new Set(keyRows(p).flat().map((k) => k.code));
     expect(items.flatMap((i) => i.keys).filter((k) => !drawn.has(k))).toEqual([]);

@@ -233,7 +233,7 @@ Keyboard navigation: `↑` / `↓` to move, `↵` to reveal the command in its p
 
 ## Dashboard
 
-`⌘D` opens a dashboard with peak memory, peak CPU, run counts, memory over time, and an activity heatmap showing which commands you actually run.
+`⌘D` (`Ctrl+Shift+D` on Windows and Linux) opens a dashboard with peak memory, peak CPU, run counts, memory over time, and an activity heatmap showing which commands you actually run.
 
 Metrics collection is **off by default**. Turn it on in Settings if you want it.
 
@@ -273,7 +273,7 @@ Environments are always excluded from exports, so a config you share carries no 
 |---|---|
 | `⌘1` / `⌘2` | Commands / Board |
 | `⌘K` or `⌘F` | Open Spotlight search |
-| `⌘D` | Open Dashboard |
+| `⌘D` (`Ctrl+Shift+D` on Windows and Linux) | Open Dashboard |
 | `⌘,` | Open Settings |
 | `⌘/` | Show keyboard shortcuts |
 | `Esc` | Close any modal or Spotlight |
