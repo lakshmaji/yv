@@ -111,7 +111,7 @@
 
 .board-notice { display: flex; gap: 8px; align-items: flex-start; padding: 6px 14px; background: var(--card); border-bottom: 1px solid var(--border); }
 .board-notice.error { color: var(--red); }
-.board-notice ul { margin-left: 16px; flex: 1; }
+.board-notice ul { margin-left: 16px; flex: 1; max-height: 30vh; overflow-y: auto; }
 .board-notice > span { flex: 1; }
 
 .board-welcome { padding: 48px; max-width: 640px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; color: var(--muted); line-height: 1.55; }

@@ -50,6 +50,9 @@ describe('board styles', () => {
     { name: 'its actions show with focus inside', selector: '.card:hover .card-actions, .card:focus-within .card-actions', property: 'opacity', want: '1' },
     // The app tabs float over the middle of the first row.
     { name: 'the crumbs stop short of the app tabs', selector: '.header-trail', property: 'max-width', want: 'calc(50vw - 92px)' },
+    // A board file full of mistakes lists every one, which filled the board.
+    { name: 'a long list of problems stops growing', selector: '.board-notice ul', property: 'max-height', want: '30vh' },
+    { name: 'and scrolls', selector: '.board-notice ul', property: 'overflow-y', want: 'auto' },
     // .icon-btn is muted, and would win over a single class.
     { name: 'a shown panel\'s toggle is not muted', selector: '.icon-btn.panel-toggle', property: 'color', want: 'var(--text)' },
   ];
