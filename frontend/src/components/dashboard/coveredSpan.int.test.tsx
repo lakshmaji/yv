@@ -30,4 +30,12 @@ describe('the activity captions', () => {
     expect(screen.getByText(active)).toBeTruthy();
     expect(document.querySelector('.heat-summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(summary);
   });
+
+  it('count one run and one day as one', () => {
+    const activity = kept(30);
+    activity.days[0].total = 1;
+    activity.days[1].total = 0;
+    render(() => <ActivityHeatmap data={activity} />);
+    expect(document.querySelector('.heat-summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('1 run · 1 active day in the last 30 days');
+  });
 });

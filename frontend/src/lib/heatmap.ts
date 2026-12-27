@@ -2,6 +2,7 @@
 // the part that is easy to get subtly wrong — is covered by tests.
 
 import type { ActivityDay } from '../types';
+import { counted } from './counted';
 
 /**
  * Sequential ramp for the heatmap: a single blue hue stepping monotonically
@@ -143,6 +144,6 @@ export function cellTooltip(cell: HeatCell): string {
   if (day.fail) parts.push(`${day.fail} failed`);
   if (day.stopped) parts.push(`${day.stopped} stopped`);
 
-  const runs = day.total === 1 ? '1 run' : `${day.total} runs`;
+  const runs = counted(day.total, 'run');
   return parts.length > 0 ? `${runs} on ${date} — ${parts.join(', ')}` : `${runs} on ${date}`;
 }

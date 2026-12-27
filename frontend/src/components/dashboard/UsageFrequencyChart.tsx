@@ -1,6 +1,7 @@
 import { onMount, onCleanup, createEffect, createMemo, Show } from 'solid-js';
 import { Chart, type ChartConfiguration, type ScriptableContext } from '../../lib/chartSetup';
 import type { FrequencyResult } from '../../types';
+import { counted } from '../../lib/counted';
 import { toFrequencyChartData } from '../../lib/metricsSeries';
 import {
   baseLineOptions,
@@ -54,7 +55,7 @@ export default function UsageFrequencyChart(props: Props) {
     options.plugins.tooltip.callbacks = {
       label: (item: any) => {
         const n = item.parsed.y ?? 0;
-        return `${item.dataset.label}: ${n} ${n === 1 ? 'run' : 'runs'}`;
+        return `${item.dataset.label}: ${counted(n, 'run')}`;
       },
     };
 
@@ -110,7 +111,7 @@ export default function UsageFrequencyChart(props: Props) {
       <div class="dash-card-header">
         <div class="dash-card-title">{props.title}</div>
         <Show when={props.result}>
-          {(r) => <div class="heat-summary">{r().total} runs in range</div>}
+          {(r) => <div class="heat-summary">{counted(r().total, 'run')} in range</div>}
         </Show>
       </div>
       <div class="chart-canvas-wrap">
