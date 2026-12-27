@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const saved = vi.hoisted(() => {
   const saves: unknown[] = [];
   (window as unknown as { go: unknown }).go = {
-    main: { App: { SaveEnvironments: async (_: string, envs: unknown) => { saves.push(envs); return 'ok'; } } },
+    main: {
+      App: {
+        SaveEnvironments: async (_: string, envs: unknown) => { saves.push(envs); return 'ok'; },
+        // Read back once a save lands.
+        GetEnvironments: async () => ({ environments: [], activeId: '' }),
+      },
+    },
   };
   return saves;
 });

@@ -11,6 +11,7 @@ const calls = vi.hoisted(() => {
       App: new Proxy({}, {
         get: (_, name: string) => async () => {
           made.push(name);
+          if (name === 'GetEnvironments') return { environments: [], activeId: '' };
           return name.startsWith('Get') ? {} : name.startsWith('Load') ? [] : 'ok';
         },
       }),
