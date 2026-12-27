@@ -3,6 +3,7 @@ import { selectedProject, editingCmd, setEditingCmd, getCmdState, rowKey } from 
 import { deleteCommand, saveCommand } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { applyMarkdownOp, type MarkdownOp } from '../../lib/markdownEditor';
+import { commandName } from '../../lib/commandName';
 import type { CommandConfig, PostCommand } from '../../types';
 
 const TOOLBAR_OPS: Array<{ op: MarkdownOp; label: string; title: string }> = [
@@ -24,6 +25,7 @@ export default function EditCommandModal() {
   const [preHooks, setPreHooks] = createSignal<string[]>([]);
   const [postHooks, setPostHooks] = createSignal<{ command: string; timeout: string }[]>([]);
   const [confirmingDelete, setConfirmingDelete] = createSignal(false);
+  const [problem, setProblem] = createSignal('');
 
   const cmd = (): CommandConfig | null => {
     const proj = selectedProject();
@@ -36,6 +38,7 @@ export default function EditCommandModal() {
   // that fails puts the command back, and must not put the form back with it.
   createEffect(on(editingCmd, () => {
     const c = cmd();
+    setProblem('');
     if (c) {
       setLabel(c.label || '');
       setGroup(c.group || '');
@@ -67,7 +70,9 @@ export default function EditCommandModal() {
     if (!c || !proj) return;
     const l = label().trim();
     const co = command().trim();
-    if (!l || !co) return;
+    if (!co) return setProblem('Enter the shell command.');
+    // A yv.yaml command may have no label, and may stay that way.
+    if (!l && c.label) return setProblem('Enter a label.');
 
     const saved = await saveCommand(proj.id, {
       id: c.id,
@@ -245,13 +250,16 @@ export default function EditCommandModal() {
             <Show when={confirmingDelete()}>
               <div class="delete-confirm-row">
                 <span class="delete-confirm-label">
-                  Delete "{cmd()?.label}"?{getCmdState(rowKey(cmd()?.id ?? '')).running && ' It is running and will be stopped.'}
+                  Delete "{cmd() && commandName(cmd()!)}"?{getCmdState(rowKey(cmd()?.id ?? '')).running && ' It is running and will be stopped.'}
                 </span>
                 <button class="btn-cancel" onClick={() => setConfirmingDelete(false)}>Cancel</button>
                 <button class="btn-danger" onClick={handleDelete}>Yes, delete</button>
               </div>
             </Show>
           </div>
+          <Show when={problem()}>
+            <div class="modal-error" role="alert">{problem()}</div>
+          </Show>
           <div class="modal-footer">
             <button class="btn-cancel" onClick={close}>Cancel</button>
             <button class="btn-primary" onClick={handleSave}>Save</button>

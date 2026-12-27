@@ -2,6 +2,7 @@ import { For, createMemo } from 'solid-js';
 import { getShortcutState, setEditingShortcut } from '../store';
 import { runShortcut } from '../lib/commands';
 import { runKey } from '../lib/runKey';
+import { commandName } from '../lib/commandName';
 import { escHtml } from '../lib/utils';
 import type { Shortcut, Project } from '../types';
 
@@ -53,8 +54,8 @@ export default function ShortcutCard(props: ShortcutCardProps) {
               return (
                 <>
                   {idx() > 0 && <span class="sc-arrow">→</span>}
-                  <span class={stepClass()} data-index={idx()} title={cmd()?.label}>
-                    {cmd() ? cmd()!.label : <em class="sc-missing">deleted</em>}
+                  <span class={stepClass()} data-index={idx()} title={cmd() && commandName(cmd()!)}>
+                    {cmd() ? commandName(cmd()!) : <em class="sc-missing">deleted</em>}
                   </span>
                 </>
               );

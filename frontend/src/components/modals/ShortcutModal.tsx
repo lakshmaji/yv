@@ -4,6 +4,7 @@ import { saveShortcut } from '../../lib/projectEdits';
 import { uid } from '../../lib/utils';
 import { notify } from '../../lib/notify';
 import { moveItem, slotAt } from '../../lib/reorder';
+import { commandName } from '../../lib/commandName';
 import type { Shortcut, CommandConfig } from '../../types';
 
 export default function ShortcutModal() {
@@ -150,7 +151,7 @@ export default function ShortcutModal() {
                       checked={item.checked}
                       onChange={() => toggleCmd(item.cmd.id)}
                     />
-                    <span class="sc-cmd-cb-label" title={item.cmd.label}>{item.cmd.label}</span>
+                    <span class="sc-cmd-cb-label" title={commandName(item.cmd)}>{commandName(item.cmd)}</span>
                   </label>
                   <span class="sc-cmd-cb-snippet" title={item.cmd.command}>{item.cmd.command}</span>
                 </div>

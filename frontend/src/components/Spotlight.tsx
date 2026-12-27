@@ -8,6 +8,7 @@ import {
 import { searchAllProjects, hasHooks } from '../lib/search';
 import { runCommand } from '../lib/commands';
 import { runKey } from '../lib/runKey';
+import { commandName } from '../lib/commandName';
 import type { CommandConfig } from '../types';
 import { platform } from '../lib/platform';
 
@@ -139,7 +140,7 @@ export default function Spotlight() {
                   onClick={e => activate(i(), e.metaKey || e.ctrlKey)}
                 >
                   <div class="spotlight-row-main">
-                    <span class="spotlight-row-label">{hit.cmd.label}</span>
+                    <span class="spotlight-row-label">{commandName(hit.cmd)}</span>
                     <span class="spotlight-row-cmd">{hit.cmd.command}</span>
                   </div>
                   <div class="spotlight-row-meta">

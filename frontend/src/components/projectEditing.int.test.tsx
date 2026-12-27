@@ -247,6 +247,41 @@ describe('removing what is running', () => {
   });
 });
 
+// yv.yaml may leave a command's label out. Saving such a command did nothing,
+// without a word.
+describe('a command without a label', () => {
+  const unnamed = () => {
+    const [p, q] = fixture();
+    setProjects([{ ...p, commands: [{ id: 'up', label: '', command: 'docker compose up', group: 'api' }] }, q]);
+    app();
+    setEditingCmd('up');
+  };
+  const field = (placeholder: string) => document.querySelector<HTMLInputElement>(`.modal-box input[placeholder="${placeholder}"]`)!;
+
+  it('goes by its id, and saves as it is', async () => {
+    unnamed();
+    expect(document.querySelector('.cmd-label')?.textContent).toBe('up');
+    fireEvent.input(field('Group'), { target: { value: 'web' } });
+    fireEvent.click(screen.getByText('Save'));
+    await vi.waitFor(() => expect(lastSaved()[0].commands[0]).toMatchObject({ label: '', group: 'web' }));
+  });
+
+  it.each([
+    { name: 'says why an empty command is not saved', id: 'up', placeholder: 'shell command…', message: 'Enter the shell command.' },
+    { name: 'says why a label cannot be cleared', id: 'c1', placeholder: 'Label', message: 'Enter a label.' },
+  ])('$name', async ({ id, placeholder, message }) => {
+    if (id === 'up') unnamed();
+    else {
+      app();
+      setEditingCmd(id);
+    }
+    fireEvent.input(field(placeholder), { target: { value: ' ' } });
+    fireEvent.click(screen.getByText('Save'));
+    expect(screen.getByRole('alert').textContent).toBe(message);
+    expect(go.saved).toEqual([]);
+  });
+});
+
 describe('editing a command', () => {
   it('keeps the command as it was, and the form as typed, when the save fails', async () => {
     go.result = 'error: disk full';

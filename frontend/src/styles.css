@@ -2480,7 +2480,8 @@
     }
     .env-var-add:hover { border-color: var(--accent); color: var(--accent); }
 
-    .env-modal-error {
+    .env-modal-error,
+    .modal-error {
       font-size: 11px;
       color: var(--red);
       background: rgba(248,81,73,0.1);

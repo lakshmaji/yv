@@ -5,6 +5,7 @@ import {
 import { stopRemoved } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { shortenPath } from '../../lib/utils';
+import { commandName } from '../../lib/commandName';
 import { defaultSelection, needsDecision, ordered, usable } from '../../lib/scanList';
 import type { ImportRecord, ScanHit } from '../../types';
 
@@ -255,7 +256,7 @@ export default function ScanModal() {
                         {(cmd) => (
                           <div class="scan-cmd">
                             <div class="scan-cmd-head">
-                              <span class="scan-cmd-label">{cmd.label || cmd.id}</span>
+                              <span class="scan-cmd-label">{commandName(cmd)}</span>
                               <Show when={cmd.group}>
                                 <span class="scan-cmd-group">{cmd.group}</span>
                               </Show>
