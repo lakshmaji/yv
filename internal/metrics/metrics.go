@@ -476,7 +476,7 @@ func (s *Store) Query(req models.MetricsQuery) models.MetricsResult {
 	}
 	records = append(records, s.pendingSamples()...)
 
-	series := Fold(records, q, q.Resolution)
+	series := Fold(records, q, q.Resolution, time.Local)
 	kept, omitted := TopSeries(series, q.MaxSeries)
 	res.Series = kept
 	res.SeriesOmitted = omitted
@@ -539,7 +539,7 @@ func (s *Store) UsageFrequency(req models.MetricsQuery) models.FrequencyResult {
 		return res
 	}
 
-	series := FoldRunFrequency(records, q, q.Resolution)
+	series := FoldRunFrequency(records, q, q.Resolution, time.Local)
 	kept, omitted := TopFrequencySeries(series, q.MaxSeries)
 	res.Series = kept
 	res.SeriesOmitted = omitted

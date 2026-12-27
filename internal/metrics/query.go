@@ -124,7 +124,7 @@ func runMatchesFilter(rec models.RunRecord, req models.MetricsQuery) bool {
 // Unlike the resource fold, absent buckets are filled with an explicit zero:
 // "this command was not run in that window" is real information, and a gap
 // would misread as missing data on a stacked chart.
-func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resolution int) []models.FrequencySeries {
+func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resolution int, loc *time.Location) []models.FrequencySeries {
 	if resolution < minResolution {
 		resolution = minResolution
 	}
@@ -153,7 +153,7 @@ func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resol
 			byKey[key] = sd
 		}
 
-		slot := rec.T - rec.T%int64(resolution)
+		slot := bucketStart(rec.T, resolution, loc)
 		sd.buckets[slot]++
 		sd.total++
 		slotSeen[slot] = true
@@ -254,7 +254,7 @@ type minuteAgg struct {
 //
 // Minutes with no data produce no point, so a chart shows a gap rather than a
 // misleading zero.
-func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int) []models.MetricsSeries {
+func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int, loc *time.Location) []models.MetricsSeries {
 	if resolution < minResolution {
 		resolution = minResolution
 	}
@@ -322,7 +322,7 @@ func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int
 		}
 		buckets := make(map[int64]*bucketAgg, len(sd.minutes))
 		for minute, agg := range sd.minutes {
-			slot := minute - minute%int64(resolution)
+			slot := bucketStart(minute, resolution, loc)
 			b, ok := buckets[slot]
 			if !ok {
 				b = &bucketAgg{}
