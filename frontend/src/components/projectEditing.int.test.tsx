@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+// Editing a project through the runner's own screens, with only Go faked. Runs
+// with Solid's browser build: its server build lets a store be written to
+// directly, which would hide that these edits did nothing in the app.
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Project } from '../types';
+
+const go = vi.hoisted(() => {
+  const saved: unknown[] = [];
+  const fake = {
+    result: 'ok',
+    saved,
+    SaveProjects: async (projects: unknown) => {
+      saved.push(JSON.parse(JSON.stringify(projects)));
+      return fake.result;
+    },
+    PickFolder: async () => '/picked',
+    GetEnvironments: async () => ({ environments: [], activeId: '' }),
+  };
+  (window as unknown as { go: unknown; runtime: unknown }).go = { main: { App: fake } };
+  (window as unknown as { runtime: unknown }).runtime = {};
+  return fake;
+});
+
+import { setProjects, setSelectedGroup, setSelectedId } from '../store';
+import GroupsPanel from './GroupsPanel';
+import MainPanel from './MainPanel';
+import ShortcutModal from './modals/ShortcutModal';
+
+const fixture = (): Project[] => [
+  {
+    id: 'p', name: 'shop', workingDir: '/shop', groups: ['api', 'web'], groupPaths: { web: '/shop/web' },
+    commands: [
+      { id: 'c1', label: 'Serve', command: 'go run .', group: 'api' },
+      { id: 'c2', label: 'Site', command: 'bun dev', group: 'web' },
+    ],
+    shortcuts: [{ id: 's1', name: 'Everything', commandIds: ['c1', 'c2'] }],
+  },
+  { id: 'q', name: 'docs', workingDir: '/docs', groups: [], commands: [{ id: 'd1', label: 'Publish', command: 'make', group: '' }] },
+];
+
+beforeEach(() => {
+  go.result = 'ok';
+  go.saved.length = 0;
+  setProjects(fixture());
+  setSelectedId('p');
+  setSelectedGroup('All');
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const app = () => render(() => (
+  <>
+    <GroupsPanel onResize={() => {}} />
+    <MainPanel />
+    <ShortcutModal />
+  </>
+));
+
+const lastSaved = () => go.saved[go.saved.length - 1] as Project[];
+const shortcutNames = () => [...document.querySelectorAll('.sc-name')].map((e) => e.textContent);
+const saves = (n: number) => vi.waitFor(() => expect(go.saved).toHaveLength(n));
+
+describe('shortcuts', () => {
+  it('can be deleted', async () => {
+    app();
+    fireEvent.click(screen.getByTitle('Delete shortcut'));
+    await saves(1);
+    expect(lastSaved()[0].shortcuts).toEqual([]);
+    expect(shortcutNames()).toEqual([]);
+  });
+
+  it.each<{ name: string; project: string; index: number; command: string; before: string[] }>([
+    { name: 'a project that has some', project: 'p', index: 0, command: 'Serve', before: ['Everything'] },
+    { name: 'a project that has none', project: 'q', index: 1, command: 'Publish', before: [] },
+  ])('can be created in $name', async ({ project, index, command, before }) => {
+    setSelectedId(project);
+    app();
+    fireEvent.click(screen.getByText('+ New Shortcut'));
+    fireEvent.input(screen.getByPlaceholderText(/^Shortcut name/), { target: { value: 'Ship' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: command }));
+    fireEvent.click(document.querySelector('.modal-box .btn-primary')!);
+    await saves(1);
+    expect(lastSaved()[index].shortcuts?.map((s) => s.name)).toEqual([...before, 'Ship']);
+    await vi.waitFor(() => expect(document.querySelector('.modal-box')).toBeNull());
+    expect(shortcutNames()).toEqual([...before, 'Ship']);
+  });
+
+  it('can be renamed', async () => {
+    app();
+    fireEvent.click(screen.getByTitle('Edit shortcut'));
+    fireEvent.input(screen.getByPlaceholderText(/^Shortcut name/), { target: { value: 'Boot' } });
+    fireEvent.click(document.querySelector('.modal-box .btn-primary')!);
+    await saves(1);
+    expect(lastSaved()[0].shortcuts).toEqual([{ id: 's1', name: 'Boot', commandIds: ['c1', 'c2'] }]);
+    expect(shortcutNames()).toEqual(['Boot']);
+  });
+
+  it('stay as they were when the save fails', async () => {
+    go.result = 'error: disk full';
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    app();
+    fireEvent.click(screen.getByTitle('Delete shortcut'));
+    await vi.waitFor(() => expect(alert).toHaveBeenCalledWith('Save failed: error: disk full'));
+    expect(shortcutNames()).toEqual(['Everything']);
+  });
+});
+
+describe('groups', () => {
+  it('can be given their own folder', async () => {
+    setSelectedGroup('api');
+    app();
+    fireEvent.click(screen.getByText('Change Path'));
+    await saves(1);
+    expect(lastSaved()[0].groupPaths).toEqual({ web: '/shop/web', api: '/picked' });
+    expect(document.getElementById('project-path')?.textContent).toBe('/picked');
+  });
+
+  // Setting a store object merges into it, so the old folder used to survive
+  // and come back if the group was added again.
+  it('forget their folder when deleted, and ungroup their commands', async () => {
+    app();
+    fireEvent.click(screen.getByTitle('Delete group "web"'));
+    await saves(1);
+    const [p] = lastSaved();
+    expect(p.groups).toEqual(['api']);
+    expect(p.groupPaths).toEqual({});
+    expect(p.commands.map((c) => c.group)).toEqual(['api', '']);
+  });
+});

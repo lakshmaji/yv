@@ -277,6 +277,13 @@ namespace. A new bound type needs an alias there and a mirror in
 
 ### Frontend
 
+- **The project store ignores direct writes.** `projects` is a Solid store:
+  `p.name = x`, `p.shortcuts.push(…)` or `.splice` do nothing, silently, and
+  setting a nested object *merges* into it, so a removed key stays. Change
+  projects through `lib/projectEdits.ts` (`produce`). Shortcut create, edit
+  and delete and Change Path did nothing from the SolidJS migration until this.
+  Test such edits in a `*.int.test.tsx`: the node test projects load Solid's
+  server build, where direct writes work.
 - CSS keyframes are cancelled by `prefers-reduced-motion` and the `.no-motion`
   class. **WAAPI / script animations are not** — `Drone.tsx` and `Splash.tsx`
   check both by hand, including a `matchMedia` listener since the OS setting can

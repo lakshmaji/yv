@@ -5,9 +5,9 @@ import {
   selectedGroup, setSelectedGroup,
   visibleGroups,
   selectedProject,
-  selectedId,
 } from '../store';
 import { go } from '../wails';
+import { deleteGroup } from '../lib/projectEdits';
 import ResizeHandle from './ResizeHandle';
 import { groupsWidth, setGroupsWidth, groupsCollapsed, setGroupsCollapsed } from '../store';
 
@@ -37,23 +37,10 @@ export default function GroupsPanel(props: GroupsPanelProps) {
     return true;
   }
 
-  async function handleDeleteGroup(groupName: string): Promise<void> {
+  async function handleDeleteGroup(name: string): Promise<void> {
     const proj = selectedProject();
     if (!proj) return;
-    const projIdx = projects.findIndex(pr => pr.id === selectedId());
-    if (projIdx === -1) return;
-    setProjects(projIdx, 'groups', (groups: string[]) => (groups || []).filter(g => g !== groupName));
-    setProjects(projIdx, 'commands', (cmds: any[]) =>
-      cmds.map((c: any) => c.group === groupName ? { ...c, group: '' } : c)
-    );
-    if (projects[projIdx].groupPaths) {
-      const newPaths = { ...projects[projIdx].groupPaths };
-      delete newPaths[groupName];
-      setProjects(projIdx, 'groupPaths', newPaths);
-    }
-    const result = await go.SaveProjects(projects as Project[]);
-    if (result !== 'ok') { alert('Save failed: ' + result); return; }
-    if (selectedGroup() === groupName) setSelectedGroup('All');
+    if ((await deleteGroup(proj.id, name)) && selectedGroup() === name) setSelectedGroup('All');
   }
 
   async function handleAddGroup(): Promise<void> {

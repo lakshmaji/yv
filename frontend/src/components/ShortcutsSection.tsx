@@ -1,18 +1,14 @@
 import { For, Show } from 'solid-js';
-import { projects, selectedProject, setEditingShortcut } from '../store';
-import { go } from '../wails';
+import { selectedProject, setEditingShortcut } from '../store';
+import { deleteShortcut } from '../lib/projectEdits';
 import ShortcutCard from './ShortcutCard';
 
 export default function ShortcutsSection() {
   const proj = () => selectedProject();
 
-  async function handleDelete(id: string) {
+  function handleDelete(id: string) {
     const p = proj();
-    if (!p || !p.shortcuts) return;
-    const idx = p.shortcuts.findIndex(s => s.id === id);
-    if (idx === -1) return;
-    p.shortcuts.splice(idx, 1);
-    await go.SaveProjects(projects as any);
+    if (p) void deleteShortcut(p.id, id);
   }
 
   return (

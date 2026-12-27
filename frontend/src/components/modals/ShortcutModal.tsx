@@ -1,6 +1,6 @@
 import { Show, For, createSignal, createEffect, onMount } from 'solid-js';
-import { projects, selectedProject, editingShortcut, setEditingShortcut } from '../../store';
-import { go } from '../../wails';
+import { selectedProject, editingShortcut, setEditingShortcut } from '../../store';
+import { saveShortcut } from '../../lib/projectEdits';
 import { uid, escHtml } from '../../lib/utils';
 import type { Shortcut, CommandConfig } from '../../types';
 
@@ -75,21 +75,8 @@ export default function ShortcutModal() {
       return;
     }
 
-    if (!proj.shortcuts) proj.shortcuts = [];
-    const sc = shortcut();
-    if (sc) {
-      sc.name = n;
-      sc.commandIds = commandIds;
-    } else {
-      proj.shortcuts.push({ id: uid(), name: n, commandIds });
-    }
-
-    const result = await go.SaveProjects(projects as any);
-    if (result !== 'ok') {
-      alert('Save failed: ' + result);
-      return;
-    }
-    close();
+    const saved = await saveShortcut(proj.id, { id: shortcut()?.id ?? uid(), name: n, commandIds });
+    if (saved) close();
   }
 
   // Drag reorder

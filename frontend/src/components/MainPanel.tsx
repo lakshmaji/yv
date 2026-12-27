@@ -5,6 +5,7 @@ import {
 } from '../store';
 import { go } from '../wails';
 import { uid } from '../lib/utils';
+import { setGroupPath } from '../lib/projectEdits';
 import CommandRow from './CommandRow';
 import ShortcutsSection from './ShortcutsSection';
 import EnvSelector from './EnvSelector';
@@ -25,11 +26,9 @@ export default function MainPanel() {
   async function handleChangePath() {
     const p = proj();
     if (!p) return;
+    const group = selectedGroup();
     const path = await go.PickFolder();
-    if (!path) return;
-    if (!p.groupPaths) (p as any).groupPaths = {};
-    p.groupPaths![selectedGroup()] = path;
-    await go.SaveProjects(projects as any);
+    if (path) await setGroupPath(p.id, group, path);
   }
 
   let labelRef: HTMLInputElement | undefined;
