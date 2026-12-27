@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createMemo, on, onCleanup, onMount } from 'solid-js';
 import {
   projects, spotlightOpen, setSpotlightOpen,
   searchQuery, setSearchQuery,
@@ -9,6 +9,7 @@ import { searchAllProjects, hasHooks } from '../lib/search';
 import { runCommand } from '../lib/commands';
 import { runKey } from '../lib/runKey';
 import { commandName } from '../lib/commandName';
+import { createListCursor } from '../lib/listCursor';
 import type { CommandConfig } from '../types';
 import { platform } from '../lib/platform';
 
@@ -20,34 +21,17 @@ import { platform } from '../lib/platform';
  * ↑ / ↓ move · ↵ reveal the command · ⌘↵ reveal and run · Esc close
  */
 export default function Spotlight() {
-  const [cursor, setCursor] = createSignal(0);
   let inputRef: HTMLInputElement | undefined;
   let listRef: HTMLDivElement | undefined;
 
   const results = createMemo(() => searchAllProjects(projects, searchQuery()));
 
+  const list = createListCursor(() => results().length, () => listRef);
+
   // Any new query starts from the top result.
-  createEffect(() => {
-    searchQuery();
-    setCursor(0);
-  });
+  createEffect(on(searchQuery, list.reset));
 
   onMount(() => inputRef?.focus());
-
-  // Keep the highlighted row scrolled into view while arrowing through results.
-  createEffect(() => {
-    const index = cursor();
-    const row = listRef?.querySelector<HTMLElement>(`[data-index="${index}"]`);
-    row?.scrollIntoView({ block: 'nearest' });
-  });
-
-  // A list scrolled under a resting pointer reports a move too, so only a
-  // pointer that has changed place picks a row.
-  let pointer: string | undefined;
-  const place = (e: MouseEvent) => `${e.clientX},${e.clientY}`;
-  function point(e: MouseEvent, index: number) {
-    if (pointer !== undefined && place(e) !== pointer) setCursor(index);
-  }
 
   function close() {
     setSpotlightOpen(false);
@@ -75,23 +59,15 @@ export default function Spotlight() {
   }
 
   function handleKeyDown(e: KeyboardEvent) {
-    const count = results().length;
+    if (list.key(e)) return;
     switch (e.key) {
       case 'Escape':
         e.preventDefault();
         close();
         return;
-      case 'ArrowDown':
-        e.preventDefault();
-        if (count) setCursor((cursor() + 1) % count);
-        return;
-      case 'ArrowUp':
-        e.preventDefault();
-        if (count) setCursor((cursor() - 1 + count) % count);
-        return;
       case 'Enter':
         e.preventDefault();
-        activate(cursor(), e.metaKey || e.ctrlKey);
+        activate(list.cursor(), e.metaKey || e.ctrlKey);
         return;
     }
   }
@@ -108,7 +84,7 @@ export default function Spotlight() {
   onCleanup(() => window.removeEventListener('keydown', handleWindowKey));
 
   return (
-    <div id="spotlight-overlay" onClick={handleOverlayClick} onMouseMove={e => { pointer = place(e); }}>
+    <div id="spotlight-overlay" onClick={handleOverlayClick} onMouseMove={list.track}>
       <div id="spotlight-panel">
         <div class="spotlight-search">
           <span class="spotlight-icon">⌕</span>
@@ -134,9 +110,9 @@ export default function Spotlight() {
               {(hit, i) => (
                 <div
                   class="spotlight-row"
-                  classList={{ selected: i() === cursor() }}
+                  classList={{ selected: i() === list.cursor() }}
                   data-index={i()}
-                  onMouseMove={e => point(e, i())}
+                  onMouseMove={e => list.point(e, i())}
                   onClick={e => activate(i(), e.metaKey || e.ctrlKey)}
                 >
                   <div class="spotlight-row-main">
