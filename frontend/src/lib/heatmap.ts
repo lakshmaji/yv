@@ -40,6 +40,12 @@ export interface HeatmapGrid {
   activeDays: number;
 }
 
+/** What the activity figures cover: the history is cut to the retention window. */
+export function coveredSpan(days: number): string {
+  if (days === 1) return 'last day';
+  return days > 1 && days < 365 ? `last ${days} days` : 'last year';
+}
+
 /** Local-time 'YYYY-MM-DD'. Local, not UTC, so "today" matches the wall clock. */
 export function dayKey(d: Date): string {
   const y = d.getFullYear();

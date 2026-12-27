@@ -1,11 +1,11 @@
 import { createMemo, For } from 'solid-js';
 import type { ActivityHeatmap, MetricsResult } from '../../types';
+import { coveredSpan } from '../../lib/heatmap';
 import { formatBytes } from '../../lib/utils';
 
 interface Props {
   metrics: MetricsResult | null;
   activity: ActivityHeatmap | null;
-  retentionDays: number;
 }
 
 interface Tile {
@@ -21,6 +21,7 @@ export default function StatTiles(props: Props) {
     const peakCpu = series.reduce((m, s) => Math.max(m, s.peakCpu), 0);
     const days = props.activity?.days ?? [];
     const activeDays = days.filter((d) => d.total > 0).length;
+    const span = coveredSpan(days.length);
 
     return [
       {
@@ -36,12 +37,12 @@ export default function StatTiles(props: Props) {
       {
         label: 'Runs',
         value: String(props.activity?.total ?? 0),
-        hint: 'last 365 days',
+        hint: span,
       },
       {
         label: 'Active days',
         value: String(activeDays),
-        hint: `retained for ${props.retentionDays} days`,
+        hint: `of the ${span}`,
       },
     ];
   });

@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import type { ActivityHeatmap as ActivityHeatmapData } from '../../types';
-import { buildHeatmapGrid, cellTooltip, HEAT_COLORS, type HeatCell } from '../../lib/heatmap';
+import { buildHeatmapGrid, cellTooltip, coveredSpan, HEAT_COLORS, type HeatCell } from '../../lib/heatmap';
 
 interface Props {
   data: ActivityHeatmapData | null;
@@ -26,7 +26,7 @@ export default function ActivityHeatmap(props: Props) {
       <div class="dash-card-header">
         <div class="dash-card-title">Activity</div>
         <div class="heat-summary">
-          {grid().totalRuns} runs · {grid().activeDays} active days in the last year
+          {grid().totalRuns} runs · {grid().activeDays} active days in the {coveredSpan(props.data?.days.length ?? 0)}
         </div>
       </div>
 

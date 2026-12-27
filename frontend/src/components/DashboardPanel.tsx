@@ -120,7 +120,6 @@ export default function DashboardPanel() {
           <StatTiles
             metrics={resolved()}
             activity={activityHeatmap()}
-            retentionDays={appSettings().retentionDays}
           />
         </Show>
 

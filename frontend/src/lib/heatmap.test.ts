@@ -1,10 +1,22 @@
 import { describe, it, expect } from 'vitest';
-import { dayKey, heatLevel, buildHeatmapGrid, cellTooltip, HEAT_COLORS } from './heatmap';
+import { coveredSpan, dayKey, heatLevel, buildHeatmapGrid, cellTooltip, HEAT_COLORS } from './heatmap';
 import type { ActivityDay } from '../types';
 
 function day(date: string, total: number, extra: Partial<ActivityDay> = {}): ActivityDay {
   return { date, total, success: total, fail: 0, stopped: 0, durMs: 0, ...extra };
 }
+
+describe('coveredSpan', () => {
+  it.each([
+    { days: 1, want: 'last day' },
+    { days: 30, want: 'last 30 days' },
+    { days: 364, want: 'last 364 days' },
+    { days: 365, want: 'last year' },
+    { days: 0, want: 'last year' },
+  ])('$days days kept', ({ days, want }) => {
+    expect(coveredSpan(days)).toBe(want);
+  });
+});
 
 describe('dayKey', () => {
   const cases: [string, Date, string][] = [
