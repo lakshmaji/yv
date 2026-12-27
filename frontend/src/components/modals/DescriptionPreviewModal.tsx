@@ -1,6 +1,7 @@
 import { Show, createEffect } from 'solid-js';
 import { selectedProject, previewingCmd, setPreviewingCmd } from '../../store';
-import { renderMarkdown } from '../../lib/markdown';
+import { followLink, renderMarkdown } from '../../lib/markdown';
+import { runtime } from '../../wails';
 
 export default function DescriptionPreviewModal() {
   const cmd = () => {
@@ -26,13 +27,20 @@ export default function DescriptionPreviewModal() {
     if (e.target === e.currentTarget) close();
   }
 
+  const openLink = (e: MouseEvent) => followLink(e, (url) => runtime.BrowserOpenURL(url));
+
   return (
     <Show when={cmd()}>
       {(c) => (
         <div class="modal-overlay" onClick={handleOverlayClick}>
           <div class="modal-box description-preview-box">
             <div class="modal-title">{c().label}</div>
-            <div class="modal-body description-preview-body" innerHTML={renderMarkdown(c().description || '')} />
+            <div
+              class="modal-body description-preview-body"
+              innerHTML={renderMarkdown(c().description || '')}
+              onClick={openLink}
+              onAuxClick={openLink}
+            />
             <div class="modal-footer">
               <button class="btn-cancel" onClick={close}>Close</button>
             </div>

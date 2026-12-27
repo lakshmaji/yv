@@ -2,7 +2,7 @@
 // DOMPurify.sanitize needs a real DOM; every other test in this suite is pure
 // logic and stays on the fast 'node' environment set in vite.config.js.
 import { describe, it, expect } from 'vitest';
-import { renderMarkdown } from './markdown';
+import { followLink, renderMarkdown } from './markdown';
 
 describe('renderMarkdown', () => {
   it('renders a heading', () => {
@@ -45,5 +45,26 @@ describe('renderMarkdown', () => {
 
   it('handles an empty description', () => {
     expect(renderMarkdown('')).toBe('');
+  });
+});
+
+describe('followLink', () => {
+  const cases: { name: string; markdown: string; opened: string[]; followed: boolean }[] = [
+    { name: 'opens a web link outside', markdown: '[docs](https://example.com/a)', opened: ['https://example.com/a'], followed: false },
+    { name: 'opens a mail link outside', markdown: '[mail](mailto:ops@example.com)', opened: ['mailto:ops@example.com'], followed: false },
+    { name: 'goes nowhere for a link into the app', markdown: '[readme](docs/readme.md)', opened: [], followed: false },
+    { name: 'leaves a click on plain text', markdown: 'just words', opened: [], followed: true },
+  ];
+  it.each(cases)('$name', ({ markdown, opened, followed }) => {
+    document.body.innerHTML = renderMarkdown(markdown);
+    const got: string[] = [];
+    document.body.onclick = (e) => followLink(e, (url) => got.push(url));
+    const target = document.body.querySelector('a') ?? document.body.querySelector('p')!;
+    const notPrevented = target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect([got, notPrevented]).toEqual([opened, followed]);
+  });
+
+  it('keeps forms out, since submitting one navigates too', () => {
+    expect(renderMarkdown('<form action="https://example.com"><button>Go</button></form>')).not.toContain('<form');
   });
 });

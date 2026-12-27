@@ -13,7 +13,21 @@ export function renderMarkdown(md: string): string {
     // window, not a sandboxed iframe — a `style` attribute survives
     // DOMPurify's defaults and `position: fixed` escapes the modal box, so a
     // hand-written or cloned description could paint over the whole window.
-    FORBID_TAGS: ['style'],
+    // A form navigates the window when submitted, as a link does.
+    FORBID_TAGS: ['style', 'form'],
     FORBID_ATTR: ['style'],
   });
+}
+
+/**
+ * A link followed in the webview replaces the app with that page, with no way
+ * back, so every click on one in rendered markdown is stopped here; web and
+ * mail links open in the system browser instead.
+ */
+export function followLink(e: MouseEvent, open: (url: string) => void): void {
+  const link = (e.target as Element).closest<HTMLAnchorElement | HTMLAreaElement>('a[href], area[href]');
+  if (!link) return;
+  e.preventDefault();
+  // As written: a relative link resolves to the app's own http origin on Windows.
+  if (/^\s*(https?|mailto):/i.test(link.getAttribute('href') ?? '')) open(link.href);
 }
