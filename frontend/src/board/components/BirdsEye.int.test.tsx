@@ -78,7 +78,7 @@ describe("switching to bird's-eye", () => {
 
   it('says where you are in the breadcrumbs, and the board crumb goes back', () => {
     birdseye();
-    expect(screen.getByText(/Bird's-eye · every level/)).toBeTruthy();
+    expect(document.querySelector('.crumbs .current')?.textContent).toBe("Bird's-eye");
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Level' })).getByRole('button', { name: store.board()!.name }));
     expect(store.view()).toBe('levels');
   });
