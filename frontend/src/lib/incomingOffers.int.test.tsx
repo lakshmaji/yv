@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+// The prompt for another device's offer, with only Go faked.
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { Show } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fake = vi.hoisted(() => {
+  const state = { result: 'ok', sent: [] as [string, boolean][] };
+  (window as unknown as { go: unknown }).go = {
+    main: {
+      App: {
+        RespondToShare: async (id: string, accept: boolean) => {
+          state.sent.push([id, accept]);
+          return state.result;
+        },
+      },
+    },
+  };
+  return state;
+});
+
+import IncomingShareModal from '../components/modals/IncomingShareModal';
+import { incomingShare } from '../store';
+import type { IncomingShare } from '../types';
+import { closeOffer, offerArrived, offerExpired, offerFailed } from './incomingOffers';
+import { dismissNotice, notice } from './notify';
+
+const offer = (transferId: string, fromName: string): IncomingShare => ({ transferId, fromName, scope: 'app', projectCount: 1 });
+const alice = offer('a', 'Alice');
+
+// As App renders it.
+const Prompt = () => (
+  <Show when={incomingShare()}>
+    <IncomingShareModal />
+  </Show>
+);
+const title = () => document.querySelector('.modal-title')?.textContent ?? '';
+
+beforeEach(() => {
+  Object.assign(fake, { result: 'ok', sent: [] });
+});
+afterEach(() => {
+  while (incomingShare()) closeOffer();
+  while (notice()) dismissNotice();
+  cleanup();
+});
+
+describe('offers from nearby devices', () => {
+  // The answer was ignored, so the prompt said Receiving… with both buttons
+  // disabled until the app was restarted.
+  it('says so when one is accepted too late, and closes', async () => {
+    offerArrived(alice);
+    render(Prompt);
+    fake.result = 'error: that transfer is no longer waiting';
+    fireEvent.click(screen.getByText('Accept'));
+    expect(await screen.findByText('This offer expired before it was answered.')).toBeTruthy();
+    fireEvent.click(screen.getByText('Close'));
+    expect(incomingShare()).toBeNull();
+  });
+
+  it('says so when the one on screen expires', () => {
+    offerArrived(alice);
+    render(Prompt);
+    offerExpired('a');
+    expect(screen.getByText('This offer expired before it was answered.')).toBeTruthy();
+  });
+
+  it('reports a failure of another transfer apart from the prompt', () => {
+    offerArrived(alice);
+    render(Prompt);
+    offerFailed({ transferId: 'x', message: 'Carol tried to send 2 GB, but there is only 1 GB free.' });
+    expect([title(), notice()]).toEqual(['Alice wants to share', 'Carol tried to send 2 GB, but there is only 1 GB free.']);
+  });
+});

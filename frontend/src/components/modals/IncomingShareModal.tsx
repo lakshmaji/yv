@@ -1,16 +1,13 @@
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import {
   incomingShare,
-  setIncomingShare,
   incomingBusy,
   setIncomingBusy,
   incomingResult,
-  setIncomingResult,
   incomingError,
-  setIncomingError,
   recvProgress,
-  setRecvProgress,
 } from '../../store';
+import { closeOffer, offerExpired } from '../../lib/incomingOffers';
 import { go } from '../../wails';
 import { formatBytes } from '../../lib/utils';
 
@@ -43,7 +40,7 @@ export default function IncomingShareModal() {
       // Once there is a result, Escape dismisses rather than declines — there is
       // nothing left to refuse, and the transfer has already happened.
       if (incomingResult() || incomingError()) {
-        close();
+        closeOffer();
         return;
       }
       void respond(false);
@@ -52,31 +49,26 @@ export default function IncomingShareModal() {
     onCleanup(() => window.removeEventListener('keydown', onKey));
   });
 
-  function close(): void {
-    setIncomingShare(null);
-    setIncomingBusy(false);
-    setIncomingResult(null);
-    setIncomingError(null);
-    setRecvProgress(null);
-  }
-
   async function respond(accept: boolean): Promise<void> {
     const cur = offer();
     if (!cur || incomingBusy()) return;
 
     setIncomingBusy(true);
+    let answer: string;
     try {
-      await go.RespondToShare(cur.transferId, accept);
+      answer = await go.RespondToShare(cur.transferId, accept);
     } catch {
       // The sender is gone; there is nothing left to accept either way.
-      close();
+      closeOffer();
       return;
     }
 
     // On acceptance the modal stays up until the user dismisses it. Nothing
     // closes it on a timer: the summary says where files landed, and a dialog
     // that vanishes on its own takes that away from anyone who looked up.
-    if (!accept) close();
+    if (!accept) closeOffer();
+    // Nothing is coming for one that had already expired.
+    else if (answer !== 'ok') offerExpired(cur.transferId);
   }
 
   async function showFolder(): Promise<void> {
@@ -130,7 +122,7 @@ export default function IncomingShareModal() {
                 Show downloaded folder
               </button>
             </Show>
-            <button class="btn-primary" onClick={close}>
+            <button class="btn-primary" onClick={closeOffer}>
               Done
             </button>
           </div>
@@ -140,7 +132,7 @@ export default function IncomingShareModal() {
           <div class="modal-title">Transfer from {offer()?.fromName} failed</div>
           <div class="share-error">{incomingError()}</div>
           <div class="modal-footer">
-            <button class="btn-primary" onClick={close}>
+            <button class="btn-primary" onClick={closeOffer}>
               Close
             </button>
           </div>

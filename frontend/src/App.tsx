@@ -56,7 +56,6 @@ import type {
   ProcessStats,
   PeerInfo,
   ScanHit,
-  IncomingShare,
   IncomingConnect,
   ShareProgress,
   UpdateState,
@@ -68,14 +67,9 @@ import {
   shareBusy,
   setSendProgress,
   setRecvProgress,
-  setShareBusy,
-  setShareError,
-  setIncomingShare,
   setIncomingResult,
-  incomingBusy,
-  setIncomingBusy,
-  setIncomingError,
 } from './store';
+import { offerArrived, offerExpired, offerFailed } from './lib/incomingOffers';
 
 /**
  * Pushes the current column widths onto the body grid.
@@ -241,10 +235,8 @@ export default function App() {
       runtime.EventsOn('share:connect-closed', (e: { requestId: string }) => {
         setIncomingConnect(cur => (cur?.requestId === e.requestId ? null : cur));
       }),
-      runtime.EventsOn('share:incoming', (offer: IncomingShare) => {
-        setIncomingResult(null);
-        setIncomingShare(offer);
-      }),
+      runtime.EventsOn('share:incoming', offerArrived),
+      runtime.EventsOn('share:offer-closed', (e: { transferId: string }) => offerExpired(e.transferId)),
       // Throttled on the Go side, so this fires a few times a second rather
       // than once per chunk.
       runtime.EventsOn('share:progress', (p: ShareProgress) => {
@@ -260,19 +252,8 @@ export default function App() {
           .then(loaded => setProjects(loaded as any))
           .catch(() => { /* it is on disk either way */ });
       }),
-      // Both ends emit this. A receiver mid-transfer owns the failure — its
-      // dialog is the one on screen, and without this it would sit on
-      // "Receiving…" forever now that nothing closes it on a timer.
-      runtime.EventsOn('share:error', (e: { message: string }) => {
-        if (incomingBusy()) {
-          setIncomingBusy(false);
-          setIncomingError(e.message);
-          setRecvProgress(null);
-          return;
-        }
-        setShareBusy(false);
-        setShareError(e.message);
-      }),
+      // Only a receiver emits this; a failed send is what SendToPeer returns.
+      runtime.EventsOn('share:error', offerFailed),
     ];
   });
   onCleanup(() => {

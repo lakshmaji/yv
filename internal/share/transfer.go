@@ -310,11 +310,14 @@ func (n *Node) gate(s network.Stream, in *inbound, precheck func(models.ShareOff
 	n.emit(EventIncoming, in.offer)
 
 	var accepted, answered bool
+	closed := map[string]string{"transferId": in.offer.TransferID}
 	select {
 	case accepted = <-decision:
 		answered = true
 	case <-time.After(n.decisionWait):
+		n.emit(EventOfferClosed, closed)
 	case <-n.context().Done():
+		n.emit(EventOfferClosed, closed)
 		return offerBroken
 	}
 
@@ -329,6 +332,11 @@ func (n *Node) gate(s network.Stream, in *inbound, precheck func(models.ShareOff
 
 	_ = s.SetWriteDeadline(time.Now().Add(offerTimeout))
 	if _, err := s.Write([]byte{respAccept}); err != nil {
+		// The prompt is showing "Receiving…", which nothing else would end.
+		n.emit(EventError, map[string]string{
+			"transferId": in.offer.TransferID,
+			"message":    "Transfer failed: the sender is no longer waiting",
+		})
 		return offerBroken
 	}
 	return offerAccepted

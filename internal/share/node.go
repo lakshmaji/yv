@@ -113,6 +113,8 @@ const (
 	// EventConnected and EventConnectClosed take that prompt off screen again.
 	EventConnected     = "share:connected"
 	EventConnectClosed = "share:connect-closed"
+	// EventOfferClosed takes down a transfer prompt that nobody can answer now.
+	EventOfferClosed = "share:offer-closed"
 	// EventProgress reports bytes moved during a file transfer, throttled.
 	EventProgress = "share:progress"
 	EventImported = "share:imported"
@@ -169,6 +171,9 @@ type Node struct {
 	// waiting two minutes for it.
 	decisionWait time.Duration
 
+	// events sends to the frontend. A field so a test can watch what is sent.
+	events func(ctx context.Context, name string, data ...any)
+
 	mu    sync.Mutex
 	peers map[peer.ID]*peerRec
 
@@ -210,6 +215,7 @@ func New(onPayload func(models.SharePayload) string) *Node {
 		peers:        make(map[peer.ID]*peerRec),
 		conns:        newConnTable(),
 		decisionWait: decisionTimeout,
+		events:       wailsRuntime.EventsEmit,
 		onPayload:    onPayload,
 	}
 }
@@ -663,5 +669,5 @@ func (n *Node) emit(name string, data any) {
 	if ctx == nil {
 		return
 	}
-	wailsRuntime.EventsEmit(ctx, name, data)
+	n.events(ctx, name, data)
 }

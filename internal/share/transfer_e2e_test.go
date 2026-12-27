@@ -358,6 +358,89 @@ func TestOversizedOffersAreDropped(t *testing.T) {
 	}
 }
 
+// A prompt nobody can answer any more has to leave the screen: accepting it
+// did nothing and left the receiver on "Receiving…" for good.
+func TestAPromptNobodyCanAnswerIsTakenDown(t *testing.T) {
+	tests := []struct {
+		name string
+		// leave stops the offer from being answerable.
+		leave func(t *testing.T, receiver, sender *Node, s network.Stream, id string)
+		want  string
+	}{
+		{name: "unanswered in time", want: EventOfferClosed,
+			leave: func(*testing.T, *Node, *Node, network.Stream, string) {}},
+		{name: "accepted after the sender left", want: EventError,
+			leave: func(t *testing.T, receiver, sender *Node, s network.Stream, id string) {
+				_ = s.Reset()
+				_ = sender.host.Network().ClosePeer(receiver.host.ID())
+				deadline := time.Now().Add(5 * time.Second)
+				for receiver.host.Network().Connectedness(sender.host.ID()) == network.Connected {
+					if time.Now().After(deadline) {
+						t.Fatal("the receiver never noticed the sender leaving")
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				receiver.Respond(id, true)
+			}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			receiver := newTestNode(t, "Bronte", nil)
+			sender := newTestNode(t, "Rexy", nil)
+			connect(t, sender, receiver)
+			letIn(t, receiver, sender)
+			receiver.decisionWait = 2 * time.Second
+			sent := watch(receiver)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			s, err := sender.host.NewStream(ctx, receiver.host.ID(), ShareProto)
+			if err != nil {
+				t.Fatalf("NewStream: %v", err)
+			}
+			if err := writeOffer(s, models.ShareOffer{TransferID: "1", Scope: ScopeApp}); err != nil {
+				t.Fatalf("write offer: %v", err)
+			}
+			id, waiting := waitForPending(receiver, 5*time.Second)
+			if !waiting {
+				t.Fatal("receiver never raised a prompt")
+			}
+			tc.leave(t, receiver, sender, s, id)
+
+			deadline := time.After(10 * time.Second)
+			for {
+				select {
+				case e := <-sent:
+					if e.name != tc.want {
+						continue
+					}
+					if got := e.data.(map[string]string)["transferId"]; got != id {
+						t.Errorf("%s names %q, want %q", tc.want, got, id)
+					}
+					return
+				case <-deadline:
+					t.Fatalf("no %s was sent", tc.want)
+				}
+			}
+		})
+	}
+}
+
+type sentEvent struct {
+	name string
+	data any
+}
+
+// watch records what a node sends to the frontend.
+func watch(n *Node) <-chan sentEvent {
+	sent := make(chan sentEvent, 32)
+	n.wails = context.Background()
+	n.events = func(_ context.Context, name string, data ...any) {
+		sent <- sentEvent{name: name, data: data[0]}
+	}
+	return sent
+}
+
 // --- small test helpers ---
 
 func writeOffer(s network.Stream, offer models.ShareOffer) error {
