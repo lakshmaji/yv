@@ -205,15 +205,10 @@ func TestStoppingACommandStopsItsPostCommands(t *testing.T) {
 			// The first post-command outlasts the command; the second must never start.
 			r.ExecuteCommand(noWails, models.CommandConfig{
 				ID: "c", Command: "true",
-				PostCommands: []models.PostCommand{{Command: "sleep 30"}, {Command: "touch ran"}},
+				PostCommands: []models.PostCommand{{Command: "touch posting; sleep 30"}, {Command: "touch ran"}},
 			}, dir, "run1", testEnv, "p")
-			waitUntil(t, func() bool {
-				r.processesMu.RLock()
-				defer r.processesMu.RUnlock()
-				_, main := r.processes[Key("p", "c")]
-				_, post := r.processes[Key("p", "c")+":post"]
-				return post && !main
-			})
+			waitForFile(t, filepath.Join(dir, "posting"))
+			waitForRunning(t, r, nil) // the command itself has exited
 
 			tc.then(t, r, dir)
 
@@ -223,6 +218,74 @@ func TestStoppingACommandStopsItsPostCommands(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A config names its commands as it likes, "new:post" included, and that must
+// not be taken for a post-command.
+func TestOnlyACommandsOwnProcessCountsAsRunning(t *testing.T) {
+	tests := []struct {
+		name    string
+		cmd     models.CommandConfig
+		running []string // GetRunningCommands
+		sampled []string // the command ids in GetProcessSnapshot
+	}{
+		{
+			name:    "a command whose id ends in :post",
+			cmd:     models.CommandConfig{ID: "new:post", Command: "touch up; sleep 30"},
+			running: []string{"p\x1fnew:post"},
+			sampled: []string{"new:post"},
+		},
+		{
+			name: "a post-command outlasting its command",
+			cmd: models.CommandConfig{ID: "c", Command: "true",
+				PostCommands: []models.PostCommand{{Command: "touch up; sleep 30"}}},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, dir := newTestRunner(t)
+			r.ExecuteCommand(noWails, tc.cmd, dir, "run1", testEnv, "p")
+			waitForFile(t, filepath.Join(dir, "up"))
+
+			waitForRunning(t, r, tc.running)
+			var sampled []string
+			for _, entry := range r.GetProcessSnapshot() {
+				sampled = append(sampled, entry.CmdID)
+			}
+			if !slices.Equal(sampled, tc.sampled) {
+				t.Errorf("GetProcessSnapshot() sampled %q, want %q", sampled, tc.sampled)
+			}
+		})
+	}
+}
+
+func TestInputReachesACommandNamedLikeAnothersPostCommand(t *testing.T) {
+	r, dir := newTestRunner(t)
+	r.ExecuteCommand(noWails, models.CommandConfig{ID: "c:post", Command: `touch up; read line; echo "$line" > got`}, dir, "run1", testEnv, "p")
+	waitForFile(t, filepath.Join(dir, "up"))
+	r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: "true",
+		PostCommands: []models.PostCommand{{Command: "touch posting; sleep 30"}}}, dir, "run2", testEnv, "p")
+	waitForFile(t, filepath.Join(dir, "posting"))
+
+	if got := r.SendInput(Key("p", "c:post"), "hello\n"); got != "ok" {
+		t.Fatalf("SendInput(c:post) = %q, want %q", got, "ok")
+	}
+	waitUntil(t, func() bool {
+		data, err := os.ReadFile(filepath.Join(dir, "got"))
+		return err == nil && string(data) == "hello\n"
+	})
+}
+
+// waitForRunning fails unless GetRunningCommands comes to want.
+func waitForRunning(t *testing.T, r *Runner, want []string) {
+	t.Helper()
+	var got []string
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if got = r.GetRunningCommands(); slices.Equal(got, want) {
+			return
+		}
+	}
+	t.Fatalf("GetRunningCommands() = %q, want %q", got, want)
 }
 
 // noWails is a nil context: the runner then emits no events.
@@ -318,7 +381,7 @@ func TestPostCommandsSayWhyTheyStopped(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r, dir := newTestRunner(t)
 			var out []string
-			got := r.runPostCommands(context.Background(), "k", tc.posts, dir, buildEnv(testEnv), func(s string) { out = append(out, s) })
+			got := r.runPostCommands(context.Background(), tc.posts, dir, buildEnv(testEnv), func(s string) { out = append(out, s) })
 			if got.ExitCode != tc.code {
 				t.Errorf("exit = %d, want %d", got.ExitCode, tc.code)
 			}

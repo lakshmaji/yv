@@ -139,7 +139,7 @@ func TestAFailedLineEndsAPostCommand(t *testing.T) {
 			dir := t.TempDir()
 			posts := []models.PostCommand{{Command: tc.command}}
 
-			got := NewRunner().runPostCommands(context.Background(), "c", posts, dir, []string{"PATH=/usr/bin:/bin"}, func(string) {})
+			got := NewRunner().runPostCommands(context.Background(), posts, dir, []string{"PATH=/usr/bin:/bin"}, func(string) {})
 
 			if got.ExitCode != tc.wantCode {
 				t.Errorf("%q: exit = %d, want %d", tc.command, got.ExitCode, tc.wantCode)

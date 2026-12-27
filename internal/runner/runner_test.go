@@ -33,7 +33,7 @@ func (r *Runner) metaLen() int {
 	return len(r.cmdMeta)
 }
 
-func TestGetRunningCommandsExcludesPost(t *testing.T) {
+func TestGetRunningCommands(t *testing.T) {
 	cases := []struct {
 		name    string
 		inject  []string
@@ -50,14 +50,9 @@ func TestGetRunningCommandsExcludesPost(t *testing.T) {
 			wantIDs: []string{"cmd-1", "cmd-2"},
 		},
 		{
-			name:    "post suffix excluded",
+			name:    "an id ending in :post is a command like any other",
 			inject:  []string{"cmd-1", "cmd-1:post"},
-			wantIDs: []string{"cmd-1"},
-		},
-		{
-			name:    "all post excluded",
-			inject:  []string{"cmd-1:post", "cmd-2:post"},
-			wantIDs: []string{},
+			wantIDs: []string{"cmd-1", "cmd-1:post"},
 		},
 	}
 
@@ -124,7 +119,7 @@ func TestSendInputNotRunning(t *testing.T) {
 	}
 }
 
-func TestGetProcessSnapshotFiltersPostAndMapsMeta(t *testing.T) {
+func TestGetProcessSnapshotMapsMeta(t *testing.T) {
 	r := NewRunner()
 
 	// Start a real background process so cmd.Process != nil.
@@ -135,12 +130,10 @@ func TestGetProcessSnapshotFiltersPostAndMapsMeta(t *testing.T) {
 	defer realCmd.Process.Kill() //nolint:errcheck
 
 	r.injectProcess("cmd-1", realCmd)
-	r.injectProcess("cmd-1:post", &exec.Cmd{}) // nil Process, :post suffix
 	r.injectMeta("cmd-1", models.CmdMeta{Label: "My Command", ProjectID: "proj-1", Group: "Android"})
 
 	snapshot := r.GetProcessSnapshot()
 
-	// Only cmd-1 should appear (cmd-1:post filtered out; &exec.Cmd{} has nil Process)
 	if len(snapshot) != 1 {
 		t.Fatalf("snapshot len = %d, want 1; got %+v", len(snapshot), snapshot)
 	}

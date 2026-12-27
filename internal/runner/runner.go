@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -66,8 +65,9 @@ func (r *Runner) SetRunSink(s RunSink) {
 	r.runSink.Store(&s)
 }
 
-// GetProcessSnapshot returns a point-in-time copy of all non-post running processes
-// with their attribution. Used by the monitor without holding runner's internal locks.
+// GetProcessSnapshot returns a point-in-time copy of the running commands'
+// processes with their attribution. Used by the monitor without holding runner's
+// internal locks.
 //
 // It also prunes metadata for commands that have exited. Pruning happens here,
 // rather than in the exit path, because metadata must outlive the process entry:
@@ -80,9 +80,6 @@ func (r *Runner) GetProcessSnapshot() []models.ProcessEntry {
 	entries := make([]models.ProcessEntry, 0, len(r.processes))
 	for id, cmd := range r.processes {
 		live[id] = struct{}{}
-		if strings.HasSuffix(id, ":post") {
-			continue
-		}
 		if cmd.Process != nil {
 			entries = append(entries, models.ProcessEntry{PID: cmd.Process.Pid, Key: id, CmdID: id, Label: id})
 		}
@@ -104,7 +101,7 @@ func (r *Runner) GetProcessSnapshot() []models.ProcessEntry {
 		}
 	}
 	for id := range r.cmdMeta {
-		if _, still := live[strings.TrimSuffix(id, ":post")]; !still {
+		if _, still := live[id]; !still {
 			delete(r.cmdMeta, id)
 		}
 	}
@@ -119,9 +116,7 @@ func (r *Runner) GetRunningCommands() []string {
 	defer r.processesMu.RUnlock()
 	ids := make([]string, 0, len(r.processes))
 	for id := range r.processes {
-		if !strings.HasSuffix(id, ":post") {
-			ids = append(ids, id)
-		}
+		ids = append(ids, id)
 	}
 	return ids
 }
@@ -265,7 +260,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 		}()
 
 		// 3. Run post-hooks in turn.
-		postResult := r.runPostCommands(postCtx, key, cmd.PostCommands, workDir, environ, emit)
+		postResult := r.runPostCommands(postCtx, cmd.PostCommands, workDir, environ, emit)
 		if ctx != nil {
 			wailsRuntime.EventsEmit(ctx, postDoneEvent, postResult)
 		}
@@ -299,6 +294,8 @@ func checkFolder(dir string) error {
 // ended it within the grace period.
 // environ is the fully-resolved "KEY=value" environment (see buildEnv); an empty
 // slice falls back to buildEnv with no extra variables.
+// While it runs, a command is listed and typed into by key. A post-command has
+// none (""): any key made from its command's could be another command's.
 func (r *Runner) runShellCommand(ctx context.Context, key, shellCmd, workDir string, environ []string, emit func(string)) (exitCode int, err error) {
 	if errors.Is(context.Cause(ctx), errStopped) {
 		return -1, nil // stopped before it could start
@@ -322,30 +319,9 @@ func (r *Runner) runShellCommand(ctx context.Context, key, shellCmd, workDir str
 	}
 	defer ptmx.Close()
 
-	r.ptmxMu.Lock()
-	r.ptmxWriters[key] = ptmx
-	r.ptmxMu.Unlock()
-	defer func() {
-		r.ptmxMu.Lock()
-		if r.ptmxWriters[key] == ptmx {
-			delete(r.ptmxWriters, key)
-		}
-		r.ptmxMu.Unlock()
-	}()
-
-	r.processesMu.Lock()
-	r.processes[key] = c
-	r.processesMu.Unlock()
-	defer func() {
-		r.processesMu.Lock()
-		if r.processes[key] == c {
-			delete(r.processes, key)
-		}
-		r.processesMu.Unlock()
-		// cmdMeta is deliberately NOT deleted here — it must outlive the process
-		// entry so a concurrent monitor tick cannot see a live process with no
-		// attribution. GetProcessSnapshot prunes it instead.
-	}()
+	if key != "" {
+		defer r.register(key, c, ptmx)()
+	}
 
 	// Stop the process group when ctx is cancelled (Stop, a new run, a timeout,
 	// or the main command failing), killing it if SIGTERM is not enough. This
@@ -397,6 +373,33 @@ func (r *Runner) runShellCommand(ctx context.Context, key, shellCmd, workDir str
 		return -1, waitErr
 	}
 	return 0, nil
+}
+
+// register makes a running command's process and terminal known by its key,
+// until the returned func is called.
+func (r *Runner) register(key string, c *exec.Cmd, ptmx *os.File) (unregister func()) {
+	r.ptmxMu.Lock()
+	r.ptmxWriters[key] = ptmx
+	r.ptmxMu.Unlock()
+	r.processesMu.Lock()
+	r.processes[key] = c
+	r.processesMu.Unlock()
+
+	return func() {
+		r.processesMu.Lock()
+		if r.processes[key] == c {
+			delete(r.processes, key)
+		}
+		r.processesMu.Unlock()
+		// cmdMeta is deliberately NOT deleted here — it must outlive the process
+		// entry so a concurrent monitor tick cannot see a live process with no
+		// attribution. GetProcessSnapshot prunes it instead.
+		r.ptmxMu.Lock()
+		if r.ptmxWriters[key] == ptmx {
+			delete(r.ptmxWriters, key)
+		}
+		r.ptmxMu.Unlock()
+	}
 }
 
 func (r *Runner) storeCmdMeta(key string, meta models.CmdMeta) {
