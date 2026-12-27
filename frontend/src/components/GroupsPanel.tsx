@@ -8,6 +8,8 @@ import {
 } from '../store';
 import { go } from '../wails';
 import { deleteGroup } from '../lib/projectEdits';
+import { groupDeletionQuestion } from '../lib/groupDeletion';
+import InlineConfirm from './InlineConfirm';
 import { notify } from '../lib/notify';
 import ResizeHandle from './ResizeHandle';
 import { groupsWidth, setGroupsWidth, groupsCollapsed, setGroupsCollapsed } from '../store';
@@ -22,6 +24,17 @@ export default function GroupsPanel(props: GroupsPanelProps) {
   const [nameError, setNameError] = createSignal('');
 
   const allGroups = (): string[] => ['All', ...visibleGroups()];
+
+  // The group ✕ was pressed on, kept with its project: the question must not
+  // move to a group of the same name in another one.
+  const [deleting, setDeleting] = createSignal<{ project: string; group: string } | null>(null);
+  const asking = () => {
+    const d = deleting();
+    const proj = selectedProject();
+    if (!d || !proj || proj.id !== d.project) return null;
+    const question = groupDeletionQuestion(proj, d.group);
+    return question ? { group: d.group, question } : null;
+  };
 
   async function addGroup(name: string): Promise<boolean> {
     const proj = selectedProject();
@@ -41,7 +54,16 @@ export default function GroupsPanel(props: GroupsPanelProps) {
   async function handleDeleteGroup(name: string): Promise<void> {
     const proj = selectedProject();
     if (!proj) return;
+    setDeleting(null);
     if ((await deleteGroup(proj.id, name)) && selectedGroup() === name) setSelectedGroup('All');
+  }
+
+  // Only a group with commands or a folder of its own has anything to lose.
+  function askDeleteGroup(name: string): void {
+    const proj = selectedProject();
+    if (!proj) return;
+    if (groupDeletionQuestion(proj, name)) setDeleting({ project: proj.id, group: name });
+    else void handleDeleteGroup(name);
   }
 
   async function handleAddGroup(): Promise<void> {
@@ -110,13 +132,26 @@ export default function GroupsPanel(props: GroupsPanelProps) {
                 <button
                   class="group-delete-btn"
                   title={`Delete group "${g}"`}
-                  onClick={e => { e.stopPropagation(); handleDeleteGroup(g); }}
+                  onClick={e => { e.stopPropagation(); askDeleteGroup(g); }}
                 >✕</button>
               </Show>
             </div>
           )}
         </For>
       </div>
+
+      <Show when={asking()}>
+        {(a) => (
+          <InlineConfirm
+            label={`Delete group ${a().group}?`}
+            question={a().question}
+            keep="Keep"
+            action="Delete"
+            onKeep={() => setDeleting(null)}
+            onAction={() => void handleDeleteGroup(a().group)}
+          />
+        )}
+      </Show>
 
       <button
         id="add-group-btn"

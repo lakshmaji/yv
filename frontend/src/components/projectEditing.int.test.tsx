@@ -101,6 +101,7 @@ describe('shortcuts', () => {
   it('can be deleted', async () => {
     app();
     fireEvent.click(screen.getByTitle('Delete shortcut'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await saves(1);
     expect(lastSaved()[0].shortcuts).toEqual([]);
     expect(shortcutNames()).toEqual([]);
@@ -136,8 +137,45 @@ describe('shortcuts', () => {
     go.result = 'error: disk full';
     app();
     fireEvent.click(screen.getByTitle('Delete shortcut'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() => expect(notice()).toBe('Save failed: error: disk full'));
     expect(shortcutNames()).toEqual(['Everything']);
+  });
+});
+
+// One press of ✕ used to throw away a sequence put together by hand, or a
+// group's folder and every command's place in it.
+describe('deleting asks first', () => {
+  it.each<{ name: string; button: string; still: () => unknown }>([
+    { name: 'a shortcut', button: 'Delete shortcut', still: () => shortcutNames() },
+    { name: 'a group', button: 'Delete group "web"', still: () => [...document.querySelectorAll('.group-name')].map((e) => e.textContent) },
+  ])('$name, and Keep leaves it', async ({ button, still }) => {
+    app();
+    const before = still();
+    fireEvent.click(screen.getByTitle(button));
+    await Promise.resolve();
+    expect(document.activeElement?.textContent).toBe('Keep');
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(still()).toEqual(before);
+    expect(go.saved).toEqual([]);
+  });
+
+  it('but not for an empty group', async () => {
+    setProjects(0, 'groups', ['api', 'web', 'empty']);
+    app();
+    fireEvent.click(screen.getByTitle('Delete group "empty"'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await saves(1);
+    expect(lastSaved()[0].groups).toEqual(['api', 'web']);
+  });
+
+  it('drops the question when another project is selected', () => {
+    setProjects(1, 'groups', ['web']);
+    app();
+    fireEvent.click(screen.getByTitle('Delete group "web"'));
+    setSelectedId('q');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });
 
@@ -175,6 +213,8 @@ describe('groups', () => {
   it('forget their folder when deleted, and ungroup their commands', async () => {
     app();
     fireEvent.click(screen.getByTitle('Delete group "web"'));
+    expect(screen.getByRole('alertdialog').textContent).toContain('Its command stays, ungrouped. Its folder is forgotten.');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await saves(1);
     const [p] = lastSaved();
     expect(p.groups).toEqual(['api']);

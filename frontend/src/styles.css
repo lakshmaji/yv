@@ -578,6 +578,10 @@
       font-size: 12px;
       color: var(--muted);
     }
+    /* Too narrow for the question beside its buttons. */
+    #groups-panel .delete-confirm-row { flex-wrap: wrap; padding: 8px 10px; border-top: 1px solid var(--border); }
+    #groups-panel .delete-confirm-label { flex-basis: 100%; }
+    #groups-panel.collapsed .delete-confirm-row { display: none; }
 
     /* ── Groups panel ────────────────────────────────────── */
     #groups-panel {
@@ -1821,6 +1825,8 @@
     .sc-step-skipped { opacity: .4; }
     .sc-arrow { font-size: 10px; color: var(--muted); flex-shrink: 0; }
     .sc-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .shortcut-row .delete-confirm-row { flex: 1; min-width: 0; }
+    .shortcut-row .delete-confirm-label { text-align: right; }
     .sc-stop-btn { background: var(--red); color: #fff; border: none; border-radius: 4px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .sc-stop-btn:hover { filter: brightness(1.15); }
     .sc-run-btn { background: var(--green); color: #fff; border: none; border-radius: 4px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
