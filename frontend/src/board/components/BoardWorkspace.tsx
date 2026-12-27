@@ -1,6 +1,6 @@
 // The board's panels around one store. Takes the store as a prop, so tests
 // mount it with a store of their own and no Go behind it.
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { offerFind } from '../../lib/viewFind';
 import type { BoardStore } from '../store';
 import BoardCanvas from './BoardCanvas';
@@ -75,6 +75,8 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
     setFinding(true);
     return true;
   }));
+  // Hidden with the board it would lose the focus, and be back without it.
+  createEffect(() => { if (!p.active()) setFinding(false); });
 
   return (
     <BoardContext.Provider value={s}>

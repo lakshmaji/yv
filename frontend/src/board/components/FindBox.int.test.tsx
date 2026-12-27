@@ -1,7 +1,7 @@
 // Finding a component on the board: ⌘F or the toolbar, then the view goes to
 // the box. Real PGlite, store and app keys under jsdom.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 // The app's keys reach Go through wails.ts, which reads this as it loads.
 vi.hoisted(() => {
@@ -11,7 +11,7 @@ vi.hoisted(() => {
 });
 
 import { appKeydown } from '../../lib/appKeys';
-import { setAppMode, setSpotlightOpen, spotlightOpen } from '../../store';
+import { appMode, setAppMode, setSpotlightOpen, spotlightOpen } from '../../store';
 import { openBoardDb, type BoardDb } from '../db/client';
 import { createPersister } from '../db/persist';
 import { simulate } from '../sim/engine';
@@ -53,7 +53,7 @@ beforeEach(async () => {
     saveDelayMs: 60_000,
   });
   await store.refresh();
-  render(() => <BoardWorkspace store={store} active={() => true} />);
+  render(() => <BoardWorkspace store={store} active={() => appMode() === 'board'} />);
 });
 afterEach(async () => {
   cleanup();
@@ -144,6 +144,47 @@ describe('finding a component', () => {
     // The board's own Escape, which goes up a level, did not also run.
     expect(store.focus()).toBe('shop');
     expect(store.selection()).toBeNull();
+  });
+
+  // Its keys were heard on the input alone: a click on the hints left the box
+  // open with no key that did anything.
+  it('keeps its keys after a click inside it, and Escape wherever the focus is', async () => {
+    await openSample();
+    store.drill('shop');
+    press('f');
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    (box() as HTMLElement).blur();
+    fireEvent.click(within(dialog()!).getByText('close'));
+    expect(document.activeElement).toBe(box());
+
+    (box() as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(dialog()).toBeNull();
+    expect(store.focus()).toBe('shop');
+  });
+
+  it('leaves Escape to a dialog that has taken the focus, or to an input method', async () => {
+    await openSample();
+    press('f');
+    fireEvent.keyDown(box(), { key: 'Escape', isComposing: true });
+    expect(dialog()).toBeTruthy();
+
+    const over = document.body.appendChild(document.createElement('div'));
+    onTestFinished(() => over.remove());
+    over.className = 'modal-overlay';
+    const button = over.appendChild(document.createElement('button'));
+    button.focus();
+    fireEvent.keyDown(button, { key: 'Escape' });
+    expect(dialog()).toBeTruthy();
+  });
+
+  // Hidden with the board it loses the focus, and would be back without it.
+  it('is closed by leaving the board', async () => {
+    await openSample();
+    press('f');
+    press('1', box());
+    press('2');
+    expect(dialog()).toBeNull();
   });
 
   const elsewhere: { name: string; board: boolean; key: string }[] = [
