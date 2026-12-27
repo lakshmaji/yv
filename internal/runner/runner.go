@@ -509,20 +509,22 @@ func (r *Runner) runShellCommandCtx(ctx context.Context, cmdID, shellCmd, workDi
 		}
 	}()
 
-	// PTY merges stdout+stderr; read raw bytes so prompts without a trailing
-	// newline (e.g. "[y/N] ") are emitted immediately instead of blocking.
+	// PTY merges stdout+stderr; read raw bytes rather than scanning for newlines,
+	// so a prompt without one (e.g. "[y/N] ") still reaches the screen.
 	buf := ptmxBufPool.Get().([]byte)
 	defer ptmxBufPool.Put(buf)
 
+	out := newLineWriter(emit)
 	for {
 		n, readErr := ptmx.Read(buf)
 		if n > 0 {
-			emitRead(buf[:n], emit)
+			out.write(buf[:n])
 		}
 		if readErr != nil {
 			break
 		}
 	}
+	out.close()
 	stopKiller() // process exited naturally; stop killer goroutine
 
 	waitErr := c.Wait()

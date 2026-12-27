@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"os"
 	"path/filepath"
@@ -513,5 +514,56 @@ func TestDefaultShellCanRunACommand(t *testing.T) {
 	}
 	if strings.TrimSpace(string(out)) != "ok" {
 		t.Errorf("got %q, want %q", strings.TrimSpace(string(out)), "ok")
+	}
+}
+
+// A read from the PTY ends wherever the kernel cut it, so a large output used to
+// show about one line in twenty as two.
+func TestRunShellCommandKeepsLinesWhole(t *testing.T) {
+	dir := t.TempDir()
+	const line = "line 000000 0123456789012345678901234567890123456789"
+	if err := os.WriteFile(filepath.Join(dir, "log.txt"), []byte(strings.Repeat(line+"\n", 2000)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	code, err := NewRunner().runShellCommand("cat", "cat log.txt", dir, []string{"PATH=/usr/bin:/bin"}, func(s string) {
+		got = append(got, s)
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("cat log.txt = %d, %v", code, err)
+	}
+	if len(got) != 2000 {
+		t.Errorf("got %d lines, want 2000", len(got))
+	}
+	for i, s := range got {
+		if s != line {
+			t.Fatalf("line %d = %q, want %q", i, s, line)
+		}
+	}
+}
+
+func TestRunShellCommandShowsAPromptWhileItWaits(t *testing.T) {
+	r := NewRunner()
+	out := make(chan string, 8)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = r.runShellCommand("ask", "printf 'name? '; sleep 30", t.TempDir(), []string{"PATH=/usr/bin:/bin"}, func(s string) {
+			out <- s
+		})
+	}()
+	defer func() {
+		r.StopCommand("ask")
+		<-done
+	}()
+
+	select {
+	case got := <-out:
+		if got != "name? " {
+			t.Errorf("first output = %q, want %q", got, "name? ")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the prompt never appeared while the command waited")
 	}
 }
