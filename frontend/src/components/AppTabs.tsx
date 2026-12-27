@@ -1,9 +1,10 @@
 import { For } from 'solid-js';
 import { appMode, setAppMode, type AppMode } from '../store';
+import { withMod } from '../lib/platform';
 
 const TABS: { mode: AppMode; label: string; key: string }[] = [
-  { mode: 'commands', label: 'Commands', key: '⌘1' },
-  { mode: 'board', label: 'Board', key: '⌘2' },
+  { mode: 'commands', label: 'Commands', key: withMod('1') },
+  { mode: 'board', label: 'Board', key: withMod('2') },
 ];
 
 /**

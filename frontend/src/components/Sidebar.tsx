@@ -13,6 +13,7 @@ import {
 import { go } from '../wails';
 import { uid } from '../lib/utils';
 import { notify } from '../lib/notify';
+import { withMod } from '../lib/platform';
 import ResizeHandle from './ResizeHandle';
 import { sidebarWidth, setSidebarWidth } from '../store';
 
@@ -157,24 +158,24 @@ export default function Sidebar(props: SidebarProps) {
       <button
         id="spotlight-trigger"
         type="button"
-        title="Search commands across all projects (⌘K)"
+        title={`Search commands across all projects (${withMod('K')})`}
         onClick={() => { setSearchQuery(''); setSpotlightOpen(true); }}
       >
         <span class="spotlight-trigger-icon">⌕</span>
         <span class="spotlight-trigger-label">Search</span>
-        <kbd class="spotlight-trigger-kbd">⌘K</kbd>
+        <kbd class="spotlight-trigger-kbd">{withMod('K')}</kbd>
       </button>
 
       <button
         id="dashboard-trigger"
         type="button"
         classList={{ active: activeView() === 'dashboard' }}
-        title="Usage metrics across all projects (⌘D)"
+        title={`Usage metrics across all projects (${withMod('D')})`}
         onClick={() => setActiveView('dashboard')}
       >
         <span class="nav-trigger-icon">▤</span>
         <span class="nav-trigger-label">Dashboard</span>
-        <kbd class="nav-trigger-kbd">⌘D</kbd>
+        <kbd class="nav-trigger-kbd">{withMod('D')}</kbd>
       </button>
 
       <button

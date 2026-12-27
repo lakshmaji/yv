@@ -1,6 +1,7 @@
 import { createSignal, Show } from 'solid-js';
 import { customUsedBy } from '../catalog/custom';
 import { catalogUses } from '../model/versions';
+import { shifted, withMod } from '../../lib/platform';
 import { useBoard } from './context';
 import ArrangeMenu from './ArrangeMenu';
 import ExportDialog from './ExportDialog';
@@ -14,8 +15,6 @@ export default function Toolbar() {
     if (used.length) setWarn(used);
     else void s.exportCurrent();
   };
-  const mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
-  const mod = mac ? '⌘' : 'Ctrl+';
   return (
     <div class="board-toolbar" role="toolbar">
       <div class="seg" role="group" aria-label="Mode">
@@ -64,8 +63,8 @@ export default function Toolbar() {
       <div class="tool-group divided">
         <ArrangeMenu />
         <button class="icon-btn" disabled={!s.focus() || s.view() === 'birdseye'} onClick={() => s.up()} title="Up a level (Esc)">↑</button>
-        <button class="icon-btn" disabled={!s.canUndo()} onClick={() => s.undo()} title={`Undo (${mod}Z)`}>↶</button>
-        <button class="icon-btn" disabled={!s.canRedo()} onClick={() => s.redo()} title={`Redo (${mod}⇧Z)`}>↷</button>
+        <button class="icon-btn" disabled={!s.canUndo()} onClick={() => s.undo()} title={`Undo (${withMod('Z')})`}>↶</button>
+        <button class="icon-btn" disabled={!s.canRedo()} onClick={() => s.redo()} title={`Redo (${withMod(shifted('Z'))})`}>↷</button>
       </div>
       <div class="tool-group divided">
         <button class="text-btn" onClick={exportBoard} title="Export as YAML">Export</button>

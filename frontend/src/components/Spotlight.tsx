@@ -8,6 +8,7 @@ import {
 import { searchAllProjects, hasHooks } from '../lib/search';
 import { runCommand } from '../lib/commands';
 import type { CommandConfig } from '../types';
+import { platform } from '../lib/platform';
 
 /**
  * macOS Spotlight-style global command palette. Searches every command of every
@@ -154,7 +155,7 @@ export default function Spotlight() {
         <div class="spotlight-footer">
           <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
           <span><kbd>↵</kbd> reveal</span>
-          <span><kbd>⌘</kbd><kbd>↵</kbd> run</span>
+          <span><kbd>{platform === 'mac' ? '⌘' : 'Ctrl'}</kbd><kbd>↵</kbd> run</span>
           <span><kbd>esc</kbd> close</span>
         </div>
       </div>

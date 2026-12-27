@@ -13,6 +13,7 @@ import { toDesign } from '../design/pointer';
 import { designDataUrl, FONT_STACK, strokePath } from '../design/svg';
 import { newId } from '../model/ids';
 import { useBoard } from './context';
+import { shifted, withMod } from '../../lib/platform';
 
 export type Tool = 'pen' | 'text' | 'select' | 'eraser';
 
@@ -201,8 +202,8 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
               )}
             </For>
           </div>
-          <button class="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!history().past.length} onClick={undo}>↶</button>
-          <button class="icon-btn" title="Redo (⌘⇧Z)" aria-label="Redo" disabled={!history().future.length} onClick={redo}>↷</button>
+          <button class="icon-btn" title={`Undo (${withMod('Z')})`} aria-label="Undo" disabled={!history().past.length} onClick={undo}>↶</button>
+          <button class="icon-btn" title={`Redo (${withMod(shifted('Z'))})`} aria-label="Redo" disabled={!history().future.length} onClick={redo}>↷</button>
         </div>
 
         <div class="de-body">

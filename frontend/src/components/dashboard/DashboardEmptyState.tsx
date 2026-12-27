@@ -1,4 +1,5 @@
 import { setSettingsModalOpen } from '../../store';
+import { settingsKeys } from '../../lib/platform';
 
 /**
  * Shown when metrics collection is switched off. It explains why the dashboard
@@ -15,7 +16,7 @@ export default function DashboardEmptyState() {
         activity calendar.
       </p>
       <button type="button" class="dash-empty-btn" onClick={() => setSettingsModalOpen(true)}>
-        Open Settings <kbd>⌘,</kbd>
+        Open Settings <kbd>{settingsKeys()}</kbd>
       </button>
     </div>
   );
