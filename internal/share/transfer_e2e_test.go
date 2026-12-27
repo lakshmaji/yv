@@ -365,15 +365,19 @@ func TestAPromptNobodyCanAnswerIsTakenDown(t *testing.T) {
 		name string
 		// leave stops the offer from being answerable.
 		leave func(t *testing.T, receiver, sender *Node, s network.Stream, id string)
-		want  string
+		// wait is how long the prompt waits for an answer.
+		wait time.Duration
+		want string
 	}{
-		{name: "unanswered in time", want: EventOfferClosed,
+		{name: "unanswered in time", wait: 2 * time.Second, want: EventOfferClosed,
 			leave: func(*testing.T, *Node, *Node, network.Stream, string) {}},
-		{name: "accepted after the sender left", want: EventError,
+		// Far longer than noticing takes, even on a loaded machine: a prompt
+		// that expired first would be closed rather than fail.
+		{name: "accepted after the sender left", wait: time.Minute, want: EventError,
 			leave: func(t *testing.T, receiver, sender *Node, s network.Stream, id string) {
 				_ = s.Reset()
 				_ = sender.host.Network().ClosePeer(receiver.host.ID())
-				deadline := time.Now().Add(5 * time.Second)
+				deadline := time.Now().Add(20 * time.Second)
 				for receiver.host.Network().Connectedness(sender.host.ID()) == network.Connected {
 					if time.Now().After(deadline) {
 						t.Fatal("the receiver never noticed the sender leaving")
@@ -389,7 +393,7 @@ func TestAPromptNobodyCanAnswerIsTakenDown(t *testing.T) {
 			sender := newTestNode(t, "Rexy", nil)
 			connect(t, sender, receiver)
 			letIn(t, receiver, sender)
-			receiver.decisionWait = 2 * time.Second
+			receiver.decisionWait = tc.wait
 			sent := watch(receiver)
 
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
