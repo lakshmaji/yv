@@ -1,19 +1,26 @@
-// What happens to the prompt for a nearby device's offer.
+// Offers from nearby devices are answered one at a time: a second one waits, so
+// what is about to be accepted cannot be swapped under the pointer.
 
 import {
-  incomingShare, setIncomingBusy, setIncomingError,
+  incomingError, incomingResult, incomingShare, setIncomingBusy, setIncomingError,
   setIncomingResult, setIncomingShare, setRecvProgress,
 } from '../store';
 import type { IncomingShare } from '../types';
 import { notify } from './notify';
 
+const waiting: IncomingShare[] = [];
+
 export function offerArrived(offer: IncomingShare): void {
-  show(offer);
+  // One whose outcome is shown has been answered, so it can give way.
+  if (incomingShare() && !incomingResult() && !incomingError()) waiting.push(offer);
+  else show(offer);
 }
 
 /** The device that sent it is no longer waiting for an answer. */
 export function offerExpired(transferId: string): void {
-  if (incomingShare()?.transferId === transferId) fail('This offer expired before it was answered.');
+  const queued = waiting.findIndex((o) => o.transferId === transferId);
+  if (queued >= 0) waiting.splice(queued, 1);
+  else if (incomingShare()?.transferId === transferId) fail('This offer expired before it was answered.');
 }
 
 export function offerFailed(e: { transferId: string; message: string }): void {
@@ -22,8 +29,9 @@ export function offerFailed(e: { transferId: string; message: string }): void {
   else notify(e.message);
 }
 
+/** Closes the prompt, and shows the next offer that is waiting. */
 export function closeOffer(): void {
-  show(null);
+  show(waiting.shift() ?? null);
 }
 
 function show(offer: IncomingShare | null): void {

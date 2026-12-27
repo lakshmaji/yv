@@ -27,10 +27,11 @@ import { dismissNotice, notice } from './notify';
 
 const offer = (transferId: string, fromName: string): IncomingShare => ({ transferId, fromName, scope: 'app', projectCount: 1 });
 const alice = offer('a', 'Alice');
+const bob = offer('b', 'Bob');
 
-// As App renders it.
+// As App renders it: a fresh prompt for each offer.
 const Prompt = () => (
-  <Show when={incomingShare()}>
+  <Show when={incomingShare()?.transferId} keyed>
     <IncomingShareModal />
   </Show>
 );
@@ -56,6 +57,25 @@ describe('offers from nearby devices', () => {
     expect(await screen.findByText('This offer expired before it was answered.')).toBeTruthy();
     fireEvent.click(screen.getByText('Close'));
     expect(incomingShare()).toBeNull();
+  });
+
+  it('keeps a second one waiting until the first is answered', async () => {
+    offerArrived(alice);
+    offerArrived(bob);
+    render(Prompt);
+    expect(title()).toBe('Alice wants to share');
+    fireEvent.click(screen.getByText('Decline'));
+    await vi.waitFor(() => expect(title()).toBe('Bob wants to share'));
+    expect(fake.sent).toEqual([['a', false]]);
+  });
+
+  it('drops a waiting one that expires', async () => {
+    offerArrived(alice);
+    offerArrived(bob);
+    offerExpired('b');
+    render(Prompt);
+    fireEvent.click(screen.getByText('Decline'));
+    await vi.waitFor(() => expect(incomingShare()).toBeNull());
   });
 
   it('says so when the one on screen expires', () => {

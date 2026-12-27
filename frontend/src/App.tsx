@@ -317,10 +317,11 @@ export default function App() {
       <SettingsModal />
       <ScanModal />
       {/* Global, not inside DiscoveryPanel: a request can arrive on any view. */}
-      <Show when={incomingConnect()}>
+      {/* Keyed, so each request starts with an empty form. */}
+      <Show when={incomingConnect()?.requestId} keyed>
         <IncomingConnectModal />
       </Show>
-      <Show when={incomingShare()}>
+      <Show when={incomingShare()?.transferId} keyed>
         <IncomingShareModal />
       </Show>
       <Show when={spotlightOpen()}>
