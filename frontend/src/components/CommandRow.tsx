@@ -1,7 +1,7 @@
 import { Show, createMemo, createEffect } from 'solid-js';
 import {
   getCmdState, updateCmdState, setEditingCmd, setPreviewingCmd, resourceStats, highlightedCmd,
-  maximizedCmd, setMaximizedCmd, selectedProject,
+  maximizedCmd, setMaximizedCmd, selectedProject, rowKey,
 } from '../store';
 import { go } from '../wails';
 import { escHtml, formatBytes } from '../lib/utils';
@@ -14,9 +14,10 @@ interface CommandRowProps {
 }
 
 export default function CommandRow(props: CommandRowProps) {
-  const state = () => getCmdState(props.cmd.id);
+  const key = () => rowKey(props.cmd.id);
+  const state = () => getCmdState(key());
 
-  const isMaximized = () => maximizedCmd() === props.cmd.id;
+  const isMaximized = () => maximizedCmd() === key();
 
   const rowClass = createMemo(() => {
     const s = state();
@@ -48,12 +49,12 @@ export default function CommandRow(props: CommandRowProps) {
     // Collapsing while maximized would leave an empty full-screen shell.
     if (isMaximized()) return;
     const s = state();
-    updateCmdState(props.cmd.id, { collapsed: !s.collapsed });
+    updateCmdState(key(), { collapsed: !s.collapsed });
   }
 
   function handleMaximize(e: MouseEvent) {
     e.stopPropagation();
-    setMaximizedCmd(isMaximized() ? null : props.cmd.id);
+    setMaximizedCmd(isMaximized() ? null : key());
   }
 
   function handleRun(e: MouseEvent) {
@@ -64,11 +65,12 @@ export default function CommandRow(props: CommandRowProps) {
 
   async function handleStop(e: MouseEvent) {
     e.stopPropagation();
-    updateCmdState(props.cmd.id, s => ({ ...s, stopped: true }));
-    if (props.cmd.interactive) go.SendInput(props.cmd.id, '\x03');
-    const result = await go.StopCommand(props.cmd.id);
+    const run = key();
+    updateCmdState(run, s => ({ ...s, stopped: true }));
+    if (props.cmd.interactive) go.SendInput(run, '\x03');
+    const result = await go.StopCommand(run);
     if (result === 'not running') {
-      updateCmdState(props.cmd.id, s => ({
+      updateCmdState(run, s => ({
         ...s,
         running: false,
         collapsed: true,
@@ -79,7 +81,7 @@ export default function CommandRow(props: CommandRowProps) {
 
   function handleDismiss(e: MouseEvent) {
     e.stopPropagation();
-    updateCmdState(props.cmd.id, { collapsed: true });
+    updateCmdState(key(), { collapsed: true });
   }
 
   function handleEdit(e: MouseEvent) {
@@ -92,7 +94,7 @@ export default function CommandRow(props: CommandRowProps) {
     setPreviewingCmd(props.cmd.id);
   }
 
-  const cmdStats = createMemo(() => resourceStats().get(props.cmd.id));
+  const cmdStats = createMemo(() => resourceStats().get(key()));
 
   const preCount = () => props.cmd.preCommands?.length || 0;
   const postCount = () => props.cmd.postCommands?.length || 0;

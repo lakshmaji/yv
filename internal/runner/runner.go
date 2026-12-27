@@ -37,7 +37,7 @@ type Runner struct {
 	ptmxMu      sync.RWMutex
 	cmdMeta     map[string]models.CmdMeta
 	cmdMetaMu   sync.RWMutex
-	runs        map[string]*run // cmdID → its latest run, until that ends
+	runs        map[string]*run // Key → the command's latest run, until that ends
 	runsMu      sync.Mutex
 	grace       time.Duration // between SIGTERM and SIGKILL
 	runSink     atomic.Pointer[RunSink]
@@ -82,14 +82,17 @@ func (r *Runner) GetProcessSnapshot() []models.ProcessEntry {
 			continue
 		}
 		if cmd.Process != nil {
-			entries = append(entries, models.ProcessEntry{PID: cmd.Process.Pid, CmdID: id, Label: id})
+			entries = append(entries, models.ProcessEntry{PID: cmd.Process.Pid, Key: id, CmdID: id, Label: id})
 		}
 	}
 	r.processesMu.RUnlock()
 
 	r.cmdMetaMu.Lock()
 	for i := range entries {
-		if m, ok := r.cmdMeta[entries[i].CmdID]; ok {
+		if m, ok := r.cmdMeta[entries[i].Key]; ok {
+			if m.CmdID != "" {
+				entries[i].CmdID = m.CmdID
+			}
 			if m.Label != "" {
 				entries[i].Label = m.Label
 			}
@@ -107,7 +110,7 @@ func (r *Runner) GetProcessSnapshot() []models.ProcessEntry {
 	return entries
 }
 
-// GetRunningCommands returns the IDs of all currently running command processes.
+// GetRunningCommands returns the Key of every running command.
 func (r *Runner) GetRunningCommands() []string {
 	r.processesMu.RLock()
 	defer r.processesMu.RUnlock()
@@ -121,9 +124,9 @@ func (r *Runner) GetRunningCommands() []string {
 }
 
 // SendInput writes text to the stdin of a running interactive command.
-func (r *Runner) SendInput(cmdID string, text string) string {
+func (r *Runner) SendInput(key string, text string) string {
 	r.ptmxMu.RLock()
-	ptmx, ok := r.ptmxWriters[cmdID]
+	ptmx, ok := r.ptmxWriters[key]
 	r.ptmxMu.RUnlock()
 	if !ok {
 		return "not running"
@@ -144,12 +147,16 @@ func (r *Runner) SendInput(cmdID string, text string) string {
 //
 // Events emitted:
 //
-//	"output:<cmdID>:<runID>"    string        — one line of output
-//	"done:<cmdID>:<runID>"      CommandResult — main process exit info
-//	"post-done:<cmdID>:<runID>" CommandResult — post-hooks exit info (only if PostCommands set)
+//	"output:<key>:<runID>"    string        — one line of output
+//	"done:<key>:<runID>"      CommandResult — main process exit info
+//	"post-done:<key>:<runID>" CommandResult — post-hooks exit info (only if PostCommands set)
+//
+// key is Key(projectID, cmd.ID), which also names the run to StopCommand and
+// SendInput.
 func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, workingDir string, runID string, envVars []models.EnvVar, projectID string) string {
-	meta := models.CmdMeta{Label: cmd.Label, ProjectID: projectID, Group: cmd.Group}
-	runCtx, current, replaced := r.startRun(cmd.ID)
+	key := Key(projectID, cmd.ID)
+	meta := models.CmdMeta{CmdID: cmd.ID, Label: cmd.Label, ProjectID: projectID, Group: cmd.Group}
+	runCtx, current, replaced := r.startRun(key)
 
 	workDir := cmd.WorkingDir
 	if workDir == "" {
@@ -158,9 +165,9 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 
 	environ := buildEnv(envVars)
 
-	outEvent := "output:" + cmd.ID + ":" + runID
-	doneEvent := "done:" + cmd.ID + ":" + runID
-	postDoneEvent := "post-done:" + cmd.ID + ":" + runID
+	outEvent := "output:" + key + ":" + runID
+	doneEvent := "done:" + key + ":" + runID
+	postDoneEvent := "post-done:" + key + ":" + runID
 
 	emit := func(line string) {
 		if ctx != nil {
@@ -171,7 +178,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
-		defer r.endRun(cmd.ID, current)
+		defer r.endRun(key, current)
 
 		r.awaitReplaced(replaced)
 		if runCtx.Err() != nil {
@@ -185,7 +192,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			}
 			return
 		}
-		r.storeCmdMeta(cmd.ID, meta)
+		r.storeCmdMeta(key, meta)
 		start := time.Now()
 
 		if len(cmd.PostCommands) == 0 {
@@ -201,7 +208,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			}
 			script.WriteString(cmd.Command + "\n")
 
-			exitCode, err := r.runShellCommand(runCtx, cmd.ID, script.String(), workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, script.String(), workDir, environ, emit)
 			result := models.CommandResult{}
 			if err != nil {
 				result.ExitCode = -1
@@ -229,7 +236,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 				preScript.WriteString(preCmd + "\n")
 				preScript.WriteString("wait\n")
 			}
-			exitCode, err := r.runShellCommand(runCtx, cmd.ID, preScript.String(), workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, preScript.String(), workDir, environ, emit)
 			if err != nil || exitCode != 0 {
 				result := models.CommandResult{ExitCode: exitCode}
 				if err != nil {
@@ -256,7 +263,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			// The main command begins after the pre-hooks, so it is timed
 			// separately from the outer run.
 			mainStart := time.Now()
-			exitCode, err := r.runShellCommand(runCtx, cmd.ID, cmd.Command, workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, cmd.Command, workDir, environ, emit)
 			result := models.CommandResult{ExitCode: exitCode}
 			if err != nil {
 				result.ExitCode = -1
@@ -291,7 +298,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			emit(fmt.Sprintf("[POST] %d/%d: %s", i+1, len(cmd.PostCommands), postCmd.Command))
 
 			tCtx, cancel := context.WithTimeout(postCtx, time.Duration(timeoutSec)*time.Second)
-			exitCode, err := r.runShellCommand(tCtx, cmd.ID+":post", postCmd.Command, workDir, environ, emit)
+			exitCode, err := r.runShellCommand(tCtx, key+":post", postCmd.Command, workDir, environ, emit)
 			cancel()
 
 			if postCtx.Err() != nil {
@@ -329,7 +336,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 // ended it within the grace period.
 // environ is the fully-resolved "KEY=value" environment (see buildEnv); an empty
 // slice falls back to buildEnv with no extra variables.
-func (r *Runner) runShellCommand(ctx context.Context, cmdID, shellCmd, workDir string, environ []string, emit func(string)) (exitCode int, err error) {
+func (r *Runner) runShellCommand(ctx context.Context, key, shellCmd, workDir string, environ []string, emit func(string)) (exitCode int, err error) {
 	if errors.Is(context.Cause(ctx), errStopped) {
 		return -1, nil // stopped before it could start
 	}
@@ -350,23 +357,23 @@ func (r *Runner) runShellCommand(ctx context.Context, cmdID, shellCmd, workDir s
 	defer ptmx.Close()
 
 	r.ptmxMu.Lock()
-	r.ptmxWriters[cmdID] = ptmx
+	r.ptmxWriters[key] = ptmx
 	r.ptmxMu.Unlock()
 	defer func() {
 		r.ptmxMu.Lock()
-		if r.ptmxWriters[cmdID] == ptmx {
-			delete(r.ptmxWriters, cmdID)
+		if r.ptmxWriters[key] == ptmx {
+			delete(r.ptmxWriters, key)
 		}
 		r.ptmxMu.Unlock()
 	}()
 
 	r.processesMu.Lock()
-	r.processes[cmdID] = c
+	r.processes[key] = c
 	r.processesMu.Unlock()
 	defer func() {
 		r.processesMu.Lock()
-		if r.processes[cmdID] == c {
-			delete(r.processes, cmdID)
+		if r.processes[key] == c {
+			delete(r.processes, key)
 		}
 		r.processesMu.Unlock()
 		// cmdMeta is deliberately NOT deleted here — it must outlive the process
@@ -426,9 +433,9 @@ func (r *Runner) runShellCommand(ctx context.Context, cmdID, shellCmd, workDir s
 	return 0, nil
 }
 
-func (r *Runner) storeCmdMeta(cmdID string, meta models.CmdMeta) {
+func (r *Runner) storeCmdMeta(key string, meta models.CmdMeta) {
 	r.cmdMetaMu.Lock()
-	r.cmdMeta[cmdID] = meta
+	r.cmdMeta[key] = meta
 	r.cmdMetaMu.Unlock()
 }
 

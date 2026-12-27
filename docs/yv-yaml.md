@@ -150,8 +150,10 @@ means:
 
 - **Pick an id once and never change it.** Changing it makes a second, unrelated
   project rather than updating the first.
-- **Prefix your command ids with the project id** (`checkout-api-up`, not `up`) so two
-  repos cannot collide.
+- Command ids only have to be unique within their project: two repos may both have an
+  `up`, and each runs and stops on its own. The dashboard's "by command" charts add
+  them together, so prefix them with the project id (`checkout-api-up`) if you want
+  them apart.
 - Two repos sharing an `id` will overwrite each other. Use the repository name.
 
 Nothing is ever replaced without you being asked, and the dialog shows every command

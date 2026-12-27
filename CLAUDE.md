@@ -172,7 +172,7 @@ fullscreen loops. Never a `setInterval` in the frontend.
 
 The frontend calls Go through `frontend/src/wails.ts` and receives streamed
 output as Wails events keyed by command *and* run —
-`output:<cmdID>:<runID>`, `done:<cmdID>:<runID>`, `post-done:<cmdID>:<runID>`
+`output:<key>:<runID>`, `done:<key>:<runID>`, `post-done:<key>:<runID>`
 (see `frontend/src/lib/commands.ts`) — plus app-level
 `resource-stats`, `scan:new`, and the update state event. State is plain SolidJS
 signals in `store.ts`; there is no store framework and does not need to be one.
@@ -201,9 +201,12 @@ namespace. A new bound type needs an alias there and a mirror in
   its whole load → mutate → write cycle. `LoadProjects` deliberately takes no
   lock: atomic writes make a torn read impossible. The lock is never held across
   a file dialog.
-- Duplicate command ids are rejected outright: run state, terminal output and
-  metrics are all keyed by command id, so two commands sharing one cross-wire
-  their output.
+- Duplicate command ids are rejected outright: two commands in one project
+  sharing an id would cross-wire their output. Across projects they are normal
+  (every repo has an `up`), so run state, events, stdin and Stop are keyed by
+  project **and** command — `runner.Key` in Go, `lib/runKey.ts` in the
+  frontend, which must build the same string. A command id on its own names
+  nothing that is running. Metrics history keeps the plain command id.
 - The walk is bounded on every axis (entries, depth, hits, file size, deadline)
   because the root is a folder the user picked — possibly `$HOME` or a network
   mount — and it runs unattended. Hitting a bound sets `Truncated` and says which

@@ -8,6 +8,7 @@ import {
 import { appendLines, gatherLines } from './outputLines';
 import { setGroupPath, setProjectDir } from './projectEdits';
 import { runDir } from './runDir';
+import { runKey } from './runKey';
 import type { CommandConfig, Shortcut, CommandResult } from '../types';
 
 /**
@@ -19,15 +20,15 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
   const proj = projects.find(p => p.id === projectId);
   if (!proj) return -1;
 
-  const existing = getCmdState(cmd.id);
-  if (existing.running) {
-    await go.StopCommand(cmd.id);
+  const key = runKey(proj.id, cmd.id);
+  if (getCmdState(key).running) {
+    await go.StopCommand(key);
   }
 
-  listeners.get(cmd.id)?.replaced();
-  teardownListeners(cmd.id);
+  listeners.get(key)?.replaced();
+  teardownListeners(key);
 
-  updateCmdState(cmd.id, {
+  updateCmdState(key, {
     lines: [],
     collapsed: false,
     exitCode: null,
@@ -39,8 +40,8 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
   const runID = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
   const hasPostHooks = !!(cmd.postCommands && cmd.postCommands.length);
 
-  const output = gatherLines((fresh) => updateCmdState(cmd.id, s => appendLines(s, fresh)));
-  const offEvent = runtime.EventsOn('output:' + cmd.id + ':' + runID, output.add);
+  const output = gatherLines((fresh) => updateCmdState(key, s => appendLines(s, fresh)));
+  const offEvent = runtime.EventsOn('output:' + key + ':' + runID, output.add);
   const offOutput = () => {
     offEvent();
     output.drop();
@@ -61,10 +62,9 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
 
   function applyFinalResult(result: CommandResult) {
     output.flush();
-    teardownListeners(cmd.id);
-    const s = getCmdState(cmd.id);
-    const wasStopped = s.stopped;
-    updateCmdState(cmd.id, prev => ({
+    teardownListeners(key);
+    const wasStopped = getCmdState(key).stopped;
+    updateCmdState(key, prev => ({
       ...prev,
       running: false,
       exitCode: result.exitCode,
@@ -73,14 +73,14 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
     if (!promiseResolved) { promiseResolved = true; resolveDone!(result.exitCode); }
   }
 
-  const offDone = runtime.EventsOn('done:' + cmd.id + ':' + runID, (result: CommandResult) => {
+  const offDone = runtime.EventsOn('done:' + key + ':' + runID, (result: CommandResult) => {
     mainResult = result;
     settle();
   });
 
   let offPostDone: (() => void) | null = null;
   if (hasPostHooks) {
-    offPostDone = runtime.EventsOn('post-done:' + cmd.id + ':' + runID, (result: CommandResult) => {
+    offPostDone = runtime.EventsOn('post-done:' + key + ':' + runID, (result: CommandResult) => {
       postResult = result;
       if (mainResult) settle();
       // A command that keeps running, such as a server, is a finished step
@@ -91,7 +91,7 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
 
   // A replaced run counts as stopped, so a shortcut does not wait on it for ever.
   const replaced = () => resolveDone!(-1);
-  listeners.set(cmd.id, { offOutput, offDone, offPostDone, replaced });
+  listeners.set(key, { offOutput, offDone, offPostDone, replaced });
 
   try {
     let workingDir = runDir(proj, cmd);
@@ -100,8 +100,8 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
     if (!cmd.workingDir && !(await go.CheckPath(workingDir))) {
       const picked = await go.PickFolder();
       if (!picked) {
-        teardownListeners(cmd.id);
-        updateCmdState(cmd.id, { running: false, exitCode: -1 });
+        teardownListeners(key);
+        updateCmdState(key, { running: false, exitCode: -1 });
         resolveDone!(-1);
         return donePromise;
       }
@@ -115,12 +115,12 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
     await go.ExecuteCommand(cmd as any, workingDir, runID, proj.id);
   } catch (err) {
     output.flush();
-    updateCmdState(cmd.id, s => ({
+    updateCmdState(key, s => ({
       ...s,
       running: false,
       lines: [...s.lines, 'ERROR: ' + err],
     }));
-    teardownListeners(cmd.id);
+    teardownListeners(key);
     resolveDone!(-1);
   }
 
@@ -135,9 +135,10 @@ export async function stopAllCommands(): Promise<number> {
   let count = 0;
   for (const proj of projects) {
     for (const cmd of proj.commands) {
-      if (getCmdState(cmd.id).running) {
+      const key = runKey(proj.id, cmd.id);
+      if (getCmdState(key).running) {
         count++;
-        updateCmdState(cmd.id, s => ({ ...s, stopped: true }));
+        updateCmdState(key, s => ({ ...s, stopped: true }));
       }
     }
   }
@@ -148,14 +149,15 @@ export async function stopAllCommands(): Promise<number> {
 export async function runShortcut(shortcut: Shortcut): Promise<void> {
   const proj = selectedProject();
   if (!proj) return;
+  const key = runKey(proj.id, shortcut.id);
 
-  updateShortcutState(shortcut.id, { running: true, finalState: null, steps: {} });
+  updateShortcutState(key, { running: true, finalState: null, steps: {} });
 
   for (let i = 0; i < shortcut.commandIds.length; i++) {
     const cmd = proj.commands.find(c => c.id === shortcut.commandIds[i]);
     if (!cmd) continue;
 
-    updateShortcutState(shortcut.id, s => ({
+    updateShortcutState(key, s => ({
       ...s,
       steps: { ...s.steps, [i]: 'running' as const },
     }));
@@ -163,7 +165,7 @@ export async function runShortcut(shortcut: Shortcut): Promise<void> {
     const exitCode = await runCommand(cmd, proj.id);
 
     if (exitCode !== 0) {
-      updateShortcutState(shortcut.id, s => {
+      updateShortcutState(key, s => {
         const steps = { ...s.steps, [i]: 'failed' as const };
         for (let j = i + 1; j < shortcut.commandIds.length; j++) {
           steps[j] = 'skipped' as const;
@@ -173,21 +175,21 @@ export async function runShortcut(shortcut: Shortcut): Promise<void> {
       return;
     }
 
-    updateShortcutState(shortcut.id, s => ({
+    updateShortcutState(key, s => ({
       ...s,
       steps: { ...s.steps, [i]: 'ok' as const },
     }));
   }
 
-  updateShortcutState(shortcut.id, s => ({ ...s, running: false, finalState: 'ok' as const }));
+  updateShortcutState(key, s => ({ ...s, running: false, finalState: 'ok' as const }));
 }
 
-function teardownListeners(cmdId: string) {
-  const existing = listeners.get(cmdId);
+function teardownListeners(key: string) {
+  const existing = listeners.get(key);
   if (existing) {
     existing.offOutput();
     existing.offDone();
     existing.offPostDone?.();
-    listeners.delete(cmdId);
+    listeners.delete(key);
   }
 }

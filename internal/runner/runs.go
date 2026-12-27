@@ -22,15 +22,30 @@ type run struct {
 	done chan struct{} // closed once its processes have exited
 }
 
+// keySep keeps a project's id apart from a command's in a key: a unit
+// separator, which nobody types into an id.
+const keySep = "\x1f"
+
+// Key is what a command's run is known by. Command ids are only unique within
+// their project, and two repos that both declare `up` must not stop each other
+// or share output. The frontend builds the same one (lib/runKey.ts) for events,
+// stdin and Stop.
+func Key(projectID, cmdID string) string {
+	if projectID == "" {
+		return cmdID
+	}
+	return projectID + keySep + cmdID
+}
+
 // startRun makes a new run the command's current one, stopping the one it
 // replaces. ctx ends when the run is stopped.
-func (r *Runner) startRun(cmdID string) (ctx context.Context, next, replaced *run) {
+func (r *Runner) startRun(key string) (ctx context.Context, next, replaced *run) {
 	ctx, stop := context.WithCancelCause(context.Background())
 	next = &run{stop: stop, done: make(chan struct{})}
 
 	r.runsMu.Lock()
-	replaced = r.runs[cmdID]
-	r.runs[cmdID] = next
+	replaced = r.runs[key]
+	r.runs[key] = next
 	r.runsMu.Unlock()
 
 	if replaced != nil {
@@ -40,10 +55,10 @@ func (r *Runner) startRun(cmdID string) (ctx context.Context, next, replaced *ru
 }
 
 // endRun marks a run finished, and forgets it unless a newer one took its place.
-func (r *Runner) endRun(cmdID string, ended *run) {
+func (r *Runner) endRun(key string, ended *run) {
 	r.runsMu.Lock()
-	if r.runs[cmdID] == ended {
-		delete(r.runs, cmdID)
+	if r.runs[key] == ended {
+		delete(r.runs, key)
 	}
 	r.runsMu.Unlock()
 	ended.stop(nil) // releases the context
@@ -65,9 +80,9 @@ func (r *Runner) awaitReplaced(replaced *run) {
 
 // StopCommand stops the command's run: SIGTERM to its process group, then
 // SIGKILL if that has not ended it within the grace period.
-func (r *Runner) StopCommand(cmdID string) string {
+func (r *Runner) StopCommand(key string) string {
 	r.runsMu.Lock()
-	current := r.runs[cmdID]
+	current := r.runs[key]
 	r.runsMu.Unlock()
 	if current == nil {
 		return "not running"

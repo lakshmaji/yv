@@ -1,5 +1,5 @@
 import { Show, Index, createSignal, createEffect, on } from 'solid-js';
-import { selectedProject, editingCmd, setEditingCmd, getCmdState } from '../../store';
+import { selectedProject, editingCmd, setEditingCmd, getCmdState, rowKey } from '../../store';
 import { deleteCommand, saveCommand } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { applyMarkdownOp, type MarkdownOp } from '../../lib/markdownEditor';
@@ -245,7 +245,7 @@ export default function EditCommandModal() {
             <Show when={confirmingDelete()}>
               <div class="delete-confirm-row">
                 <span class="delete-confirm-label">
-                  Delete "{cmd()?.label}"?{getCmdState(cmd()?.id ?? '').running && ' It is running and will be stopped.'}
+                  Delete "{cmd()?.label}"?{getCmdState(rowKey(cmd()?.id ?? '')).running && ' It is running and will be stopped.'}
                 </span>
                 <button class="btn-cancel" onClick={() => setConfirmingDelete(false)}>Cancel</button>
                 <button class="btn-danger" onClick={handleDelete}>Yes, delete</button>

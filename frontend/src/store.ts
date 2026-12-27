@@ -22,6 +22,7 @@ import type {
 } from './types';
 import { variantById } from './lib/drone';
 import { notify } from './lib/notify';
+import { runKey } from './lib/runKey';
 
 const DEFAULT_CMD_STATE: CmdState = {
   lines: [], collapsed: true, exitCode: null, stopped: false, running: false, trimmedCount: 0,
@@ -54,14 +55,14 @@ function setHighlightedCmd(cmdId: string | null) {
   }
 }
 
-// Command whose terminal is blown up to fill the window. Only one at a time —
-// a single signal is the enforcement, not a per-row flag.
+// Command whose terminal is blown up to fill the window, by run key. Only one at
+// a time — a single signal is the enforcement, not a per-row flag.
 const [maximizedCmd, setMaximizedCmdSignal] = createSignal<string | null>(null);
 
 /** Maximizes a command (expanding its terminal), or restores when passed null. */
-function setMaximizedCmd(cmdId: string | null) {
-  if (cmdId) updateCmdState(cmdId, { collapsed: false });
-  setMaximizedCmdSignal(cmdId);
+function setMaximizedCmd(key: string | null) {
+  if (key) updateCmdState(key, { collapsed: false });
+  setMaximizedCmdSignal(key);
 }
 
 // Environments of the selected project (loaded from Go, which owns the secrets file)
@@ -343,6 +344,9 @@ const [settingsProjectId, setSettingsProjectId] = createSignal<string | null>(nu
 // Derived
 const selectedProject = createMemo(() => projects.find(p => p.id === selectedId()) || null);
 
+/** The run key of a command of the selected project, whose rows are on screen. */
+const rowKey = (cmdId: string) => runKey(selectedId() ?? '', cmdId);
+
 const visibleGroups = createMemo(() => {
   const proj = selectedProject();
   if (!proj) return [];
@@ -476,21 +480,22 @@ function projectRunningCount(projectId: string): number {
   const cs = cmdState();
   let count = 0;
   for (const cmd of proj.commands) {
-    if (cs.get(cmd.id)?.running) count++;
+    if (cs.get(runKey(proj.id, cmd.id))?.running) count++;
   }
   return count;
 }
 
-function getCmdState(cmdId: string): CmdState {
-  return cmdState().get(cmdId) || { ...DEFAULT_CMD_STATE };
+// Run state is kept by run key (lib/runKey), never by command id alone.
+function getCmdState(key: string): CmdState {
+  return cmdState().get(key) || { ...DEFAULT_CMD_STATE };
 }
 
-function updateCmdState(cmdId: string, updater: Partial<CmdState> | ((prev: CmdState) => CmdState)) {
+function updateCmdState(key: string, updater: Partial<CmdState> | ((prev: CmdState) => CmdState)) {
   setCmdState(prev => {
     const map = new Map(prev);
-    const current = map.get(cmdId) || { ...DEFAULT_CMD_STATE };
+    const current = map.get(key) || { ...DEFAULT_CMD_STATE };
     const updated = typeof updater === 'function' ? updater(current) : { ...current, ...updater };
-    map.set(cmdId, updated);
+    map.set(key, updated);
     return map;
   });
 }
@@ -524,7 +529,7 @@ export {
   previewingCmd, setPreviewingCmd,
   editingShortcut, setEditingShortcut,
   settingsProjectId, setSettingsProjectId,
-  selectedProject, visibleGroups, filteredCommands,
+  selectedProject, rowKey, visibleGroups, filteredCommands,
   runningCount, projectRunningCount,
   resourceStats, setResourceStats,
   searchQuery, setSearchQuery,

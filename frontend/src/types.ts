@@ -82,6 +82,8 @@ export interface ResourceStats {
 }
 
 export interface ProcessStats {
+  /** The run's key (lib/runKey); cmdId alone names it in every project. */
+  key: string;
   cmdId: string;
   label: string;
   projectId?: string;

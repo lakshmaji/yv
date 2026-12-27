@@ -5,6 +5,7 @@ import { produce, reconcile } from 'solid-js/store';
 import { cmdState, projects, setProjects } from '../store';
 import { go } from '../wails';
 import { notify } from './notify';
+import { runKey } from './runKey';
 import type { CommandConfig, Project, Shortcut } from '../types';
 
 /**
@@ -102,7 +103,7 @@ export async function deleteProject(projectId: string): Promise<boolean> {
 /** A command that went away while running has no row left to stop it from, so
  *  it is stopped here. */
 export async function stopRemoved(): Promise<void> {
-  const known = new Set(projects.flatMap((p) => p.commands.map((c) => c.id)));
-  const orphans = [...cmdState()].filter(([id, s]) => s.running && !known.has(id));
-  await Promise.all(orphans.map(([id]) => go.StopCommand(id)));
+  const known = new Set(projects.flatMap((p) => p.commands.map((c) => runKey(p.id, c.id))));
+  const orphans = [...cmdState()].filter(([key, s]) => s.running && !known.has(key));
+  await Promise.all(orphans.map(([key]) => go.StopCommand(key)));
 }

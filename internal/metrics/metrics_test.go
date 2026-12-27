@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -442,6 +443,32 @@ func TestQueryGroupByProject(t *testing.T) {
 	byCommand := s.Query(withGroupBy(q, "command"))
 	if len(byCommand.Series) != 3 {
 		t.Errorf("want 3 command series, got %d", len(byCommand.Series))
+	}
+}
+
+// Two projects' `up` running together were averaged into one of them.
+func TestSamplesOfTheSameCommandIDStayWithTheirProject(t *testing.T) {
+	s := newTestStore(t, 365)
+	s.SetEnabled(true)
+
+	start := recentMinute(10)
+	for i := 0; i < 20; i++ {
+		s.Observe(start.Add(time.Duration(i)*3*time.Second), models.ResourceStats{
+			Commands: []models.ProcessStats{
+				{CmdID: "up", Label: "Up", ProjectID: "shop", RSS: 100, CPU: 1},
+				{CmdID: "up", Label: "Up", ProjectID: "docs", RSS: 300, CPU: 3},
+			},
+		})
+	}
+	s.Close()
+
+	res := s.Query(models.MetricsQuery{From: start.Unix(), To: start.Add(2 * time.Minute).Unix(), GroupBy: "project"})
+	got := make(map[string]int64)
+	for _, ser := range res.Series {
+		got[ser.Key] = ser.Points[0].RSSAvg
+	}
+	if want := map[string]int64{"shop": 100, "docs": 300}; !maps.Equal(got, want) {
+		t.Errorf("memory by project = %v, want %v", got, want)
 	}
 }
 

@@ -43,6 +43,7 @@ import {
   setSelectedId, setSettingsProjectId, updateCmdState,
 } from '../store';
 import { dismissNotice, notice } from '../lib/notify';
+import { runKey } from '../lib/runKey';
 import GroupsPanel from './GroupsPanel';
 import MainPanel from './MainPanel';
 import EditCommandModal from './modals/EditCommandModal';
@@ -50,6 +51,7 @@ import ProjectSettingsModal from './modals/ProjectSettingsModal';
 import ScanModal from './modals/ScanModal';
 import ShortcutModal from './modals/ShortcutModal';
 
+const [c1, c2, d1] = [runKey('p', 'c1'), runKey('p', 'c2'), runKey('q', 'd1')];
 const fixture = (): Project[] => [
   {
     id: 'p', name: 'shop', workingDir: '/shop', groups: ['api', 'web'], groupPaths: { web: '/shop/web' },
@@ -70,7 +72,7 @@ beforeEach(() => {
   go.envsDeleted.length = 0;
   setEditingCmd(null);
   setSettingsProjectId(null);
-  for (const id of ['c1', 'c2', 'd1']) updateCmdState(id, { running: false });
+  for (const key of [c1, c2, d1, runKey('q', 'c1')]) updateCmdState(key, { running: false });
   setProjects(fixture());
   setSelectedId('p');
   setSelectedGroup('All');
@@ -185,26 +187,39 @@ describe('groups', () => {
 // exist: left running, only quitting the app could stop it.
 describe('removing what is running', () => {
   it('stops a deleted command, and says so first', async () => {
-    updateCmdState('c1', { running: true });
+    updateCmdState(c1, { running: true });
     app();
     setEditingCmd('c1');
     fireEvent.click(screen.getByText('Delete Command'));
     expect(document.querySelector('.delete-confirm-label')?.textContent).toContain('It is running and will be stopped.');
     fireEvent.click(screen.getByText('Yes, delete'));
-    await vi.waitFor(() => expect(go.stopped).toEqual(['c1']));
+    await vi.waitFor(() => expect(go.stopped).toEqual([c1]));
     expect(lastSaved()[0].commands.map((c) => c.id)).toEqual(['c2']);
     expect(lastSaved()[0].shortcuts?.[0].commandIds).toEqual(['c2']);
   });
 
+  // Another project's command with the same id kept it from being stopped.
+  it('stops a deleted command whose id another project also uses', async () => {
+    const [p, q] = fixture();
+    setProjects([p, { ...q, commands: [...q.commands, { ...p.commands[0] }] }]);
+    updateCmdState(c1, { running: true });
+    updateCmdState(runKey('q', 'c1'), { running: true });
+    app();
+    setEditingCmd('c1');
+    fireEvent.click(screen.getByText('Delete Command'));
+    fireEvent.click(screen.getByText('Yes, delete'));
+    await vi.waitFor(() => expect(go.stopped).toEqual([c1]));
+  });
+
   it('stops a deleted project\'s commands and keeps the project on screen', async () => {
-    updateCmdState('d1', { running: true });
+    updateCmdState(d1, { running: true });
     app();
     setSettingsProjectId('q');
     fireEvent.click(screen.getByText('Delete Project'));
     expect(document.querySelector('.delete-confirm-label')?.textContent).toContain('running commands will be stopped');
     fireEvent.click(screen.getByText('Yes, delete'));
     await vi.waitFor(() => expect(go.envsDeleted).toEqual(['q']));
-    expect(go.stopped).toEqual(['d1']);
+    expect(go.stopped).toEqual([d1]);
     expect(lastSaved().map((p) => p.id)).toEqual(['p']);
     expect(selectedId()).toBe('p');
   });
@@ -221,14 +236,14 @@ describe('removing what is running', () => {
   });
 
   it('stops a command an import removed', async () => {
-    updateCmdState('c1', { running: true });
+    updateCmdState(c1, { running: true });
     const [p, q] = fixture();
     go.onDisk = [{ ...p, commands: p.commands.slice(1) }, q];
     setScanHits([{ path: '/x/yv.yaml', dir: '/x', hash: 'h', exists: false, project: p }]);
     app();
     setScanModalOpen(true);
     fireEvent.click(await screen.findByText('Import 1 project'));
-    await vi.waitFor(() => expect(go.stopped).toEqual(['c1']));
+    await vi.waitFor(() => expect(go.stopped).toEqual([c1]));
   });
 });
 

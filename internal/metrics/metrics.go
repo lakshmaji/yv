@@ -44,6 +44,9 @@ const (
 	runKind    = "runs"
 )
 
+// bucketKey names one command: command ids are only unique within their project.
+type bucketKey struct{ project, cmd string }
+
 // acc accumulates one command's samples within the current minute.
 type acc struct {
 	meta    models.CmdMeta
@@ -61,8 +64,8 @@ type Store struct {
 	mu      sync.Mutex
 	enabled atomic.Bool
 
-	buckets map[string]*acc // current minute only, keyed by cmdID
-	minute  int64           // unix seconds of the minute being accumulated
+	buckets map[bucketKey]*acc // current minute only
+	minute  int64              // unix seconds of the minute being accumulated
 
 	day        string
 	sampleFile *os.File
@@ -80,7 +83,7 @@ func NewStore(retentionDays func() int) *Store {
 		retentionDays = func() int { return 365 }
 	}
 	return &Store{
-		buckets:       make(map[string]*acc),
+		buckets:       make(map[bucketKey]*acc),
 		retentionDays: retentionDays,
 	}
 }
@@ -94,7 +97,7 @@ func (s *Store) SetEnabled(on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.buckets = make(map[string]*acc)
+	s.buckets = make(map[bucketKey]*acc)
 	s.minute = 0
 	if !on {
 		s.closeFilesLocked()
@@ -141,10 +144,11 @@ func (s *Store) foldLocked(cmdID string, meta models.CmdMeta, rss int64, cpu flo
 	if cmdID == "" {
 		return
 	}
-	a, ok := s.buckets[cmdID]
+	key := bucketKey{project: meta.ProjectID, cmd: cmdID}
+	a, ok := s.buckets[key]
 	if !ok {
 		a = &acc{}
-		s.buckets[cmdID] = a
+		s.buckets[key] = a
 	}
 	// The last tick's metadata wins; it does not change within a run, but a
 	// later tick may have richer attribution than the first.
@@ -208,23 +212,23 @@ func (s *Store) Close() error {
 // Callers must hold s.mu.
 func (s *Store) flushLocked(now time.Time) error {
 	if len(s.buckets) == 0 || s.minute == 0 {
-		s.buckets = make(map[string]*acc)
+		s.buckets = make(map[bucketKey]*acc)
 		return nil
 	}
 
 	f, err := s.fileLocked(sampleKind, time.Unix(s.minute, 0))
 	if err != nil {
-		s.buckets = make(map[string]*acc)
+		s.buckets = make(map[bucketKey]*acc)
 		return err
 	}
 
-	for cmdID, a := range s.buckets {
+	for key, a := range s.buckets {
 		if a.n == 0 {
 			continue
 		}
 		writeLine(f, models.SampleRecord{
 			T:       s.minute,
-			CmdID:   cmdID,
+			CmdID:   key.cmd,
 			Label:   a.meta.Label,
 			Project: a.meta.ProjectID,
 			Group:   a.meta.Group,
@@ -236,7 +240,7 @@ func (s *Store) flushLocked(now time.Time) error {
 		})
 	}
 
-	s.buckets = make(map[string]*acc)
+	s.buckets = make(map[bucketKey]*acc)
 	s.maybePruneLocked(now)
 	return nil
 }
@@ -342,7 +346,7 @@ func (s *Store) Prune(now time.Time) error {
 // left in place and usable.
 func (s *Store) Clear() error {
 	s.mu.Lock()
-	s.buckets = make(map[string]*acc)
+	s.buckets = make(map[bucketKey]*acc)
 	s.minute = 0
 	s.closeFilesLocked()
 	s.mu.Unlock()
@@ -489,13 +493,13 @@ func (s *Store) pendingSamples() []models.SampleRecord {
 		return nil
 	}
 	out := make([]models.SampleRecord, 0, len(s.buckets))
-	for cmdID, a := range s.buckets {
+	for key, a := range s.buckets {
 		if a.n == 0 {
 			continue
 		}
 		out = append(out, models.SampleRecord{
 			T:       s.minute,
-			CmdID:   cmdID,
+			CmdID:   key.cmd,
 			Label:   a.meta.Label,
 			Project: a.meta.ProjectID,
 			Group:   a.meta.Group,

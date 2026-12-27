@@ -7,6 +7,7 @@ import {
 } from '../store';
 import { searchAllProjects, hasHooks } from '../lib/search';
 import { runCommand } from '../lib/commands';
+import { runKey } from '../lib/runKey';
 import type { CommandConfig } from '../types';
 import { platform } from '../lib/platform';
 
@@ -55,7 +56,7 @@ export default function Spotlight() {
   /** Navigates to a command so its row is visible in the main panel. */
   function reveal(projectId: string, cmd: CommandConfig) {
     // A maximized terminal would hide whatever we reveal, unless it *is* the hit.
-    if (maximizedCmd() && maximizedCmd() !== cmd.id) setMaximizedCmd(null);
+    if (maximizedCmd() && maximizedCmd() !== runKey(projectId, cmd.id)) setMaximizedCmd(null);
     // The row is only there in the runner's command view.
     setAppMode('commands');
     setActiveView('commands');

@@ -174,7 +174,7 @@ func TestACommandIsMeasuredWithItsChildren(t *testing.T) {
 	r := runner.NewRunner()
 	var noWails context.Context
 	cmd := models.CommandConfig{ID: "grouped", Label: "Grouped", Command: "sleep 30 & sleep 30 & wait"}
-	r.ExecuteCommand(noWails, cmd, t.TempDir(), "run", nil, "")
+	r.ExecuteCommand(noWails, cmd, t.TempDir(), "run", nil, "p")
 	defer r.StopAll()
 
 	m := NewMonitor(r, nil)
@@ -189,7 +189,11 @@ func TestACommandIsMeasuredWithItsChildren(t *testing.T) {
 			}
 			leader = parsePsOutput(string(out))[entries[0].PID].rss
 			if stats := m.GetResourceStats(); len(stats.Commands) == 1 {
-				measured = stats.Commands[0].RSS
+				got := stats.Commands[0]
+				if got.Key != runner.Key("p", "grouped") || got.CmdID != "grouped" {
+					t.Fatalf("stats are for key %q, command %q", got.Key, got.CmdID)
+				}
+				measured = got.RSS
 			}
 			// The two sleeps take a moment to start.
 			if leader > 0 && measured > leader+512*1024 {

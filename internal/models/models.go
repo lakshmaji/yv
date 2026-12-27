@@ -133,6 +133,9 @@ type CommandResult struct {
 // needed to group metrics by project or group; they are empty for processes
 // whose metadata has already been pruned.
 type ProcessStats struct {
+	// Key is what the command's run is known by; CmdID alone names the same
+	// command in two projects.
+	Key       string  `json:"key"`
 	CmdID     string  `json:"cmdId"`
 	Label     string  `json:"label"`
 	ProjectID string  `json:"projectId,omitempty"`
@@ -153,6 +156,7 @@ type ResourceStats struct {
 // to collect resource stats without holding the runner's locks.
 type ProcessEntry struct {
 	PID       int
+	Key       string
 	CmdID     string
 	Label     string
 	ProjectID string
@@ -163,6 +167,7 @@ type ProcessEntry struct {
 // the monitor and the metrics writer need in order to attribute a sample.
 // Internal only — never crosses the Wails boundary.
 type CmdMeta struct {
+	CmdID     string
 	Label     string
 	ProjectID string
 	Group     string

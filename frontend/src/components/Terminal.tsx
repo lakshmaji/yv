@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
-import { getCmdState, updateCmdState } from '../store';
+import { getCmdState, updateCmdState, rowKey } from '../store';
 import { go, runtime } from '../wails';
 import { lineClass } from '../lib/utils';
 import { createFollow } from '../lib/followEnd';
@@ -13,9 +13,11 @@ interface TerminalProps {
 export default function Terminal(props: TerminalProps) {
   let outputRef: HTMLDivElement | undefined;
   const follow = createFollow(() => outputRef);
+  const key = () => rowKey(props.cmd.id);
+  const state = () => getCmdState(key());
 
   createEffect(() => {
-    if (getCmdState(props.cmd.id).lines.length === 0) follow.restart();
+    if (state().lines.length === 0) follow.restart();
     else follow.grew();
   });
 
@@ -32,7 +34,7 @@ export default function Terminal(props: TerminalProps) {
   onCleanup(() => clearTimeout(copiedTimer));
 
   async function handleCopy() {
-    if (!(await runtime.ClipboardSetText(getCmdState(props.cmd.id).lines.join('\n')))) {
+    if (!(await runtime.ClipboardSetText(state().lines.join('\n')))) {
       notify('Could not copy the output.');
       return;
     }
@@ -42,7 +44,7 @@ export default function Terminal(props: TerminalProps) {
   }
 
   function handleClear() {
-    updateCmdState(props.cmd.id, {
+    updateCmdState(key(), {
       lines: [],
       exitCode: null,
       collapsed: true,
@@ -56,17 +58,15 @@ export default function Terminal(props: TerminalProps) {
     if (e.key === 'Enter') {
       const text = input.value;
       input.value = '';
-      go.SendInput(props.cmd.id, text + '\n');
+      go.SendInput(key(), text + '\n');
     } else if (e.ctrlKey && e.key === 'c') {
       e.preventDefault();
-      go.SendInput(props.cmd.id, '\x03');
+      go.SendInput(key(), '\x03');
     } else if (e.ctrlKey && e.key === 'd') {
       e.preventDefault();
-      go.SendInput(props.cmd.id, '\x04');
+      go.SendInput(key(), '\x04');
     }
   }
-
-  const state = () => getCmdState(props.cmd.id);
 
   return (
     <div class="cmd-terminal">

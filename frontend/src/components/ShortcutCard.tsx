@@ -1,6 +1,7 @@
 import { For, createMemo } from 'solid-js';
 import { getShortcutState, setEditingShortcut } from '../store';
 import { runShortcut } from '../lib/commands';
+import { runKey } from '../lib/runKey';
 import { escHtml } from '../lib/utils';
 import type { Shortcut, Project } from '../types';
 
@@ -11,7 +12,7 @@ interface ShortcutCardProps {
 }
 
 export default function ShortcutCard(props: ShortcutCardProps) {
-  const state = () => getShortcutState(props.shortcut.id);
+  const state = () => getShortcutState(runKey(props.project.id, props.shortcut.id));
 
   const cardClass = createMemo(() => {
     const s = state();

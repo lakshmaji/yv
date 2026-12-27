@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ func TestRunningAgainWaitsForTheOldRunToExit(t *testing.T) {
 	if second := records[1]; second.RunID != "run2" || second.ExitCode != 0 || second.Stopped {
 		t.Errorf("second record = %+v, want run2 to start after the old one had cleaned up", second)
 	}
-	if got := r.StopCommand("c"); got != "not running" {
+	if got := r.StopCommand(Key("p", "c")); got != "not running" {
 		t.Errorf("StopCommand(c) after both ended = %q, want %q", got, "not running")
 	}
 }
@@ -48,7 +49,7 @@ func TestACommandThatIgnoresSIGTERMIsKilled(t *testing.T) {
 		name string
 		stop func(r *Runner, dir string)
 	}{
-		{name: "by Stop", stop: func(r *Runner, _ string) { r.StopCommand("c") }},
+		{name: "by Stop", stop: func(r *Runner, _ string) { r.StopCommand(Key("p", "c")) }},
 		{name: "by running it again", stop: func(r *Runner, dir string) {
 			r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: "true"}, dir, "run2", testEnv, "p")
 		}},
@@ -81,7 +82,7 @@ func TestStoppingARunThatIsWaitingNeverStartsIt(t *testing.T) {
 	waitForFile(t, filepath.Join(dir, "up"))
 
 	r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: "touch second"}, dir, "run2", testEnv, "p")
-	if got := r.StopCommand("c"); got != "stopping" {
+	if got := r.StopCommand(Key("p", "c")); got != "stopping" {
 		t.Errorf("StopCommand(c) = %q, want %q", got, "stopping")
 	}
 	waitForRuns(t, r)
@@ -91,6 +92,40 @@ func TestStoppingARunThatIsWaitingNeverStartsIt(t *testing.T) {
 	}
 	if records := sink.all(); len(records) != 1 {
 		t.Errorf("records = %+v, want only the run that started", records)
+	}
+}
+
+// Two repos that both declare `up` are two commands: starting or stopping one
+// used to stop the other.
+func TestTheSameCommandIDInTwoProjectsIsTwoRuns(t *testing.T) {
+	r, dir := newTestRunner(t)
+	sink := &fakeSink{}
+	r.SetRunSink(sink)
+	for _, project := range []string{"shop", "docs"} {
+		cmd := models.CommandConfig{ID: "up", Command: "touch " + project + "; sleep 30"}
+		r.ExecuteCommand(noWails, cmd, dir, "run-"+project, testEnv, project)
+		waitForFile(t, filepath.Join(dir, project))
+	}
+
+	running := r.GetRunningCommands()
+	slices.Sort(running)
+	if want := []string{"docs\x1fup", "shop\x1fup"}; !slices.Equal(running, want) {
+		t.Fatalf("running = %q, want %q", running, want)
+	}
+	for _, entry := range r.GetProcessSnapshot() {
+		if entry.CmdID != "up" || entry.Key != entry.ProjectID+"\x1fup" {
+			t.Errorf("entry = %+v, want command up keyed by its project", entry)
+		}
+	}
+	if got := r.StopCommand("docs\x1fup"); got != "stopping" {
+		t.Errorf("StopCommand(docs) = %q, want %q", got, "stopping")
+	}
+	waitUntil(t, func() bool { return len(sink.all()) == 1 })
+	if first := sink.all()[0]; first.RunID != "run-docs" || first.CmdID != "up" {
+		t.Errorf("first record = %+v, want the docs run, recorded as command up", first)
+	}
+	if got, want := r.GetRunningCommands(), []string{"shop\x1fup"}; !slices.Equal(got, want) {
+		t.Errorf("running after stopping docs = %q, want %q", got, want)
 	}
 }
 
@@ -128,7 +163,7 @@ func TestStoppingACommandStopsItsPostCommands(t *testing.T) {
 		then func(t *testing.T, r *Runner, dir string)
 	}{
 		{name: "by Stop, after the command has exited", then: func(t *testing.T, r *Runner, _ string) {
-			if got := r.StopCommand("c"); got != "stopping" {
+			if got := r.StopCommand(Key("p", "c")); got != "stopping" {
 				t.Errorf("StopCommand(c) = %q, want %q", got, "stopping")
 			}
 		}},
@@ -148,8 +183,8 @@ func TestStoppingACommandStopsItsPostCommands(t *testing.T) {
 			waitUntil(t, func() bool {
 				r.processesMu.RLock()
 				defer r.processesMu.RUnlock()
-				_, main := r.processes["c"]
-				_, post := r.processes["c:post"]
+				_, main := r.processes[Key("p", "c")]
+				_, post := r.processes[Key("p", "c")+":post"]
 				return post && !main
 			})
 

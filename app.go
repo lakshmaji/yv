@@ -256,12 +256,13 @@ func (a *App) GetRunningCommands() []string {
 	return a.runner.GetRunningCommands()
 }
 
-func (a *App) SendInput(cmdID string, text string) string {
-	return a.runner.SendInput(cmdID, text)
+// SendInput and StopCommand name a run by its key: runner.Key.
+func (a *App) SendInput(key string, text string) string {
+	return a.runner.SendInput(key, text)
 }
 
-func (a *App) StopCommand(cmdID string) string {
-	return a.runner.StopCommand(cmdID)
+func (a *App) StopCommand(key string) string {
+	return a.runner.StopCommand(key)
 }
 
 // --- Monitor delegation ---

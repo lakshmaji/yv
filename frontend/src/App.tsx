@@ -5,7 +5,7 @@ import {
   sidebarWidth, groupsWidth, sidebarCollapsed, groupsCollapsed,
   updateCmdState, loadProjectEnvs,
   spotlightOpen,
-  maximizedCmd, setMaximizedCmd, filteredCommands,
+  maximizedCmd, setMaximizedCmd, filteredCommands, rowKey,
   setShortcutsModalOpen,
   setAboutModalOpen,
   setUpdateModalOpen, setUpdateState,
@@ -70,6 +70,7 @@ import {
   setIncomingResult,
 } from './store';
 import { offerArrived, offerExpired, offerFailed } from './lib/incomingOffers';
+import { runKey } from './lib/runKey';
 
 /**
  * Pushes the current column widths onto the body grid.
@@ -105,8 +106,9 @@ export default function App() {
       const runningSet = new Set(runningIds || []);
       for (const proj of projects) {
         for (const cmd of proj.commands) {
-          if (runningSet.has(cmd.id)) {
-            updateCmdState(cmd.id, { running: true });
+          const key = runKey(proj.id, cmd.id);
+          if (runningSet.has(key)) {
+            updateCmdState(key, { running: true });
           }
         }
       }
@@ -119,7 +121,7 @@ export default function App() {
   // rather than leaving an invisible one latched.
   createEffect(() => {
     const id = maximizedCmd();
-    if (id && !filteredCommands().some(c => c.id === id)) setMaximizedCmd(null);
+    if (id && !filteredCommands().some(c => rowKey(c.id) === id)) setMaximizedCmd(null);
   });
 
   // Keep the environment panel in sync with the selected project.
@@ -153,7 +155,7 @@ export default function App() {
     unsubResources = runtime.EventsOn('resource-stats', (stats: ResourceStats) => {
       const map = new Map<string, ProcessStats>();
       for (const p of (stats.commands || [])) {
-        map.set(p.cmdId, p);
+        map.set(p.key, p);
       }
       setResourceStats(map);
     });

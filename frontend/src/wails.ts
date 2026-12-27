@@ -68,7 +68,7 @@ interface GoApp {
   LoadProjects(): Promise<Project[]>;
   SaveProjects(projects: Project[]): Promise<string>;
   ExecuteCommand(cmd: CommandConfig, workingDir: string, runID: string, projectID: string): Promise<string>;
-  StopCommand(cmdId: string): Promise<string>;
+  StopCommand(key: string): Promise<string>;
   StopAllCommands(): Promise<void>;
   GetRunningCommands(): Promise<string[]>;
   GetResourceStats(): Promise<ResourceStats>;
@@ -83,7 +83,7 @@ interface GoApp {
   MarkScanSeen(hits: ScanHit[]): Promise<string>;
   GetImportHistory(limit: number): Promise<ImportRecord[]>;
   UpdateProject(id: string, name: string, dir: string, labelBgColor: string, labelTxColor: string): Promise<string>;
-  SendInput(cmdId: string, text: string): Promise<string>;
+  SendInput(key: string, text: string): Promise<string>;
   GetEnvironments(projectId: string): Promise<ProjectEnvs>;
   SaveEnvironments(projectId: string, envs: ProjectEnvs): Promise<string>;
   DeleteEnvironments(projectId: string): Promise<string>;

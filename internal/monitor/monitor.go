@@ -92,6 +92,7 @@ func (m *Monitor) collectStats() (models.ResourceStats, bool) {
 		// Each command leads its own session, so its group has its PID.
 		row := groups[e.PID]
 		cmdStats := models.ProcessStats{
+			Key:       e.Key,
 			CmdID:     e.CmdID,
 			Label:     e.Label,
 			ProjectID: e.ProjectID,

@@ -9,6 +9,7 @@ const fake = vi.hoisted(() => {
   const state = {
     runs: [] as { cmd: string; dir: string; project: string }[],
     saved: [] as unknown[],
+    stops: [] as string[],
     missing: new Set<string>(),
     picked: '/picked',
     picks: 0,
@@ -21,13 +22,17 @@ const fake = vi.hoisted(() => {
       state.runs.push({ cmd: cmd.id, dir, project });
       state.onRun(cmd.id);
       const events = state.script ?? [['done', { exitCode: 0 }]];
+      // Go names events by project and command (runner.Key).
       setTimeout(() => {
-        for (const [event, arg] of events) listeners.get(`${event}:${cmd.id}:${runID}`)?.(arg);
+        for (const [event, arg] of events) listeners.get(`${event}:${project}\u001f${cmd.id}:${runID}`)?.(arg);
       }, 0);
       return 'ok';
     },
     CheckPath: async (path: string) => !state.missing.has(path),
-    StopCommand: async () => 'stopping',
+    StopCommand: async (key: string) => {
+      state.stops.push(key);
+      return 'stopping';
+    },
     PickFolder: async () => {
       state.picks++;
       return state.picked;
@@ -50,6 +55,9 @@ const fake = vi.hoisted(() => {
 
 import { getCmdState, getShortcutState, projects, setProjects, setSelectedGroup, setSelectedId } from '../store';
 import { runCommand, runShortcut } from './commands';
+import { runKey } from './runKey';
+
+const [c1, c2] = [runKey('p', 'c1'), runKey('p', 'c2')];
 
 const serve: CommandConfig = { id: 'c1', label: 'Serve', command: 'go run .', group: 'api' };
 const site: CommandConfig = { id: 'c2', label: 'Site', command: 'bun dev', group: 'web' };
@@ -64,7 +72,7 @@ const fixture = (): Project[] => [
 ];
 
 beforeEach(() => {
-  Object.assign(fake, { runs: [], saved: [], missing: new Set(), picks: 0, onRun: () => {}, script: null });
+  Object.assign(fake, { runs: [], saved: [], stops: [], missing: new Set(), picks: 0, onRun: () => {}, script: null });
   setProjects(fixture());
   setSelectedId('p');
   setSelectedGroup('All');
@@ -102,9 +110,31 @@ describe('a shortcut', () => {
     void runShortcut(projects[0].shortcuts![0]);
     await vi.waitFor(() => expect(fake.runs).toHaveLength(1));
     void runCommand(serve, 'p');
-    await vi.waitFor(() => expect(getShortcutState('s').running).toBe(false));
-    expect(getShortcutState('s')).toMatchObject({ finalState: 'failed', steps: { 0: 'failed', 1: 'skipped' } });
-    expect(getCmdState('c1').running).toBe(true);
+    await vi.waitFor(() => expect(getShortcutState(runKey('p', 's')).running).toBe(false));
+    expect(getShortcutState(runKey('p', 's'))).toMatchObject({ finalState: 'failed', steps: { 0: 'failed', 1: 'skipped' } });
+    expect(getCmdState(c1).running).toBe(true);
+  });
+});
+
+// Two repos whose yv.yaml both declare `up` had one row between them: running
+// one stopped the other and took over its output.
+describe('the same command id in two projects', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('is two runs, each with its own output', async () => {
+    vi.useFakeTimers();
+    setProjects(fixture().map((p) => (p.id === 'q' ? { ...p, commands: [{ ...serve, group: '' }] } : p)));
+    fake.script = [['output', 'from shop']];
+    void runCommand(serve, 'p');
+    await vi.advanceTimersByTimeAsync(GATHER_MS * 2);
+    fake.stops = [];
+    fake.script = [['output', 'from docs']];
+    void runCommand({ ...serve, group: '' }, 'q');
+    await vi.advanceTimersByTimeAsync(GATHER_MS * 2);
+
+    expect(fake.stops).toEqual([]);
+    expect(getCmdState(c1)).toMatchObject({ running: true, lines: ['from shop'] });
+    expect(getCmdState(runKey('q', 'c1'))).toMatchObject({ running: true, lines: ['from docs'] });
   });
 });
 
@@ -132,18 +162,18 @@ describe('output', () => {
     fake.script = [['output', 'first run']];
     void runCommand(serve, 'p');
     await vi.advanceTimersByTimeAsync(GATHER_MS * 2);
-    expect(getCmdState('c1').lines).toEqual(['first run']);
+    expect(getCmdState(c1).lines).toEqual(['first run']);
     fake.script = [['output', 'never shown']];
     void runCommand(serve, 'p');
     // Delivered, and still waiting to be shown when the run is replaced.
     await vi.advanceTimersByTimeAsync(1);
     expect(fake.runs).toHaveLength(2);
-    expect(getCmdState('c1').lines).toEqual([]);
+    expect(getCmdState(c1).lines).toEqual([]);
     fake.script = [['output', 'third run'], ['done', { exitCode: 0 }]];
     const third = runCommand(serve, 'p');
     await vi.advanceTimersByTimeAsync(GATHER_MS * 2);
     await third;
-    expect(getCmdState('c1').lines).toEqual(['third run']);
+    expect(getCmdState(c1).lines).toEqual(['third run']);
   });
 });
 
@@ -182,7 +212,7 @@ describe('a command with post-commands', () => {
     let settled = -1;
     void runCommand(hooked, 'p').then((code) => { settled = code; });
     await new Promise((resolve) => setTimeout(resolve, 10));
-    const s = getCmdState('h');
+    const s = getCmdState(runKey('p', 'h'));
     expect({ lines: s.lines, exitCode: s.exitCode, running: s.running, step: settled })
       .toEqual({ lines, exitCode, running, step });
   });
