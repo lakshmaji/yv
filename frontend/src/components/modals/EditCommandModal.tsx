@@ -1,6 +1,7 @@
 import { Show, Index, createSignal, createEffect, on } from 'solid-js';
 import { selectedProject, editingCmd, setEditingCmd, getCmdState, rowKey } from '../../store';
 import { deleteCommand, saveCommand } from '../../lib/projectEdits';
+import { fitHeight } from '../../lib/fitHeight';
 import { go } from '../../wails';
 import { applyMarkdownOp, type MarkdownOp } from '../../lib/markdownEditor';
 import { commandName } from '../../lib/commandName';
@@ -156,11 +157,17 @@ export default function EditCommandModal() {
           <div class="modal-title">Edit Command</div>
           <input placeholder="Label" value={label()} onInput={e => setLabel(e.currentTarget.value)} />
           <input placeholder="Group" value={group()} onInput={e => setGroup(e.currentTarget.value)} />
-          <input
+          {/* A textarea, here and for the hooks: a command may be several lines,
+              which a one-line box runs together as soon as it is typed in. */}
+          <textarea
+            class="shell-lines"
+            rows={1}
+            spellcheck={false}
+            autocomplete="off"
             placeholder="shell command…"
             value={command()}
+            ref={(el) => fitHeight(el, command)}
             onInput={e => setCommand(e.currentTarget.value)}
-            style={{ "font-family": "var(--mono)", "font-size": "12px" }}
           />
           <div class="add-cmd-dir-row">
             <input
@@ -207,10 +214,14 @@ export default function EditCommandModal() {
             <Index each={preHooks()}>
               {(hook, idx) => (
                 <div class="pre-hook-row">
-                  <input
-                    class="pre-hook-input"
+                  <textarea
+                    class="shell-lines pre-hook-input"
+                    rows={1}
+                    spellcheck={false}
+                    autocomplete="off"
                     placeholder="shell command…"
                     value={hook()}
+                    ref={(el) => fitHeight(el, hook)}
                     onInput={e => updatePreHook(idx, e.currentTarget.value)}
                   />
                   <button class="pre-hook-del-btn" type="button" onClick={() => removePreHook(idx)}>✕</button>
@@ -229,10 +240,14 @@ export default function EditCommandModal() {
             <Index each={postHooks()}>
               {(hook, idx) => (
                 <div class="post-hook-row">
-                  <input
-                    class="post-hook-input"
+                  <textarea
+                    class="shell-lines post-hook-input"
+                    rows={1}
+                    spellcheck={false}
+                    autocomplete="off"
                     placeholder="shell command…"
                     value={hook().command}
+                    ref={(el) => fitHeight(el, () => hook().command)}
                     onInput={e => updatePostHook(idx, 'command', e.currentTarget.value)}
                   />
                   <input

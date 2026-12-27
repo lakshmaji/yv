@@ -330,7 +330,7 @@ describe('a command without a label', () => {
     app();
     setEditingCmd('up');
   };
-  const field = (placeholder: string) => document.querySelector<HTMLInputElement>(`.modal-box input[placeholder="${placeholder}"]`)!;
+  const field = (placeholder: string) => document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`.modal-box [placeholder="${placeholder}"]`)!;
 
   it('goes by its id, and saves as it is', async () => {
     unnamed();
@@ -382,5 +382,29 @@ describe('editing a command', () => {
     fireEvent.click(screen.getByText('Save'));
     await vi.waitFor(() => expect(document.querySelector('.edit-command-box')).toBeNull());
     expect(projects[0].commands[0].label).toBe('Serve it');
+  });
+});
+
+// A yv.yaml command may be several lines. A one-line box drops every line break
+// as soon as it is typed in, so the lines ran together and were saved so.
+describe('a command of several lines', () => {
+  const box = (at: number) =>
+    document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.edit-command-box [placeholder="shell command…"]')[at];
+
+  it.each<{ what: string; at: number; want: object }>([
+    { what: 'the command', at: 0, want: { command: 'cd api\ngo run . -v' } },
+    { what: 'a pre-command', at: 1, want: { preCommands: ['set -a\n. ./.env -v'] } },
+    { what: 'a post-command', at: 2, want: { postCommands: [{ command: 'sleep 1\ncurl localhost -v' }] } },
+  ])('keeps its lines when $what is typed in', async ({ at, want }) => {
+    const [p, q] = fixture();
+    setProjects([{ ...p, commands: [{
+      id: 'c1', label: 'Serve', group: 'api', command: 'cd api\ngo run .',
+      preCommands: ['set -a\n. ./.env'], postCommands: [{ command: 'sleep 1\ncurl localhost' }],
+    }] }, q]);
+    app();
+    setEditingCmd('c1');
+    fireEvent.input(box(at), { target: { value: `${box(at).value} -v` } });
+    fireEvent.click(screen.getByText('Save'));
+    await vi.waitFor(() => expect(lastSaved()[0].commands[0]).toMatchObject(want));
   });
 });
