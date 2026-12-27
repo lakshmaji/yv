@@ -44,33 +44,44 @@ func (a *App) startScanMonitor(ctx context.Context) {
 
 	go func() {
 		defer logger.Recover("scan-monitor")
-		timer := time.NewTimer(scanStartDelay)
-		defer timer.Stop()
-
-		for {
-			select {
-			case <-ctx.Done():
-				return
-
-			case <-reset:
-				// A settings change re-arms on the new interval but does not
-				// scan: saving Settings four times must not walk the disk four
-				// times. Stop can race a timer that has already fired, so the
-				// channel is drained before Reset.
-				if !timer.Stop() {
-					select {
-					case <-timer.C:
-					default:
-					}
-				}
-				timer.Reset(a.scanEvery())
-
-			case <-timer.C:
-				a.runScan(ctx)
-				timer.Reset(a.scanEvery())
-			}
-		}
+		scanTimer(ctx, reset, scanStartDelay, a.scanPlan, func() { a.runScan(ctx) })
 	}()
+}
+
+// scanPlan is what the scan's timer follows: which folder, how often.
+type scanPlan struct {
+	dir   string
+	every time.Duration
+}
+
+func (a *App) scanPlan() scanPlan {
+	return scanPlan{dir: a.set.Get().ScanDir, every: a.scanEvery()}
+}
+
+// scanTimer calls scan after first, then every plan().every, until ctx ends.
+//
+// A reset re-arms it only when the plan has changed: every save of the settings
+// resets, and one that leaves the scan alone must not push the next scan back.
+// Re-arming never scans, so saving the settings does not walk the disk.
+func scanTimer(ctx context.Context, reset <-chan struct{}, first time.Duration, plan func() scanPlan, scan func()) {
+	armed := plan()
+	timer := time.NewTimer(first)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-reset:
+			if next := plan(); next != armed {
+				armed = next
+				timer.Reset(armed.every)
+			}
+		case <-timer.C:
+			scan()
+			armed = plan()
+			timer.Reset(armed.every)
+		}
+	}
 }
 
 // scanEvery is the configured interval, or a long idle period when scanning is
