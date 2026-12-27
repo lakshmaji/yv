@@ -11,7 +11,7 @@ import {
   setSearchQuery, setSidebarCollapsed, setSpotlightOpen, sidebarCollapsed, spotlightOpen, searchQuery,
   setIncomingShare,
 } from '../store';
-import { appKeydown } from './appKeys';
+import { anyModalOpen, appKeydown } from './appKeys';
 import { dismissNotice, notice, notify } from './notify';
 
 function press(key: string, mods: KeyboardEventInit = { metaKey: true }) {
@@ -95,5 +95,20 @@ describe('the app shortcuts', () => {
     e.preventDefault();
     appKeydown(e);
     expect(editingCmd()).toBe('c1');
+  });
+});
+
+// What the background scan asks before it opens its dialog unprompted: it must
+// not land on a dialog it has no signal for, such as a share's connect code.
+describe('whether anything is stacked over the app', () => {
+  it.each([
+    { name: 'nothing is', dom: '', mode: 'commands' as const, is: false },
+    { name: 'a share or discovery dialog is', dom: dialog, mode: 'commands' as const, is: true },
+    { name: 'a dialog on the board being shown is', dom: onTheBoard, mode: 'board' as const, is: true },
+    { name: 'a dialog on the hidden board is not', dom: onTheBoard, mode: 'commands' as const, is: false },
+  ])('$name', ({ dom, mode, is }) => {
+    document.body.innerHTML = dom;
+    setAppMode(mode);
+    expect(anyModalOpen()).toBe(is);
   });
 });
