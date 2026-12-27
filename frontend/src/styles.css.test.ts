@@ -50,3 +50,16 @@ describe('command and shortcut rows', () => {
     expect(cssRule(css, selector).get(property)).toBe(want);
   });
 });
+
+describe('the shortcut editor', () => {
+  // A long command name kept its width and made the list scroll sideways.
+  const cases: { name: string; selector: string; property: string; want: string }[] = [
+    { name: 'a command name may shrink', selector: '.sc-cmd-cb-label-wrap', property: 'min-width', want: '0' },
+    { name: 'a long command name is cut short', selector: '.sc-cmd-cb-label', property: 'text-overflow', want: 'ellipsis' },
+    { name: 'the command preview takes what is left', selector: '.sc-cmd-cb-snippet', property: 'flex', want: '1 1 0' },
+    { name: 'the command preview keeps a stub', selector: '.sc-cmd-cb-snippet', property: 'min-width', want: '8ch' },
+  ];
+  it.each(cases)('$name', ({ selector, property, want }) => {
+    expect(cssRule(css, selector).get(property)).toBe(want);
+  });
+});

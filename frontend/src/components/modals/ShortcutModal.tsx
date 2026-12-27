@@ -150,9 +150,9 @@ export default function ShortcutModal() {
                       checked={item.checked}
                       onChange={() => toggleCmd(item.cmd.id)}
                     />
-                    <span class="sc-cmd-cb-label">{item.cmd.label}</span>
+                    <span class="sc-cmd-cb-label" title={item.cmd.label}>{item.cmd.label}</span>
                   </label>
-                  <span class="sc-cmd-cb-snippet">{item.cmd.command}</span>
+                  <span class="sc-cmd-cb-snippet" title={item.cmd.command}>{item.cmd.command}</span>
                 </div>
               )}
             </For>
