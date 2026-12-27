@@ -18,7 +18,6 @@ import {
   setSettingsModalOpen,
   peers,
   setPeers,
-  peerByName,
   openShareWith,
   shareStage,
   sharePeer,
@@ -132,24 +131,22 @@ export default function DiscoveryPanel() {
    * The dinosaur utility knows nothing about islands or panels; it takes bounds
    * and a predicate, and finding somewhere to stand is the caller's business.
    */
-  const dinos = createMemo(() =>
-    randomDinos(
-      peers().map((p) => p.name),
+  const dinos = createMemo(() => {
+    const here = peers();
+    return randomDinos(
+      here.map((p) => p.name),
       {
         bounds: dinoBounds(),
         allow: openGround(world(), 30),
         // Hostnames are not unique — two "MacBook-Pro"s would otherwise draw as
         // one animal — so the peer id is mixed in. The world seed is folded in
         // too, so regenerating still reshuffles the herd.
-        variantFor: (name) => {
-          const peer = peerByName().get(name);
-          return world().seed ^ hashText(peer?.id ?? name);
-        },
+        variantFor: (_, i) => world().seed ^ hashText(here[i].id),
         minSize: DINO_MIN_SIZE,
         maxSize: DINO_MAX_SIZE,
       },
-    ),
-  );
+    );
+  });
 
   /**
    * The bubble the drone is currently showing, or null when it has nothing to
@@ -329,7 +326,7 @@ export default function DiscoveryPanel() {
   function handleSelect(dino: Dino): void {
     roar(dino);
 
-    const peer = peerByName().get(dino.name);
+    const peer = peers()[dino.index];
     // A dinosaur with no peer behind it means the herd is mid-update; ignoring
     // the click is better than opening a modal that cannot send anything.
     if (peer) openShareWith(peer);

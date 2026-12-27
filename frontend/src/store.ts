@@ -169,17 +169,6 @@ function launchDrone(): void {
 // list means an empty island, which is the honest thing to show.
 const [peers, setPeers] = createSignal<PeerInfo[]>([]);
 
-// A clicked dinosaur only knows its own name, so this is how the click gets back
-// to a peer id. Hostnames can collide; first match wins, which is the same
-// animal the user pointed at as far as the name is concerned.
-const peerByName = createMemo(() => {
-  const byName = new Map<string, PeerInfo>();
-  for (const p of peers()) {
-    if (!byName.has(p.name)) byName.set(p.name, p);
-  }
-  return byName;
-});
-
 // Outbound share: the peer whose dinosaur was tapped, null when the modal is shut.
 const [sharePeer, setSharePeer] = createSignal<PeerInfo | null>(null);
 const [shareBusy, setShareBusy] = createSignal(false);
@@ -553,7 +542,7 @@ export {
   droneLaunch, launchDrone,
   droneVariant, droneFanClip, droneCrashClip,
   noDevicesOpen, setNoDevicesOpen,
-  peers, setPeers, peerByName,
+  peers, setPeers,
   sharePeer, setSharePeer,
   shareBusy, setShareBusy,
   shareError, setShareError,
