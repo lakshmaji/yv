@@ -4,7 +4,7 @@
 // 1:1 from the canvas's corner: a client point is a world point.
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { BoardElement } from '../../types';
 import { openBoardDb, type BoardDb } from '../db/client';
 import { createPersister } from '../db/persist';
@@ -124,6 +124,22 @@ describe('the right-click menu', () => {
     window.dispatchEvent(esc);
     expect(menu()).toBeNull();
     expect(store.focus()).toBe('shop');
+  });
+
+  it.each(['modal-overlay', 'spotlight-overlay'])('leaves the Escape to a %s drawn over it, and closes', (over) => {
+    rightClick('shop');
+    const front = document.body.appendChild(document.createElement('div'));
+    if (over === 'spotlight-overlay') front.id = over;
+    else front.className = over;
+    onTestFinished(() => front.remove());
+    const reached = vi.fn();
+    document.addEventListener('keydown', reached);
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(esc);
+    document.removeEventListener('keydown', reached);
+    expect(menu()).toBeNull();
+    expect(reached).toHaveBeenCalledTimes(1);
+    expect(esc.defaultPrevented).toBe(false);
   });
 
   it('closes when the app leaves the board tab, and leaves the next Escape alone', () => {

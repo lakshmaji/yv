@@ -4,6 +4,7 @@
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import type { BoardLayout, EdgeStyle } from '../../types';
 import { useBoard } from './context';
+import { topDialog } from '../../lib/dialogs';
 
 const LAYOUT_CHOICES: { value: BoardLayout; label: string; title: string }[] = [
   { value: 'grid', label: 'Grid', title: 'Rows in the order the boxes read' },
@@ -45,8 +46,9 @@ export default function ArrangeMenu() {
     setOpen(false);
     // Another tab hides the board with CSS but keeps it mounted, and its
     // Escape (close a dialog, restore a terminal) must not be swallowed by a
-    // menu nobody can see: the menu just closes quietly.
-    if (shown(root)) e.stopPropagation();
+    // menu nobody can see; nor may the Escape of a dialog or the search drawn
+    // over the menu. There the menu just closes quietly.
+    if (shown(root) && !topDialog()) e.stopPropagation();
   };
   window.addEventListener('pointerdown', outside, true);
   window.addEventListener('keydown', escape, true);
