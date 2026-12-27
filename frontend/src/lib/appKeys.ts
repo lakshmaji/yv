@@ -12,6 +12,7 @@ import { stopAllCommands } from './commands';
 import { escapeCloses } from './discardGuard';
 import { dismissNotice, notice } from './notify';
 import { pressSave } from './saveDialog';
+import { findInView } from './viewFind';
 
 /**
  * Whether anything is stacked over the app. Two callers ask: Escape, deciding
@@ -50,9 +51,10 @@ export function appKeydown(e: KeyboardEvent): void {
   }
   // ⌘K / ⌘F open the global Spotlight search from anywhere in the app, but not
   // over a dialog: picking a result would change what an open form is editing.
+  // ⌘F asks the view in front first: on an open board it finds a component.
   if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f')) {
     e.preventDefault();
-    if (dialogShowing()) return;
+    if (dialogShowing() || (e.key === 'f' && findInView())) return;
     setSearchQuery('');
     setSpotlightOpen(true);
     return;

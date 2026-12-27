@@ -6,7 +6,7 @@ import { useBoard } from './context';
 import ArrangeMenu from './ArrangeMenu';
 import ExportDialog from './ExportDialog';
 
-export default function Toolbar() {
+export default function Toolbar(p: { onFind: () => void }) {
   const s = useBoard();
   const [warn, setWarn] = createSignal<{ id: string; label: string }[] | null>(null);
   const exportBoard = () => {
@@ -62,6 +62,13 @@ export default function Toolbar() {
       </div>
       <div class="tool-group divided">
         <ArrangeMenu />
+        <button class="icon-btn" onClick={p.onFind} aria-label="Find a component" title={`Find a component (${withMod('F')})`}>
+          {/* Drawn: the ⌕ character is tiny beside the arrows. */}
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <path d="M10 10 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
         <button class="icon-btn" disabled={!s.focus() || s.view() === 'birdseye'} onClick={() => s.up()} title="Up a level (Esc)">↑</button>
         <button class="icon-btn" disabled={!s.canUndo()} onClick={() => s.undo()} title={`Undo (${withMod('Z')})`}>↶</button>
         <button class="icon-btn" disabled={!s.canRedo()} onClick={() => s.redo()} title={`Redo (${withMod(shifted('Z'))})`}>↷</button>

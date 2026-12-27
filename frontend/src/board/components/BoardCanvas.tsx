@@ -7,7 +7,7 @@ import { isUnder, type FocusId } from '../model/hierarchy';
 import { newId } from '../model/ids';
 import { takenIds } from '../model/versions';
 import { getEntry } from '../catalog/registry';
-import { fitClear, identity, lerpCamera, pan, reveal, screenToWorld, zoomAt, type Camera } from '../render/camera';
+import { centerOn, fitClear, identity, lerpCamera, pan, reveal, screenToWorld, zoomAt, type Camera } from '../render/camera';
 import { chooseRenderMode } from '../render/detect';
 import {
   dragSegment, insertCorner, moveCorner, spanAt, nearestSpan, routeOf,
@@ -23,6 +23,7 @@ import { buildBirdsEyeScene, buildScene, focusShowing, type Scene } from '../ren
 import { useBoard } from './context';
 import { createReducedMotion } from './motion';
 import Legend, { legendCorner } from './Legend';
+import { panelsOver } from './panelsOver';
 import RouteHandles, { type RouteShape } from './RouteHandles';
 import ArrowPanel from './ArrowPanel';
 import StylePanel from './StylePanel';
@@ -92,17 +93,23 @@ export default function BoardCanvas(props: { active: () => boolean }) {
 
   // ── camera: fit on focus change, with a drill tween ───────────────────
   let raf = 0;
-  const cancelTween = () => raf && cancelAnimationFrame(raf);
+  let heading: Camera | undefined; // where a running tween ends
+  const cancelTween = () => {
+    if (raf) cancelAnimationFrame(raf);
+    heading = undefined;
+  };
   onCleanup(cancelTween);
 
   const tween = (from: Camera, to: Camera, ms = 320) => {
     cancelTween();
     if (reduced() || typeof requestAnimationFrame !== 'function') return setCamera(to);
+    heading = to;
     const start = performance.now();
     const step = (now: number) => {
       const t = Math.min(1, (now - start) / ms);
       setCamera(lerpCamera(from, to, t));
       if (t < 1) raf = requestAnimationFrame(step);
+      else heading = undefined;
     };
     setCamera(from);
     raf = requestAnimationFrame(step);
@@ -415,9 +422,16 @@ export default function BoardCanvas(props: { active: () => boolean }) {
     return spot.at;
   });
 
-  s.setReveal((id) => {
+  s.setReveal((id, middle) => {
     const node = untrack(scene)?.nodes.find((n) => n.id === id);
-    if (node) setCamera(reveal(camera(), node.rect, size()));
+    if (!node) return;
+    if (!middle) return void setCamera(reveal(camera(), node.rect, size()));
+    // Straight to where a level still opening would end, and there to stay:
+    // a later resize must not fit the box back under a panel.
+    const at = heading ?? camera();
+    cancelTween();
+    userMoved = true;
+    setCamera(centerOn(at, node.rect, size(), panelsOver(host)));
   });
 
   const surface = renderMode === 'html-in-canvas' ? HtmlInCanvasSurface : DomOverlaySurface;

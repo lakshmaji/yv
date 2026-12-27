@@ -1,6 +1,6 @@
 // screen = world * k + (tx, ty)
 import type { Point, Rect } from './geometry';
-import { lerp } from './geometry';
+import { lerp, overlaps } from './geometry';
 
 export interface Camera { tx: number; ty: number; k: number }
 export interface Viewport { w: number; h: number }
@@ -65,6 +65,19 @@ export function reveal(c: Camera, r: Rect, v: Viewport, margin = 24): Camera {
   const a = worldToScreen(c, r);
   const b = worldToScreen(c, { x: r.x + r.w, y: r.y + r.h });
   return pan(c, by(a.x, b.x, v.w), by(a.y, b.y, v.h));
+}
+
+/**
+ * `c` if all of r is in view and clear of `covers` (panels over the canvas, in
+ * screen pixels), else moved, at the same zoom, to have r in the middle.
+ */
+export function centerOn(c: Camera, r: Rect, v: Viewport, covers: readonly Rect[] = [], margin = 24): Camera {
+  if (v.w <= 0 || v.h <= 0) return c;
+  const at = worldToScreen(c, r);
+  const drawn = { x: at.x, y: at.y, w: r.w * c.k, h: r.h * c.k };
+  const inView = drawn.x >= margin && drawn.y >= margin && drawn.x + drawn.w <= v.w - margin && drawn.y + drawn.h <= v.h - margin;
+  if (inView && !covers.some((p) => overlaps(drawn, p))) return c;
+  return pan(c, v.w / 2 - (drawn.x + drawn.w / 2), v.h / 2 - (drawn.y + drawn.h / 2));
 }
 
 /** Smoothstep easing for the drill-down tween. */

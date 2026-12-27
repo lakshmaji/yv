@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampZoom, fitClear, fitRect, lerpCamera, MAX_ZOOM, MIN_ZOOM, pan, reveal, screenToWorld, worldToScreen, zoomAt, type Camera } from './camera';
+import { centerOn, clampZoom, fitClear, fitRect, identity, lerpCamera, MAX_ZOOM, MIN_ZOOM, pan, reveal, screenToWorld, worldToScreen, zoomAt, type Camera } from './camera';
 
 const cam: Camera = { tx: 10, ty: 20, k: 2 };
 
@@ -26,6 +26,21 @@ describe('reveal', () => {
   });
   it('does nothing before the view has a size', () => {
     expect(reveal(at, { x: 900, y: 900, w: 10, h: 10 }, { w: 0, h: 0 })).toEqual(at);
+  });
+});
+
+describe('centerOn', () => {
+  const panel = { x: 0, y: 0, w: 80, h: 80 };
+  const cases: { name: string; rect: { x: number; y: number; w: number; h: number }; camera?: Camera; covers?: typeof panel[]; want: Camera }[] = [
+    { name: 'leaves a rect in view alone', rect: { x: 30, y: 30, w: 40, h: 40 }, want: identity },
+    { name: 'leaves one beside a panel alone', rect: { x: 100, y: 30, w: 40, h: 40 }, covers: [panel], want: identity },
+    { name: 'brings one from under a panel to the middle', rect: { x: 30, y: 30, w: 40, h: 40 }, covers: [panel], want: { k: 1, tx: 50, ty: 50 } },
+    { name: 'brings one off the right to the middle', rect: { x: 380, y: 80, w: 40, h: 40 }, want: { k: 1, tx: -300, ty: 0 } },
+    { name: 'and one above', rect: { x: 80, y: -120, w: 40, h: 40 }, want: { k: 1, tx: 0, ty: 200 } },
+    { name: 'keeps the zoom', rect: { x: 380, y: 80, w: 40, h: 40 }, camera: { k: 2, tx: 0, ty: 0 }, want: { k: 2, tx: -700, ty: -100 } },
+  ];
+  it.each(cases)('$name', ({ rect, camera, covers, want }) => {
+    expect(centerOn(camera ?? identity, rect, { w: 200, h: 200 }, covers)).toEqual(want);
   });
 });
 

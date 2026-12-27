@@ -15,7 +15,7 @@ import { designDataUrl } from './design/svg';
 import type { Persister } from './db/persist';
 import * as repo from './db/repo';
 import { commit, EditError, redo, startHistory, undo, type EditOp, type History } from './model/edits';
-import { buildHierarchy, parentOf, type FocusId } from './model/hierarchy';
+import { buildHierarchy, parentOf, representativeOpen, type FocusId } from './model/hierarchy';
 import { getEntry, instantiate } from './catalog/registry';
 import type { Point } from './render/geometry';
 import { newId } from './model/ids';
@@ -236,8 +236,9 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const setDropPoint = (f: typeof dropPoint) => {
       dropPoint = f;
     };
-    // Brings a drawn box into view, panning no further than it must.
-    let revealBox: (id: string) => void = () => {};
+    // Brings a drawn box into view: panned no further than it must, or, for
+    // one that was looked for, to the middle.
+    let revealBox: (id: string, middle?: boolean) => void = () => {};
     const setReveal = (f: typeof revealBox) => {
       revealBox = f;
     };
@@ -475,6 +476,21 @@ export function createBoardStore(deps: BoardStoreDeps) {
 
     const focusTo = (id: FocusId) => setFocus(id !== null && !hierarchy().byId.has(id) ? null : id);
 
+    /**
+     * Selects a box and brings it into view, opening its level first when the
+     * view does not draw it.
+     */
+    const goTo = (id: string) => {
+      const h = hierarchy();
+      if (!h.byId.has(id)) return;
+      const drawn = view() === 'birdseye' || representativeOpen(h, id, focus(), openBoxes.open()) === id;
+      batch(() => {
+        if (!drawn) setFocus(parentOf(h, id));
+        setSelection({ kind: 'element', id });
+      });
+      revealBox(id, true);
+    };
+
     // ── workflows and replay ────────────────────────────────────────────
 
     const simulateActive = async (): Promise<Trace | null> => {
@@ -634,7 +650,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       renameFolder: filing.renameFolder, removeFolder: filing.removeFolder, duplicateFolder: filing.duplicateFolder,
       duplicateBoard: filing.duplicateBoard, moveFolder: filing.moveFolder, moveBoard: filing.moveBoard,
       edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, setReveal, reveal, transformIds,
-      drill, up, focusTo, arrangeOpenLevel, autoArrange, expanded: openBoxes.open, expandedOrigins: openBoxes.origins,
+      drill, up, focusTo, goTo, arrangeOpenLevel, autoArrange, expanded: openBoxes.open, expandedOrigins: openBoxes.origins,
       toggleExpanded: (id: string) => openBoxes.toggle(id, contentOrigin(hierarchy(), id)),
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
       canEditComponents: !!components,

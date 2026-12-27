@@ -40,6 +40,9 @@ breadcrumbs and `Esc` go back up.
   copy goes beside the original with everything inside it and the connections
   among them, ready to be named; its versions, the workflows that start in it
   and its connections to the rest of the board stay with the original.
+- **Find a component.** `⌘F`, or the magnifier in the toolbar, lists the boxes of every
+  level by name, type, technology or description. `↵` takes you to one: its
+  level opens if it is not on screen, and it is selected.
 - **Prebuilt components.** A palette of AWS services (Route 53, CloudFront, WAF,
   API Gateway, ALB/NLB, EKS, ECS, Lambda, RDS, DynamoDB, ElastiCache, S3, SQS,
   SNS, EventBridge, Kinesis, MSK, Cognito, Step Functions…) and generic ones
@@ -234,7 +237,7 @@ Each shortcut card shows step pills that update live: running → ok / failed / 
 
 ## Spotlight search
 
-`⌘K` or `⌘F` opens a global search over every command in every project. Matches on label, shell text, group, project name, and pre/post hook contents.
+`⌘K` or `⌘F` opens a global search over every command in every project. Matches on label, shell text, group, project name, and pre/post hook contents. On an open board, `⌘F` finds a component instead.
 
 Keyboard navigation: `↑` / `↓` to move, `↵` to reveal the command in its project, `⌘↵` to reveal and run immediately.
 
@@ -289,7 +292,7 @@ Environments are always excluded from exports, so a config you share carries no 
 |---|---|
 | `⌘1` / `⌘2` | Commands / Board |
 | `⌘B` | Show or hide the sidebar (on the Board, its boards and components) |
-| `⌘K` or `⌘F` | Open Spotlight search |
+| `⌘K` or `⌘F` | Open Spotlight search (`⌘F` on an open board finds a component) |
 | `⌘D` (`Ctrl+Shift+D` on Windows and Linux) | Open Dashboard |
 | `⌘,` | Open Settings |
 | `⌘/` | Show keyboard shortcuts |

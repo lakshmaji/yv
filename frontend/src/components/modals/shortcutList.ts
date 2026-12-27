@@ -121,6 +121,7 @@ export function shortcutGroups(p: Platform): { title: string; items: Shortcut[] 
     {
       title: 'Board',
       items: [
+        withMod('Find a Component', 'F', 'f'),
         { label: 'Play / Pause Replay', combo: ['space'], keys: ['space'] },
         { label: 'Step Back / Forward', combo: ['←', '→'], keys: ['left', 'right'] },
         { label: 'Up One Level', combo: ['esc'], keys: ['esc'] },
