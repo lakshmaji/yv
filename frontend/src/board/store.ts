@@ -110,7 +110,9 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const [timeline, setTimeline] = createSignal(initialTimeline());
     const [activeWorkflow, setActiveWorkflow] = createSignal<string | null>(null);
     const [runs, setRuns] = createSignal<repo.RunSummary[]>([]);
-    const [running, setRunning] = createSignal(false);
+    // The board whose run is in progress; another board is not "running".
+    const [runningIn, setRunningIn] = createSignal<string | null>(null);
+    const running = () => runningIn() !== null && runningIn() === board()?.id;
     const [follow, setFollow] = createSignal(false);
     const [autoRerun, setAutoRerun] = createSignal(true);
 
@@ -479,12 +481,15 @@ export function createBoardStore(deps: BoardStoreDeps) {
       const b = board();
       if (!b) return;
       setActiveWorkflow(workflowId);
-      setRunning(true);
+      setRunningIn(b.id);
       try {
         const t = await simulateActive();
         if (!t) return fail(`no workflow ${workflowId}`);
         await repo.saveRun(db, b.id, { id: newId('run'), workflowId, seed: t.seed, trace: t });
         persister.schedule();
+        // A slow script can outlast the view: the run is kept with its board,
+        // not replayed over whatever is shown by now.
+        if (board()?.id !== b.id || activeWorkflow() !== workflowId) return;
         batch(() => {
           setTrace(t);
           setTimeline((s) => timelineReducer(s, { type: 'load', length: t.frames.length }));
@@ -493,7 +498,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       } catch (e) {
         fail(e, 'run failed: ');
       } finally {
-        setRunning(false);
+        if (runningIn() === b.id) setRunningIn(null);
       }
     };
 
@@ -504,16 +509,19 @@ export function createBoardStore(deps: BoardStoreDeps) {
      */
     let rerunSeq = 0;
     const rerun = async () => {
+      // A re-run replaces the replay it re-ran, and nothing else.
+      const shown = trace();
+      if (!shown) return;
       const seq = ++rerunSeq;
       try {
         const t = await simulateActive();
-        if (!t || seq !== rerunSeq) return;
+        if (!t || seq !== rerunSeq || trace() !== shown) return;
         batch(() => {
           setTrace(t);
           setTimeline((s) => timelineReducer(s, { type: 'load', length: t.frames.length, keepCursor: true }));
         });
       } catch (e) {
-        if (seq === rerunSeq) fail(e, 're-run failed: ');
+        if (seq === rerunSeq && trace() === shown) fail(e, 're-run failed: ');
       }
     };
 

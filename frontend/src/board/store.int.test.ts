@@ -16,6 +16,13 @@ import { parse } from 'yaml';
 import example from '../../../docs/examples/board.yaml?raw';
 
 const inProcessSim: SimRunner = { run: async (b, w) => simulate(b, w, { evaluator: functionEvaluator() }) };
+// Holds a finished simulation back, as a slow script would.
+let simDone: Promise<void> = Promise.resolve();
+function holdSim(): () => void {
+  let release!: () => void;
+  simDone = new Promise((r) => { release = r; });
+  return release;
+}
 
 let db: BoardDb;
 let store: BoardStore;
@@ -36,7 +43,9 @@ beforeEach(async () => {
     save: async (b64) => { snapshots.push(b64); return 'ok'; },
     delayMs: 5,
   });
-  store = createBoardStore({ db, persister, sim: inProcessSim, bridge, saveDelayMs: 1, rerunDelayMs: 1 });
+  simDone = Promise.resolve();
+  const sim: SimRunner = { run: async (b, w) => { await simDone; return inProcessSim.run(b, w); } };
+  store = createBoardStore({ db, persister, sim, bridge, saveDelayMs: 1, rerunDelayMs: 1 });
 });
 afterEach(async () => {
   store.dispose();
@@ -447,6 +456,53 @@ function fakeComponents(): ComponentBridge & { saved: CustomComponent[] } {
     },
   };
 }
+
+describe('a simulation that finishes after the view has moved on', () => {
+  const moves = [
+    { name: 'onto another board', move: async () => { await store.createSample('chat'); } },
+    { name: 'onto another workflow', move: async () => { await store.selectWorkflow('create-order'); } },
+    { name: 'off every board', move: async () => { await store.close(); } },
+  ];
+
+  it.each(moves)('a run is recorded but not replayed $name', async ({ move }) => {
+    const b = (await store.createSample())!;
+    const release = holdSim();
+    const run = store.runWorkflow('checkout');
+    await move();
+    release();
+    await run;
+    expect(store.trace()).toBeNull();
+    expect(store.running()).toBe(false);
+    expect(await listRuns(db, b.id, 'checkout')).toHaveLength(1);
+  });
+
+  it('the Run button of another board does not say it is running', async () => {
+    const b = (await store.createSample())!;
+    const release = holdSim();
+    const run = store.runWorkflow('checkout');
+    expect(store.running()).toBe(true);
+    await store.createSample('chat');
+    expect(store.running()).toBe(false);
+    await store.open(b.id);
+    expect(store.running()).toBe(true);
+    release();
+    await run;
+    expect(store.running()).toBe(false);
+    expect(store.trace()?.workflowId).toBe('checkout');
+  });
+
+  it.each(moves)('a hot re-run is dropped $name', async ({ move }) => {
+    await store.createSample();
+    await store.runWorkflow('checkout');
+    const release = holdSim();
+    store.edit({ type: 'setTransforms', scope: { kind: 'board' }, transforms: [] });
+    await new Promise((r) => setTimeout(r, 30));
+    await move();
+    release();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(store.trace()).toBeNull();
+  });
+});
 
 describe("the user's own components", () => {
   let comps: ReturnType<typeof fakeComponents>;
