@@ -62,7 +62,7 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
   // With no board open the projects are the way in, so they stay.
   const hideLeft = () => !!s.board() && panels.collapsed('left');
   const onKey = (e: KeyboardEvent) => {
-    if (p.active() && boardKeydown(s, e)) e.preventDefault();
+    if (p.active() && boardKeydown(s, e, panels)) e.preventDefault();
   };
   onMount(() => document.addEventListener('keydown', onKey));
   onCleanup(() => document.removeEventListener('keydown', onKey));

@@ -63,6 +63,8 @@ const cases: { name: string; before?: () => void; dom?: string; key: string; mod
   { name: '⌘K opens the search', key: 'k', want: spotlightOpen, is: true },
   { name: '⌘F opens the search empty', before: () => setSearchQuery('old'), key: 'f', want: searchQuery, is: '' },
   { name: '⌘B folds the sidebar away', key: 'b', want: sidebarCollapsed, is: true },
+  { name: '⌘B leaves the sidebar under a dialog', dom: dialog, key: 'b', want: sidebarCollapsed, is: false },
+  { name: '⌘B on the board leaves the runner\'s sidebar', before: () => setAppMode('board'), key: 'b', want: sidebarCollapsed, is: false },
   {
     name: 'Escape closes a dialog', before: () => setEditingCmd('c1'),
     key: 'Escape', mods: {}, want: editingCmd, is: null,

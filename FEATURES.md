@@ -272,6 +272,7 @@ Environments are always excluded from exports, so a config you share carries no 
 | Shortcut | Action |
 |---|---|
 | `⌘1` / `⌘2` | Commands / Board |
+| `⌘B` | Show or hide the sidebar (on the Board, its boards and components) |
 | `⌘K` or `⌘F` | Open Spotlight search |
 | `⌘D` (`Ctrl+Shift+D` on Windows and Linux) | Open Dashboard |
 | `⌘,` | Open Settings |

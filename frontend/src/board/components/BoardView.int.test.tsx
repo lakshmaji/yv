@@ -194,6 +194,15 @@ describe('keyboard', () => {
     expect(boardKeydown(store, new KeyboardEvent('keydown', key))).toBe(handled);
   });
 
+  it('⌘B folds the boards and components away, and back', async () => {
+    await openSample();
+    const view = () => document.querySelector('.board-view')!.classList.contains('collapse-left');
+    fireEvent.keyDown(document, { key: 'b', metaKey: true });
+    expect(view()).toBe(true);
+    fireEvent.keyDown(document, { key: 'b', metaKey: true });
+    expect(view()).toBe(false);
+  });
+
   it('Delete removes the selected box in edit mode, and ⌘Z brings it back', async () => {
     await openSample();
     store.setMode('edit');

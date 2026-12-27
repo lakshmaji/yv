@@ -1,6 +1,7 @@
 // Board keyboard shortcuts as a pure function of the store and the event, so
 // every binding is testable without a DOM to dispatch into.
 import type { BoardStore } from '../store';
+import type { PanelControl } from './panels';
 
 function isTyping(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -15,7 +16,7 @@ function spaceActivates(t: EventTarget | null) {
 }
 
 /** Board keyboard shortcuts, active only while the Board tab is showing. */
-export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
+export function boardKeydown(s: BoardStore, e: KeyboardEvent, panels?: PanelControl): boolean {
   if (isTyping(e.target)) return false;
   // A dialog owns the keyboard: Escape closes it rather than leaving a level,
   // and ⌘Z must not undo an edit on the board hidden behind it.
@@ -29,6 +30,13 @@ export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
   }
   if (mod && e.key.toLowerCase() === 'y') {
     s.redo();
+    return true;
+  }
+  // ⌘B folds the boards and components, as it does the runner's sidebar. With
+  // no board open they are the way in, and stay.
+  if (mod && e.key.toLowerCase() === 'b') {
+    if (!s.board() || !panels) return false;
+    panels.toggle('left');
     return true;
   }
   if (mod) return false;
