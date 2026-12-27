@@ -27,12 +27,12 @@ describe('openSpot', () => {
   const view = { x: -400, y: -300, w: 1000, h: 700 };
   const cases: { name: string; taken: { x: number; y: number; w: number; h: number }[]; within?: typeof view; want: { x: number; y: number } }[] = [
     { name: 'the middle when clear', taken: [], want: { x: 0, y: 0 } },
-    { name: 'below when the middle is covered', taken: [card(10, 10)], want: { x: 0, y: 120 } },
-    { name: 'then above', taken: [card(0, 0), card(0, 120)], want: { x: 0, y: -120 } },
-    { name: 'then to the right', taken: [card(0, 0), card(0, 120), card(0, -120)], want: { x: 224, y: 0 } },
-    { name: 'clear of a frame, not just of its corner', taken: [{ x: -300, y: -200, w: 560, h: 300 }], want: { x: 0, y: 120 } },
-    { name: 'a spot in view over a nearer one out of it', taken: [card(0, 0)], within: { x: -40, y: -20, w: 700, h: 140 }, want: { x: 224, y: 0 } },
-    { name: 'the nearest when nothing in view is clear', taken: [card(0, 0)], within: { x: 0, y: 0, w: 200, h: 96 }, want: { x: 0, y: 120 } },
+    { name: 'below when the middle is covered', taken: [card(10, 10)], want: { x: 0, y: 144 } },
+    { name: 'then above', taken: [card(0, 0), card(0, 144)], want: { x: 0, y: -144 } },
+    { name: 'then to the right', taken: [card(0, 0), card(0, 144), card(0, -144)], want: { x: 248, y: 0 } },
+    { name: 'clear of a frame, not just of its corner', taken: [{ x: -300, y: -200, w: 560, h: 300 }], want: { x: 0, y: 144 } },
+    { name: 'a spot in view over a nearer one out of it', taken: [card(0, 0)], within: { x: -40, y: -20, w: 700, h: 140 }, want: { x: 248, y: 0 } },
+    { name: 'the nearest when nothing in view is clear', taken: [card(0, 0)], within: { x: 0, y: 0, w: 200, h: 96 }, want: { x: 0, y: 144 } },
   ];
   it.each(cases)('$name', ({ taken, within = view, want: spot }) => {
     expect(openSpot(want, taken, within)).toEqual(spot);

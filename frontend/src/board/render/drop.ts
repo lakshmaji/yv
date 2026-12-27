@@ -8,8 +8,9 @@ import type { Scene } from './scene';
 /** A new card's size: a drop puts its middle under the pointer. */
 export const CARD = { w: 200, h: 96 } as const;
 
-/** Room left between a card added by click and its neighbours. */
-const GAP = 24;
+/** Room left between a card added by click and its neighbours: enough for an
+ *  arrow and its label. */
+const GAP = 48;
 /** How many cards out from the middle to look before giving up. */
 const REACH = 6;
 
