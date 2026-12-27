@@ -110,6 +110,12 @@ func TestUnmarshal(t *testing.T) {
 		{name: "exact keys", in: "workingDir: /a\npreCommands: [x]\n", want: sample{WorkingDir: "/a", PreCmds: []string{"x"}}},
 		{name: "legacy lowercase keys", in: "workingdir: /b\nprecommands: [y]\n", want: sample{WorkingDir: "/b", PreCmds: []string{"y"}}},
 		{name: "JSON is YAML", in: `{"workingDir":"/c"}`, want: sample{WorkingDir: "/c"}},
+		// Decoded as a time, it came back as "2024-01-01T00:00:00Z".
+		{name: "a date stays as written", in: "workingDir: 2024-01-01\npreCommands: [2024-01-01 10:00:00]", want: sample{WorkingDir: "2024-01-01", PreCmds: []string{"2024-01-01 10:00:00"}}},
+		{name: "a date aliased stays as written", in: "workingDir: &d 2024-01-01\npreCommands: [*d]", want: sample{WorkingDir: "2024-01-01", PreCmds: []string{"2024-01-01"}}},
+		{name: "an empty file is nothing", in: "", want: sample{}},
+		// Nine levels of nine aliases: 387 million strings if expanded.
+		{name: "an alias bomb is refused", in: aliasBomb(), wantErr: true},
 		{name: "malformed", in: "workingDir: [unclosed", wantErr: true},
 		{name: "wrong type", in: "workingDir: [1, 2]", wantErr: true},
 	}
@@ -125,6 +131,17 @@ func TestUnmarshal(t *testing.T) {
 			}
 		})
 	}
+}
+
+// aliasBomb is a small document that expands without end: each level is nine
+// aliases of the one before.
+func aliasBomb() string {
+	doc := "a: &a [x, x, x, x, x, x, x, x, x]\n"
+	for _, level := range []string{"ba", "cb", "dc", "ed", "fe", "gf", "hg", "ih"} {
+		name, of := level[:1], level[1:]
+		doc += name + ": &" + name + " [" + strings.Repeat("*"+of+", ", 8) + "*" + of + "]\n"
+	}
+	return doc
 }
 
 func TestRoundTrip(t *testing.T) {

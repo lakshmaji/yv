@@ -90,9 +90,25 @@ func UnmarshalStrict(data []byte, out any) error {
 }
 
 func toJSON(data []byte) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	datesAsText(&doc)
 	var tree any
-	if err := yaml.Unmarshal(data, &tree); err != nil {
+	if err := doc.Decode(&tree); err != nil {
 		return nil, err
 	}
 	return json.Marshal(tree)
+}
+
+// datesAsText keeps a date the text its author wrote: decoded as a time,
+// "2024-01-01" would be passed on as "2024-01-01T00:00:00Z".
+func datesAsText(n *yaml.Node) {
+	if n.ShortTag() == "!!timestamp" {
+		n.Tag = "!!str"
+	}
+	for _, child := range n.Content {
+		datesAsText(child)
+	}
 }
