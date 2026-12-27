@@ -85,14 +85,14 @@ function takeOut(b: Board, e: BoardElement): { rest: Board; version: ComponentVe
  * Rewrites every stored version at any depth, inner ones first; what f leaves
  * alone stays the same object.
  */
-function mapStored(elements: BoardElement[], f: (v: ComponentVersion) => ComponentVersion): BoardElement[] {
+function mapStored(elements: BoardElement[], f: (v: ComponentVersion, box: BoardElement) => ComponentVersion): BoardElement[] {
   let changed = false;
   const out = elements.map((e) => {
     let touched = false;
     const versions = e.versions?.map((v) => {
       if (!v.component) return v;
       const inner = v.elements && mapStored(v.elements, f);
-      const next = f(inner === v.elements ? v : { ...v, elements: inner });
+      const next = f(inner === v.elements ? v : { ...v, elements: inner }, e);
       touched ||= next !== v;
       return next;
     });
@@ -103,11 +103,22 @@ function mapStored(elements: BoardElement[], f: (v: ComponentVersion) => Compone
   return changed ? out : elements;
 }
 
-/** Keeps r with a stored version holding `missing`, the box it needs to be drawn. */
-function keepWith(b: Board, r: BoardRelation, missing: string): Board {
+/**
+ * Keeps r with a stored version that can draw it: one holding `missing`, whose
+ * box `other` is in or outside (Go refuses anything else). r is dropped only
+ * when no version can hold it: its `missing` end was deleted here.
+ */
+function keepWith(b: Board, r: BoardRelation, missing: string, other: string): Board {
+  const parents = new Map(everyElement(b.elements).map((e) => [e.id, e.parentId]));
+  const within = (id: string, box: string) => {
+    let p: string | undefined = id;
+    for (let n = 0; p && n <= parents.size; n++, p = parents.get(p)) if (p === box) return true;
+    return false;
+  };
   let kept = false;
-  const elements = mapStored(b.elements, (v) => {
+  const elements = mapStored(b.elements, (v, box) => {
     if (kept || !v.elements?.some((x) => x.id === missing)) return v;
+    if (within(other, box.id) && other !== box.id && !v.elements.some((x) => x.id === other)) return v;
     kept = true;
     return v.relations?.some((x) => x.id === r.id) ? v : { ...v, relations: [...(v.relations ?? []), r] };
   });
@@ -132,7 +143,9 @@ function putBack(b: Board, version: ComponentVersion): Board {
     workflows: nonEmpty([...(b.workflows ?? []), ...(version.workflows ?? []).filter((w) => !running.has(w.id))]),
   });
   for (const r of arrows) {
-    if (!drawable(r)) next = keepWith(next, r, ids.has(r.from) ? r.to : r.from);
+    if (drawable(r)) continue;
+    const [missing, other] = ids.has(r.from) ? [r.to, r.from] : [r.from, r.to];
+    next = keepWith(next, r, missing, other);
   }
   return next;
 }

@@ -154,6 +154,35 @@ describe('switchVersion', () => {
     expect(drawn(back).relations).toEqual(expect.arrayContaining(['r-ctrl-table', 'r-repo-table']));
   });
 
+  it('never parks an arrow in a version that cannot draw its other end', () => {
+    // q holds e and x; e holds a, which calls x.
+    const nested: Board = {
+      id: 'n', name: 'N', version: 1,
+      elements: [
+        { id: 'q', level: 'context', name: 'Q' },
+        { id: 'e', parentId: 'q', level: 'container', name: 'E' },
+        { id: 'a', parentId: 'e', level: 'component', name: 'A' },
+        { id: 'x', parentId: 'q', level: 'container', name: 'X' },
+      ],
+      relations: [{ id: 'a-x', from: 'a', to: 'x' }],
+    };
+    const b = apply(nested, [
+      { type: 'newVersion', id: 'e' },
+      { type: 'deleteElement', id: 'a' },
+      { type: 'addElement', element: { id: 'b', parentId: 'e', level: 'component', name: 'B' } },
+      { type: 'newVersion', id: 'q' },
+      { type: 'deleteElement', id: 'x' },
+      // Draws a again, whose arrow has nowhere to go: x is only in q's version 1,
+      // where a is not.
+      { type: 'switchVersion', id: 'e', name: 'version 1' },
+    ]);
+    const q1 = el(b, 'q').versions![0];
+    expect(q1.relations?.map((r) => r.id) ?? []).not.toContain('a-x');
+    // Nothing is lost: q's version 1 has it with its own copy of e's version 1.
+    const back = apply(b, [{ type: 'switchVersion', id: 'q', name: 'version 1' }, { type: 'switchVersion', id: 'e', name: 'version 1' }]);
+    expect(back.relations.map((r) => r.id)).toEqual(['a-x']);
+  });
+
   it('holds versions inside versions', () => {
     const nested = apply(board(), [{ type: 'newVersion', id: 'api' }, { type: 'newVersion', id: 'shop' }, { type: 'deleteElement', id: 'api' }]);
     const b = applyEdit(nested, { type: 'switchVersion', id: 'shop', name: 'version 1' });
