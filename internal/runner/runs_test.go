@@ -3,7 +3,9 @@ package runner
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,6 +91,25 @@ func TestStoppingARunThatIsWaitingNeverStartsIt(t *testing.T) {
 	}
 	if records := sink.all(); len(records) != 1 {
 		t.Errorf("records = %+v, want only the run that started", records)
+	}
+}
+
+// A pager would wait for a keypress nobody can give it.
+func TestAPagingCommandFinishes(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PAGER", "less")
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var out []string
+	code, err := NewRunner().runShellCommand(ctx, "log",
+		"git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m first && git log",
+		dir, buildEnv(nil), func(s string) { out = append(out, s) })
+	if err != nil || code != 0 || !strings.Contains(strings.Join(out, "\n"), "first") {
+		t.Errorf("git log = %d, %v, output %q", code, err, out)
 	}
 }
 

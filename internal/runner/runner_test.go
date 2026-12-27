@@ -358,6 +358,13 @@ func TestBuildEnv(t *testing.T) {
 		{
 			name:     "no vars keeps login path",
 			vars:     nil,
+			wantKV:   map[string]string{"TERM": "dumb", "PAGER": "cat", "GIT_PAGER": "cat"},
+			wantPath: "login",
+		},
+		{
+			name:     "the environment's pager wins",
+			vars:     []models.EnvVar{{Key: "PAGER", Value: "less"}},
+			wantKV:   map[string]string{"PAGER": "less"},
 			wantPath: "login",
 		},
 		{

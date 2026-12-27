@@ -29,8 +29,12 @@ They all run in the same resolved environment, so a token defined once is visibl
 The environment for a command is built in this order, each layer overriding the previous:
 
 ```
-os.Environ()  →  login-shell PATH  →  active environment variables
+os.Environ()  →  login-shell PATH, TERM=dumb, PAGER=cat, GIT_PAGER=cat  →  active environment variables
 ```
+
+`TERM` and the pagers describe yv's output pane, which shows plain lines and cannot page —
+so `git log` prints instead of waiting for a key. A variable in the active environment
+still overrides them.
 
 So an environment variable named `PATH` **wins** over the login-shell `PATH`. That is
 intentional (it lets you pin a toolchain), but it also means you should normally *extend*

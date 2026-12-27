@@ -85,9 +85,16 @@ func pathFromShell(ctx context.Context, shell string) string {
 // buildEnv layers the active environment's variables on top of the process
 // environment, with PATH replaced by the full login-shell PATH first so every
 // user tool (adb, emulator, gradlew, brew, rbenv, nvm…) stays reachable whether
-// the app was launched from a terminal or a DMG. Because the merge happens after
-// that, an environment variable named PATH still wins — which is intentional.
+// the app was launched from a terminal or a DMG. TERM and the pagers describe
+// the output pane, which draws plain lines and cannot page: without them
+// git log waits at less's "Press RETURN" for ever, and tput fails. Because the
+// active environment is merged last, its variables win over all of these.
 func buildEnv(vars []models.EnvVar) []string {
-	base := env.Merge(os.Environ(), []models.EnvVar{{Key: "PATH", Value: resolveLoginPath()}})
+	base := env.Merge(os.Environ(), []models.EnvVar{
+		{Key: "PATH", Value: resolveLoginPath()},
+		{Key: "TERM", Value: "dumb"},
+		{Key: "PAGER", Value: "cat"},
+		{Key: "GIT_PAGER", Value: "cat"},
+	})
 	return env.Merge(base, vars)
 }
