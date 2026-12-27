@@ -13,7 +13,7 @@ import {
   resetShareState,
 } from '../../store';
 import { go } from '../../wails';
-import { formatBytes } from '../../lib/utils';
+import { formatBytes, countOf } from '../../lib/utils';
 import type { ShareScope } from '../../types';
 
 /**
@@ -223,8 +223,7 @@ export default function ShareModal() {
               <For each={projects}>
                 {(p) => (
                   <option value={p.id}>
-                    {p.name} · {p.commands?.length ?? 0} command
-                    {(p.commands?.length ?? 0) === 1 ? '' : 's'}
+                    {p.name} · {countOf(p.commands?.length ?? 0, 'command')}
                   </option>
                 )}
               </For>

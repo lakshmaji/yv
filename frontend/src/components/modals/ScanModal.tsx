@@ -4,7 +4,7 @@ import {
 } from '../../store';
 import { stopRemoved } from '../../lib/projectEdits';
 import { go } from '../../wails';
-import { shortenPath } from '../../lib/utils';
+import { shortenPath, countOf } from '../../lib/utils';
 import { commandName } from '../../lib/commandName';
 import { defaultSelection, needsDecision, ordered, runsElsewhere, usable } from '../../lib/scanList';
 import type { ImportRecord, ScanHit } from '../../types';
@@ -222,9 +222,8 @@ export default function ScanModal() {
                             {hit.exists ? 'replace' : 'new'}
                           </span>
                           <span class="scan-hit-count">
-                            {hit.exists
-                              ? `${hit.existingCommands ?? 0} → ${hit.project.commands?.length ?? 0} commands`
-                              : `${hit.project.commands?.length ?? 0} commands`}
+                            {hit.exists && `${hit.existingCommands ?? 0} → `}
+                            {countOf(hit.project.commands?.length ?? 0, 'command')}
                           </span>
                           <Show when={hit.dropped}>
                             <span class="scan-hit-dropped">{hit.dropped} skipped</span>

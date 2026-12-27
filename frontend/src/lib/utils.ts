@@ -19,6 +19,11 @@ export function uid(): string {
   return crypto.randomUUID();
 }
 
+/** A count with its noun: "1 command", "3 commands". */
+export function countOf(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(1) + ' GB';
   if (bytes >= 1048576) return (bytes / 1048576).toFixed(0) + ' MB';
