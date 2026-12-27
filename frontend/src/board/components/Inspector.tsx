@@ -13,6 +13,7 @@ import { useBoard } from './context';
 import DeleteButton from './DeleteButton';
 import Glyph from './Glyph';
 import JsonField from './JsonField';
+import NumberInput from './NumberInput';
 import { pickerSession } from './pickerSession';
 import TransformEditor from './TransformEditor';
 import VersionsSection from './VersionsSection';
@@ -229,8 +230,9 @@ function WorkflowInspector(p: { id: string }) {
             </select>
           </label>
           <label class="field"><span class="field-label">Seed (same seed, same replay)</span>
-            <input type="number" value={wf().seed ?? 1}
-              onInput={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { seed: Number(e.currentTarget.value) || 1 } }, key('seed'))} />
+            {/* Zero is 1, as in a board file, which leaves a zero out. */}
+            <NumberInput value={wf().seed ?? 1}
+              onNumber={(n) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { seed: n || 1 } }, key('seed'))} />
           </label>
           <Show when={p.id} keyed>{(id) =>
             <JsonField label="Request packet" rows={8} value={wf().request}

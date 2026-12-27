@@ -305,6 +305,8 @@ describe('applyEdit rejects', () => {
     { name: 'transforms on unknown element', op: { type: 'setTransforms', scope: { kind: 'element', id: 'ghost' }, transforms: [] }, want: /no ghost/ },
     { name: 'workflow at ghost', op: { type: 'addWorkflow', workflow: { id: 'w2', name: 'x', entry: 'ghost', request: {} } }, want: /must start/ },
     { name: 'duplicate workflow', op: { type: 'addWorkflow', workflow: { id: 'w', name: 'x', entry: 'web', request: {} } }, want: /already exists/ },
+    { name: 'a fraction for a seed', op: { type: 'updateWorkflow', id: 'w', patch: { seed: 1.5 } }, want: /whole number/ },
+    { name: 'a seed past what a number holds', op: { type: 'updateWorkflow', id: 'w', patch: { seed: 1e20 } }, want: /whole number/ },
   ];
   it.each(cases)('$name', ({ prep, op, want }) => {
     const b = prep ? applyEdit(fixtureBoard(), prep) : fixtureBoard();

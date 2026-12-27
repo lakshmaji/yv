@@ -13,6 +13,7 @@ import { newId } from '../model/ids';
 import { useBoard } from './context';
 import { TransformList } from './TransformEditor';
 import DesignEditor from './DesignEditor';
+import NumberInput from './NumberInput';
 import DiscardConfirm from '../../components/modals/DiscardConfirm';
 import { createDiscardGuard } from '../../lib/discardGuard';
 import { appMode } from '../../store';
@@ -181,12 +182,7 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
             <div class="ce-row">
               <label class="field">
                 <span class="field-label">Latency (ms)</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={c().latencyMs ?? 0}
-                  onInput={(e) => patch({ latencyMs: e.currentTarget.valueAsNumber || 0 })}
-                />
+                <NumberInput min="0" value={c().latencyMs ?? 0} onNumber={(n) => patch({ latencyMs: n })} />
               </label>
               <label class="field">
                 <span class="field-label">Protocols</span>

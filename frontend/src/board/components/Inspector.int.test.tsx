@@ -20,6 +20,13 @@ beforeEach(async () => {
     persister: createPersister({ dump: async () => '', save: async () => 'ok', delayMs: 60_000 }),
     sim: { run: async (b, w) => simulate(b, w, { evaluator: functionEvaluator() }) },
     bridge: { ImportBoard: async () => ({}), ExportBoard: async () => '' },
+    // With one the palette offers "+ New component".
+    components: {
+      ListBoardComponents: async () => [],
+      SaveBoardComponent: async () => '',
+      DeleteBoardComponent: async () => '',
+      PickBoardComponentIcon: async () => ({}),
+    },
     saveDelayMs: 60_000,
     rerunDelayMs: 1,
   });
@@ -47,5 +54,36 @@ describe('a JSON field', () => {
     store.setSelection({ kind: 'element', id: 'customer' });
     await waitFor(() => expect(document.querySelector('.inspector .json-field')).not.toBeNull());
     expect(document.querySelector<HTMLTextAreaElement>('.inspector .json-field')!.rows).toBe(rows);
+  });
+});
+
+describe('the seed field', () => {
+  const field = () => document.querySelector<HTMLInputElement>('.inspector input[type="number"]')!;
+  const seed = () => store.board()!.workflows!.find((w) => w.id === 'checkout')!.seed;
+  // Typed one value at a time, as the browser reports it: a number half typed
+  // reads as ''.
+  const cases: { name: string; typed: string[]; seed: number; shown: string }[] = [
+    { name: 'a whole number is taken', typed: ['7'], seed: 7, shown: '7' },
+    { name: 'a negative one too, typed from its sign', typed: ['', '-3'], seed: -3, shown: '-3' },
+    { name: 'an emptied field leaves the seed alone', typed: [''], seed: 5, shown: '5' },
+    { name: 'a fraction is refused', typed: ['1', '', '1.5'], seed: 1, shown: '1' },
+    { name: 'zero is one, as in a board file', typed: ['0'], seed: 1, shown: '1' },
+  ];
+  it.each(cases)('$name', async ({ typed, seed: want, shown }) => {
+    store.setSelection({ kind: 'workflow', id: 'checkout' });
+    await waitFor(() => expect(field()).not.toBeNull());
+    for (const value of typed) fireEvent.input(field(), { target: { value } });
+    fireEvent.blur(field());
+    expect(seed()).toBe(want);
+    expect(field().value).toBe(shown);
+  });
+});
+
+describe("the component editor's latency", () => {
+  it('keeps a fraction as typed', async () => {
+    fireEvent.click(screen.getByText('+ New component'));
+    const latency = await screen.findByLabelText<HTMLInputElement>('Latency (ms)');
+    fireEvent.input(latency, { target: { value: '0.50' } });
+    expect(latency.value).toBe('0.50');
   });
 });
