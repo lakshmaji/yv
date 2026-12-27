@@ -5,6 +5,7 @@ import {
 import { stopRemoved } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { shortenPath, countOf } from '../../lib/utils';
+import { notify } from '../../lib/notify';
 import { takeFocus } from '../../lib/takeFocus';
 import { commandName } from '../../lib/commandName';
 import { defaultSelection, needsDecision, onePerProject, ordered, runsElsewhere, sameProject, toggled, usable } from '../../lib/scanList';
@@ -127,7 +128,9 @@ export default function ScanModal() {
           setError(msg);
           return;
         }
-        setNotice(msg);
+        // The dialog closes below. A file that could not be imported is told
+        // in a message of its own; the ones that landed are in the sidebar.
+        if (msg.includes(' failed: ')) notify(msg);
         setProjects(await go.LoadProjects() as any);
         // An import replaces a project, so a running command may be gone from it.
         await stopRemoved();

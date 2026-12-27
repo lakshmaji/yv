@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 
 // Each scan answers when the test says so.
+const applied = vi.hoisted(() => ({ summary: '' }));
 const scans = vi.hoisted(() => {
   const pending = new Map<string, () => void>();
   (window as unknown as { go: unknown }).go = { main: { App: {
@@ -11,12 +12,17 @@ const scans = vi.hoisted(() => {
     }),
     PickFolder: async () => '/new',
     GetImportHistory: async () => [],
+    ApplyScanned: async () => applied.summary,
+    LoadProjects: async () => [],
+    MarkScanSeen: async () => 'ok',
   } } };
   (window as unknown as { runtime: unknown }).runtime = {};
   return pending;
 });
 
-import { setAppSettings, setScanHits, setScanModalOpen, appSettings } from '../../store';
+import { setAppSettings, setScanHits, setScanModalOpen, appSettings, scanModalOpen } from '../../store';
+import { notice, dismissNotice } from '../../lib/notify';
+import type { ScanHit } from '../../types';
 import ScanModal from './ScanModal';
 
 afterEach(() => {
@@ -97,5 +103,32 @@ describe('the review of a found config', () => {
     fireEvent.click(screen.getByTitle('Show the commands this file defines'));
 
     expect(screen.getAllByText(/^runs in/).map((el) => el.textContent)).toEqual(['runs in /Users/me/Documents']);
+  });
+});
+
+describe('an import from the review', () => {
+  const hit: ScanHit = {
+    path: '/api/yv.yaml', dir: '/api', hash: 'h', exists: false, existingCommands: 0, unchanged: false, error: '', dropped: 0,
+    project: { id: 'api', name: 'api', workingDir: '/api', groups: [], commands: [{ id: 'up', label: 'Up', command: 'make up', group: '' }] },
+  };
+
+  it.each([
+    {
+      name: 'says which files failed, as the dialog closes at once',
+      summary: 'Imported nothing — 1 failed: api: duplicate command id "up"',
+      shown: 'Imported nothing — 1 failed: api: duplicate command id "up"',
+    },
+    { name: 'says nothing more when everything landed', summary: 'Imported: added 1', shown: undefined },
+  ])('$name', async ({ summary, shown }) => {
+    applied.summary = summary;
+    setScanHits([hit]);
+    setScanModalOpen(true);
+    render(() => <ScanModal />);
+
+    fireEvent.click(screen.getByText('Import 1 project'));
+
+    await vi.waitFor(() => expect(scanModalOpen()).toBe(false));
+    expect(notice()).toBe(shown);
+    if (shown) dismissNotice();
   });
 });

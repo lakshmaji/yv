@@ -175,3 +175,24 @@ func TestScanThenApply(t *testing.T) {
 		}
 	}
 }
+
+func TestImportSummary(t *testing.T) {
+	tests := []struct {
+		name            string
+		added, replaced int
+		failed          []string
+		want            string
+	}{
+		{name: "what landed", added: 1, replaced: 2, want: "Imported: added 1, replaced 2"},
+		{name: "nothing picked up", want: "Imported nothing"},
+		{name: "only failures", failed: []string{"api: bad", "web: worse"}, want: "Imported nothing — 2 failed: api: bad; web: worse"},
+		{name: "some of each", added: 1, failed: []string{"api: bad"}, want: "Imported: added 1 — 1 failed: api: bad"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := importSummary(tc.added, tc.replaced, tc.failed); got != tc.want {
+				t.Errorf("importSummary(%d, %d, %q) = %q, want %q", tc.added, tc.replaced, tc.failed, got, tc.want)
+			}
+		})
+	}
+}

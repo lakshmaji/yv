@@ -341,10 +341,11 @@ func importSummary(added, replaced int, failed []string) string {
 	if replaced > 0 {
 		parts = append(parts, fmt.Sprintf("replaced %d", replaced))
 	}
-	if len(parts) == 0 {
-		parts = append(parts, "imported nothing")
-	}
 	msg := "Imported: " + strings.Join(parts, ", ")
+	if len(parts) == 0 {
+		msg = "Imported nothing"
+	}
+	// The scan dialog looks for " failed: " to know it must say this.
 	if len(failed) > 0 {
 		msg += fmt.Sprintf(" — %d failed: %s", len(failed), strings.Join(failed, "; "))
 	}
