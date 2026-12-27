@@ -16,6 +16,9 @@ export default function ShortcutCard(props: ShortcutCardProps) {
   const state = () => getShortcutState(runKey(props.project.id, props.shortcut.id));
   // A shortcut is a sequence put together by hand, so ✕ asks first.
   const [deleting, setDeleting] = createSignal(false);
+  // Deleting a command takes it out of every shortcut, which can leave one with
+  // nothing to run: running that would report success for doing nothing.
+  const runnable = () => props.shortcut.commandIds.some(cid => props.project.commands.some(c => c.id === cid));
 
   const cardClass = createMemo(() => {
     const s = state();
@@ -64,7 +67,7 @@ export default function ShortcutCard(props: ShortcutCardProps) {
           }
         >
           <div class="sc-steps">
-            <For each={props.shortcut.commandIds}>
+            <For each={props.shortcut.commandIds} fallback={<em class="sc-missing">no commands</em>}>
               {(cid, idx) => {
                 const cmd = () => props.project.commands.find(c => c.id === cid);
                 const stepState = () => state().steps[idx()];
@@ -88,7 +91,16 @@ export default function ShortcutCard(props: ShortcutCardProps) {
             <button class="sc-delete-btn" title="Delete shortcut" onClick={handleDelete}>✕</button>
             <Show
               when={state().running}
-              fallback={<button class="sc-run-btn" onClick={handleRun}>▶ Run</button>}
+              fallback={
+                <button
+                  class="sc-run-btn"
+                  disabled={!runnable()}
+                  title={runnable() ? undefined : 'Nothing to run: edit it to pick commands'}
+                  onClick={handleRun}
+                >
+                  ▶ Run
+                </button>
+              }
             >
               <button class="sc-stop-btn" title="Stop this shortcut" onClick={handleStop}>■ Stop</button>
             </Show>

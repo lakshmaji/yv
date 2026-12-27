@@ -99,6 +99,9 @@ describe('a dialog button that cannot be pressed yet', () => {
     { name: 'brightens only when it can be pressed', selector: '.btn-primary:hover:not(:disabled)', property: 'filter', want: 'brightness(1.15)' },
     { name: 'never brightens whatever its state', selector: '.btn-primary:hover', property: 'filter', want: undefined },
     { name: 'keeps its muted text', selector: '.btn-cancel:hover', property: 'color', want: undefined },
+    { name: 'on a shortcut is faded', selector: '.sc-run-btn:disabled', property: 'opacity', want: '.4' },
+    { name: 'on a shortcut has no pointer', selector: '.sc-run-btn:disabled', property: 'cursor', want: 'default' },
+    { name: 'on a shortcut brightens only when it can be pressed', selector: '.sc-run-btn:hover:not(:disabled)', property: 'filter', want: 'brightness(1.15)' },
   ];
   it.each(cases)('$name', ({ selector, property, want }) => {
     expect(cssRule(css, selector).get(property)).toBe(want);

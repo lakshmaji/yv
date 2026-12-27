@@ -133,6 +133,21 @@ describe('shortcuts', () => {
     expect(shortcutNames()).toEqual(['Boot']);
   });
 
+  // Deleting a command takes it out of every shortcut, which can empty one, and
+  // running nothing turned the card green.
+  it.each([
+    { name: 'no command left', commandIds: [] as string[], steps: 'no commands', runs: false },
+    { name: 'only commands that are gone', commandIds: ['gone'], steps: 'deleted', runs: false },
+    { name: 'a command still there', commandIds: ['gone', 'c1'], steps: 'deleted→Serve', runs: true },
+  ])('with $name, Run can be pressed: $runs', ({ commandIds, steps, runs }) => {
+    const list = fixture();
+    list[0].shortcuts = [{ id: 's1', name: 'Everything', commandIds }];
+    setProjects(list);
+    app();
+    expect(document.querySelector('.sc-steps')?.textContent).toBe(steps);
+    expect(document.querySelector<HTMLButtonElement>('.sc-run-btn')?.disabled).toBe(!runs);
+  });
+
   it('stay as they were when the save fails', async () => {
     go.result = 'error: disk full';
     app();

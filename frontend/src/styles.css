@@ -1859,7 +1859,8 @@
     .sc-stop-btn { background: var(--red); color: #fff; border: none; border-radius: 4px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .sc-stop-btn:hover { filter: brightness(1.15); }
     .sc-run-btn { background: var(--green); color: #fff; border: none; border-radius: 4px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .sc-run-btn:hover { filter: brightness(1.15); }
+    .sc-run-btn:hover:not(:disabled) { filter: brightness(1.15); }
+    .sc-run-btn:disabled { opacity: .4; cursor: default; }
     .sc-edit-btn, .sc-delete-btn { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; padding: 4px 7px; font-size: 12px; cursor: pointer; }
     .sc-edit-btn:hover  { border-color: var(--accent); color: var(--accent); }
     .sc-delete-btn:hover { border-color: var(--red); color: var(--red); }
