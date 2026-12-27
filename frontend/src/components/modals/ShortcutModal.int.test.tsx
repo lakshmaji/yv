@@ -41,6 +41,14 @@ afterEach(() => {
 const rows = () => [...document.querySelectorAll<HTMLElement>('.sc-cmd-checkbox-row')].map((r) => r.dataset.cmdid);
 const handle = (id: string) => document.querySelector(`[data-cmdid="${id}"] .sc-drag-handle`)!;
 
+describe('opening the dialog', () => {
+  it('starts on the name, so it can be typed at once', async () => {
+    render(() => <ShortcutModal />);
+    setEditingShortcut('new');
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByPlaceholderText(/Shortcut name/)));
+  });
+});
+
 describe('ordering the steps of a shortcut', () => {
   it('shows and saves the order they are dragged into', async () => {
     setEditingShortcut('new');

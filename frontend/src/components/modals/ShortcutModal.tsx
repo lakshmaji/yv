@@ -6,6 +6,7 @@ import { notify } from '../../lib/notify';
 import { moveItem, slotAt } from '../../lib/reorder';
 import { commandName } from '../../lib/commandName';
 import { createDiscardGuard } from '../../lib/discardGuard';
+import { takeFocus } from '../../lib/takeFocus';
 import DiscardConfirm from './DiscardConfirm';
 import type { Shortcut, CommandConfig } from '../../types';
 
@@ -137,6 +138,7 @@ export default function ShortcutModal() {
         <div class="modal-box">
           <div class="modal-title">{isNew() ? 'New Shortcut' : 'Edit Shortcut'}</div>
           <input
+            ref={takeFocus}
             placeholder="Shortcut name (e.g. Build & Deploy)"
             value={name()}
             onInput={e => { setName(e.currentTarget.value); setNameError(false); }}
