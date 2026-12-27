@@ -3,8 +3,10 @@ package share
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -222,13 +224,11 @@ func ReadFiles(br *bufio.Reader, dir string, limit int64, onProgress func(int64)
 func receiveOne(br *bufio.Reader, dir string, header fileHeader, buf []byte, before int64, onProgress func(int64)) (string, error) {
 	// Sanitised again rather than trusting the sender or an earlier pass: this
 	// is the last step before a path is written.
-	final := uniquePath(dir, SafeName(header.Name))
-	part := final + partSuffix
-
-	dst, err := os.OpenFile(part, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	final, dst, err := claimName(dir, SafeName(header.Name))
 	if err != nil {
-		return "", fmt.Errorf("create %s: %w", filepath.Base(final), err)
+		return "", err
 	}
+	part := dst.Name()
 
 	got, err := copyChunks(dst, br, header.Size, buf, func(n int64) {
 		if onProgress != nil {
@@ -376,24 +376,32 @@ func SafeName(name string) string {
 	return name
 }
 
-// uniquePath finds a free name in dir, appending " (2)", " (3)" and so on before
-// the extension. Bounded rather than looping forever: after 999 collisions the
-// caller is better served by an error from the write than by a hung loop.
-func uniquePath(dir, name string) string {
-	path := filepath.Join(dir, name)
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return path
-	}
-
+// claimName picks a free name in dir, appending " (2)", " (3)" and so on before
+// the extension, and creates its .part file exclusively: two transfers of one
+// name, arriving at once, would otherwise write into the same file. Bounded,
+// since a thousand copies of one name is a peer misbehaving.
+func claimName(dir, name string) (final string, part *os.File, err error) {
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
-	for i := 2; i < 1000; i++ {
-		p := filepath.Join(dir, fmt.Sprintf("%s (%d)%s", stem, i, ext))
-		if _, err := os.Stat(p); os.IsNotExist(err) {
-			return p
+	candidate := name
+	for i := 2; i <= 1000; i++ {
+		final = filepath.Join(dir, candidate)
+		_, err := os.Lstat(final)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", nil, fmt.Errorf("check %s: %w", candidate, err)
 		}
+		if err != nil {
+			part, err = os.OpenFile(final+partSuffix, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644)
+			if err == nil {
+				return final, part, nil
+			}
+			if !errors.Is(err, fs.ErrExist) {
+				return "", nil, fmt.Errorf("create %s: %w", candidate, err)
+			}
+		}
+		candidate = fmt.Sprintf("%s (%d)%s", stem, i, ext)
 	}
-	return path
+	return "", nil, fmt.Errorf("too many files named %s", name)
 }
 
 // ReceiveDir is where received files land: ~/Downloads/yv-received when there is

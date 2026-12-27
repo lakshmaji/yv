@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -403,6 +404,55 @@ func TestReceiveNeverOverwrites(t *testing.T) {
 	mine, _ := os.ReadFile(filepath.Join(dst, "a.txt"))
 	if string(mine) != "mine" {
 		t.Errorf("existing file was clobbered: %q", mine)
+	}
+}
+
+// Two devices sending a file of the same name at once used to write into one
+// .part file, and both arrived corrupt.
+func TestTransfersOfOneNameAtOnceStayApart(t *testing.T) {
+	first := bytes.Repeat([]byte("1"), 4*copyBufSize)
+	second := bytes.Repeat([]byte("2"), copyBufSize)
+	wire := func(content []byte) []byte {
+		var w bytes.Buffer
+		if err := WriteFiles(&w, []FileSource{sourceFor(t, "a.bin", content)}, nil); err != nil {
+			t.Fatal(err)
+		}
+		return w.Bytes()
+	}
+
+	dst := t.TempDir()
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		_, err := ReadFiles(bufio.NewReader(pr), dst, MaxTotalBytes, nil)
+		_ = pr.CloseWithError(err) // unblocks the writes below if it failed
+		done <- err
+	}()
+
+	// Half the first arrives, the whole second, then the rest of the first.
+	data := wire(first)
+	if _, err := pw.Write(data[:len(data)/2]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadFiles(bufio.NewReader(bytes.NewReader(wire(second))), dst, MaxTotalBytes, nil); err != nil {
+		t.Fatalf("second transfer: %v", err)
+	}
+	if _, err := pw.Write(data[len(data)/2:]); err != nil {
+		t.Fatalf("rest of the first: %v", err)
+	}
+	_ = pw.Close()
+	if err := <-done; err != nil {
+		t.Fatalf("first transfer: %v", err)
+	}
+
+	for name, want := range map[string][]byte{"a.bin": first, "a (2).bin": second} {
+		got, err := os.ReadFile(filepath.Join(dst, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s holds %d bytes starting %q, want %d of %q", name, len(got), got[:1], len(want), want[:1])
+		}
 	}
 }
 
