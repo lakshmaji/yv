@@ -180,9 +180,10 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
   onDialogKey(() => overlay, (e) => {
     const typingInField = (e.target as HTMLElement | null)?.closest?.('input, textarea, select');
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === 'z' && !typingInField) {
+    const key = e.key.toLowerCase();
+    if (mod && (key === 'z' || key === 'y') && !typingInField) {
       e.preventDefault();
-      if (e.shiftKey) redo();
+      if (key === 'y' || e.shiftKey) redo();
       else undo();
       return;
     }
@@ -195,7 +196,7 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && removeSelected()) {
       e.preventDefault();
     } else if (!mod) {
-      const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
+      const t = TOOLS.find((x) => x.key === key);
       if (t) setTool(t.id);
     }
   });

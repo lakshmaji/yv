@@ -202,6 +202,9 @@ describe('drawing', () => {
     expect(items()).toEqual([]);
     fireEvent.keyDown(window, { key: 'z', metaKey: true, shiftKey: true });
     expect(items()).toEqual(['path']);
+    // Redo on Windows and Linux, as on the board.
+    fireEvent.keyDown(window, { key: 'y', ctrlKey: true });
+    expect(items()).toEqual(['path', 'path']);
   });
 
   it('keys pick tools', () => {
