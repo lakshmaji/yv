@@ -18,6 +18,7 @@ import (
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"yv/internal/models"
 )
@@ -314,6 +315,46 @@ func TestReceiverSurvivesSenderDisappearing(t *testing.T) {
 	case p := <-applied:
 		t.Fatalf("a payload was applied from a dead stream: %+v", p)
 	case <-time.After(2 * time.Second):
+	}
+}
+
+// The header is read before the sender is known to be connected, so it is
+// bounded: an endless one would otherwise grow until the deadline.
+func TestOversizedOffersAreDropped(t *testing.T) {
+	tests := []struct {
+		name  string
+		proto protocol.ID
+		offer models.ShareOffer
+	}{
+		{name: "a header too large to be an offer", proto: ShareProto,
+			offer: models.ShareOffer{TransferID: "1", Scope: ScopeApp, FromName: strings.Repeat("x", 2<<20)}},
+		{name: "more file names than a transfer may carry", proto: FileProto,
+			offer: models.ShareOffer{TransferID: "1", Scope: ScopeFiles, FileNames: make([]string, MaxFiles+1)}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			receiver := newTestNode(t, "Bronte", nil)
+			sender := newTestNode(t, "Rexy", nil)
+			connect(t, sender, receiver)
+			letIn(t, receiver, sender)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			s, err := sender.host.NewStream(ctx, receiver.host.ID(), tc.proto)
+			if err != nil {
+				t.Fatalf("NewStream: %v", err)
+			}
+			// The receiver may hang up before all of it is written.
+			_ = writeOffer(s, tc.offer)
+
+			if _, waiting := waitForPending(receiver, time.Second); waiting {
+				t.Fatal("receiver raised a prompt for it")
+			}
+			_ = s.SetReadDeadline(time.Now().Add(5 * time.Second))
+			if b, err := bufio.NewReader(s).ReadByte(); err == nil {
+				t.Errorf("answered with %#x, want the stream dropped", b)
+			}
+		})
 	}
 }
 

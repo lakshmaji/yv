@@ -59,6 +59,10 @@ const (
 	// through the decompressor.
 	maxPayload = 16 << 20 // 16 MB
 
+	// maxOffer bounds the offer header, which is read before anything is known
+	// about its sender: MaxFiles long file names fit many times over.
+	maxOffer = 1 << 20 // 1 MB
+
 )
 
 const (
@@ -246,7 +250,11 @@ func (n *Node) readOffer(s network.Stream) (*inbound, bool) {
 	br := bufio.NewReader(s)
 
 	var offer models.ShareOffer
-	if err := json.NewDecoder(br).Decode(&offer); err != nil {
+	if err := json.NewDecoder(io.LimitReader(br, maxOffer)).Decode(&offer); err != nil {
+		return nil, false
+	}
+	// More names than a transfer can carry could only swamp the prompt.
+	if len(offer.FileNames) > MaxFiles {
 		return nil, false
 	}
 
