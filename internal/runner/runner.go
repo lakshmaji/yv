@@ -12,61 +12,8 @@ import (
 
 	"github.com/creack/pty"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
-	"yv/internal/env"
 	"yv/internal/models"
 )
-
-// loginPath captures the user's full login-shell PATH exactly once at startup.
-// We run "zsh -l -c 'echo $PATH'" silently (stderr discarded) so the brew
-// shellenv warning never reaches any terminal row. The result gives every tool
-// the user has — Homebrew, Android SDK, rbenv, nvm, etc. — without needing to
-// hard-code individual tool directories.
-var (
-	loginPathOnce  sync.Once
-	loginPathValue string
-)
-
-// shellFallbacks are tried in order when $SHELL is unset, which happens for an
-// app launched from a desktop entry rather than a terminal.
-//
-// zsh first preserves the macOS behaviour this was written for — it is the
-// default shell there and the one whose login files hold the user's PATH. bash
-// and sh follow for Linux, where zsh usually is not installed at all: without
-// them, a GUI launch with no $SHELL would fail every single command with
-// "executable file not found".
-var shellFallbacks = []string{"zsh", "bash", "sh"}
-
-// defaultShell resolves the shell to run commands with. $SHELL is honoured as-is
-// when set — it is the user's own choice and may be a path we would not guess.
-func defaultShell() string {
-	if sh := os.Getenv("SHELL"); sh != "" {
-		return sh
-	}
-	for _, name := range shellFallbacks {
-		if path, err := exec.LookPath(name); err == nil {
-			return path
-		}
-	}
-	// Nothing found. /bin/sh is required by POSIX, so it is the least-worst
-	// guess and gives a clearer failure than an empty string.
-	return "/bin/sh"
-}
-
-func resolveLoginPath() string {
-	loginPathOnce.Do(func() {
-		shell := defaultShell()
-		// stderr goes to /dev/null so the brew CWD warning is never visible.
-		cmd := exec.Command(shell, "-l", "-i", "-c", "echo $PATH")
-		cmd.Stderr = nil
-		if out, err := cmd.Output(); err == nil {
-			loginPathValue = strings.TrimSpace(string(out))
-		}
-		if loginPathValue == "" {
-			loginPathValue = os.Getenv("PATH")
-		}
-	})
-	return loginPathValue
-}
 
 // ptmxBufPool reuses 32 KB read buffers across PTY sessions to reduce allocations.
 var ptmxBufPool = sync.Pool{New: func() any { return make([]byte, 32*1024) }}
@@ -449,16 +396,6 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 	}()
 
 	return "started"
-}
-
-// buildEnv layers the active environment's variables on top of the process
-// environment, with PATH replaced by the full login-shell PATH first so every
-// user tool (adb, emulator, gradlew, brew, rbenv, nvm…) stays reachable whether
-// the app was launched from a terminal or a DMG. Because the merge happens after
-// that, an environment variable named PATH still wins — which is intentional.
-func buildEnv(vars []models.EnvVar) []string {
-	base := env.Merge(os.Environ(), []models.EnvVar{{Key: "PATH", Value: resolveLoginPath()}})
-	return env.Merge(base, vars)
 }
 
 func (r *Runner) runShellCommand(cmdID, shellCmd, workDir string, environ []string, emit func(string)) (int, error) {
