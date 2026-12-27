@@ -6,6 +6,7 @@ import { applyMarkdownOp, type MarkdownOp } from '../../lib/markdownEditor';
 import { commandName } from '../../lib/commandName';
 import { createDiscardGuard } from '../../lib/discardGuard';
 import DiscardConfirm from './DiscardConfirm';
+import { focusLast } from '../../lib/focusLast';
 import type { CommandConfig, PostCommand } from '../../types';
 
 const TOOLBAR_OPS: Array<{ op: MarkdownOp; label: string; title: string }> = [
@@ -24,6 +25,7 @@ export default function EditCommandModal() {
   const [description, setDescription] = createSignal('');
   const [interactive, setInteractive] = createSignal(false);
   let descriptionRef: HTMLTextAreaElement | undefined;
+  let box: HTMLDivElement | undefined;
   const [preHooks, setPreHooks] = createSignal<string[]>([]);
   const [postHooks, setPostHooks] = createSignal<{ command: string; timeout: string }[]>([]);
   const [confirmingDelete, setConfirmingDelete] = createSignal(false);
@@ -114,6 +116,7 @@ export default function EditCommandModal() {
 
   function addPreHook() {
     setPreHooks(prev => [...prev, '']);
+    focusLast(box, '.pre-hook-input');
   }
 
   function updatePreHook(idx: number, value: string) {
@@ -126,6 +129,7 @@ export default function EditCommandModal() {
 
   function addPostHook() {
     setPostHooks(prev => [...prev, { command: '', timeout: '' }]);
+    focusLast(box, '.post-hook-input');
   }
 
   function updatePostHook(idx: number, field: 'command' | 'timeout', value: string) {
@@ -148,7 +152,7 @@ export default function EditCommandModal() {
   return (
     <Show when={editingCmd()}>
       <div class="modal-overlay" onClick={handleOverlayClick}>
-        <div class="modal-box edit-command-box">
+        <div class="modal-box edit-command-box" ref={box}>
           <div class="modal-title">Edit Command</div>
           <input placeholder="Label" value={label()} onInput={e => setLabel(e.currentTarget.value)} />
           <input placeholder="Group" value={group()} onInput={e => setGroup(e.currentTarget.value)} />

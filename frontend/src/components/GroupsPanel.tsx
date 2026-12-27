@@ -168,6 +168,7 @@ export default function GroupsPanel(props: GroupsPanelProps) {
         <div id="add-group-form" class="visible">
           <input
             id="ag-name"
+            ref={(el) => queueMicrotask(() => el.focus())}
             placeholder="Group name"
             classList={{ 'input-error': !!nameError() }}
             value={groupName()}

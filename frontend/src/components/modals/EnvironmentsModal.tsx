@@ -8,6 +8,7 @@ import { newEnvName } from '../../lib/envNames';
 import { revealedAfterRemoving } from '../../lib/reveal';
 import { createDiscardGuard } from '../../lib/discardGuard';
 import DiscardConfirm from './DiscardConfirm';
+import { focusLast } from '../../lib/focusLast';
 import {
   ENV_BG_PRESETS, ENV_TEXT_PRESETS, envChipStyle, swatchStyle,
 } from '../../lib/envColors';
@@ -30,6 +31,7 @@ export default function EnvironmentsModal() {
 
   const form = () => JSON.stringify([envs(), activeId()]);
   let loaded = '';
+  let detail: HTMLDivElement | undefined;
   const guard = createDiscardGuard(envModalOpen, () => form() !== loaded);
 
   // Snapshot the store when the modal opens so Cancel discards cleanly.
@@ -59,6 +61,7 @@ export default function EnvironmentsModal() {
     const env: Environment = { id: uid(), name: newEnvName(envs()), vars: [] };
     setEnvs([...envs(), env]);
     setEditingId(env.id);
+    focusLast(detail, '.env-detail-name-row input:not([type="checkbox"])');
   }
 
   function deleteEnvironment(id: string) {
@@ -70,6 +73,7 @@ export default function EnvironmentsModal() {
 
   function addVar(id: string) {
     updateVars(id, vars => [...vars, { key: '', value: '', secret: true }]);
+    focusLast(detail, '.env-var-key');
   }
 
   function removeVar(id: string, index: number) {
@@ -171,7 +175,7 @@ export default function EnvironmentsModal() {
               <button class="env-list-add" type="button" onClick={addEnvironment}>+ New</button>
             </div>
 
-            <div class="env-detail">
+            <div class="env-detail" ref={detail}>
               <Show
                 when={editing()}
                 fallback={<div class="env-detail-empty">Create an environment to add variables.</div>}
