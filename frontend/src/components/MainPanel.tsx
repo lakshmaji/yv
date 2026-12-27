@@ -43,6 +43,9 @@ export default function MainPanel() {
   let groupRef: HTMLInputElement | undefined;
   let commandRef: HTMLTextAreaElement | undefined;
   let addRef: HTMLButtonElement | undefined;
+  // The boxes keep their text until the save is back: a second Enter in that
+  // time would add the command again.
+  let adding = false;
 
   async function handleAddCommand(e: Event) {
     e.preventDefault();
@@ -51,12 +54,14 @@ export default function MainPanel() {
     const label = labelRef!.value.trim();
     const group = groupRef!.value.trim();
     const command = commandRef!.value.trim();
-    if (!label || !command) return;
+    if (!label || !command || adding) return;
 
     const newCmd = { id: uid(), label, command, group, workingDir: '' };
     const projIdx = projects.findIndex(pr => pr.id === p.id);
     setProjects(projIdx, 'commands', (cmds: any[]) => [...cmds, newCmd]);
+    adding = true;
     const result = await go.SaveProjects(projects as any);
+    adding = false;
     if (result !== 'ok') {
       notify('Save failed: ' + result);
       setProjects(projIdx, 'commands', (cmds: any[]) => cmds.filter((c: any) => c.id !== newCmd.id));

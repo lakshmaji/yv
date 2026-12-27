@@ -74,6 +74,17 @@ describe('adding a command', () => {
     await vi.waitFor(() => expect(box().value).toBe(''));
   });
 
+  // The boxes keep their text until the save is back, and a second Enter in
+  // that time added the command again.
+  it('adds it once when Enter is pressed again before the save is back', async () => {
+    open();
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    await vi.waitFor(() => expect(box().value).toBe(''));
+    expect(saved).toHaveLength(1);
+    expect(added()).toEqual(['npm install\nnpm start']);
+  });
+
   it('leaves Shift+Enter to start a new line', () => {
     open();
     expect(fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true })).toBe(true);

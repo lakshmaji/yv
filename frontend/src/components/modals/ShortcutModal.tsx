@@ -26,6 +26,9 @@ export default function ShortcutModal() {
 
   const form = () => JSON.stringify([name(), orderedCmds().filter(i => i.checked).map(i => i.cmd.id)]);
   let loaded = '';
+  // The dialog stays open until the save is back: another press of Save would
+  // make a second shortcut.
+  let saving = false;
   const guard = createDiscardGuard(() => !!editingShortcut(), () => form() !== loaded);
 
   // Loaded when the dialog opens, not when the project changes underneath: a
@@ -73,7 +76,7 @@ export default function ShortcutModal() {
 
   async function handleSave() {
     const proj = selectedProject();
-    if (!proj) return;
+    if (!proj || saving) return;
     const n = name().trim();
     if (!n) {
       setNameError(true);
@@ -87,7 +90,9 @@ export default function ShortcutModal() {
       return;
     }
 
+    saving = true;
     const saved = await saveShortcut(proj.id, { id: shortcut()?.id ?? uid(), name: n, commandIds });
+    saving = false;
     if (saved) close();
   }
 

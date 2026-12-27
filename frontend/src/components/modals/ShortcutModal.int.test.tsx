@@ -63,6 +63,20 @@ describe('ordering the steps of a shortcut', () => {
     expect(projects[0].shortcuts![0].commandIds).toEqual(['d', 'b', 'a']);
   });
 
+  // The dialog stays open until the save is back, and each press of Save, or of
+  // ⌘↵, before then made another shortcut.
+  it('makes one shortcut when Save is pressed again before it is back', async () => {
+    setEditingShortcut('new');
+    render(() => <ShortcutModal />);
+    fireEvent.click(document.querySelector('[data-cmdid="a"] input')!);
+    fireEvent.input(screen.getByPlaceholderText(/Shortcut name/), { target: { value: 'ship' } });
+    const save = screen.getByText('Save');
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await vi.waitFor(() => expect(screen.queryByPlaceholderText(/Shortcut name/)).toBeNull());
+    expect(projects[0].shortcuts).toHaveLength(1);
+  });
+
   it('keeps what was chosen when the save fails', async () => {
     go.result = 'error: disk full';
     setProjects(0, 'shortcuts', [{ id: 's', name: 'ship', commandIds: ['a'] }]);
