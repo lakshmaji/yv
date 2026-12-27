@@ -4,13 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const fake = vi.hoisted(() => {
   const state = { finish: (_: string) => {} };
+  const send = () => new Promise<string>((resolve) => { state.finish = resolve; });
   (window as unknown as { go: unknown }).go = {
-    main: { App: { InitiateShare: () => new Promise<string>((resolve) => { state.finish = resolve; }) } },
+    main: { App: { InitiateShare: send, InitiateFileShare: send, PickFilesToShare: async () => ['/shop/build.zip'] } },
   };
   return state;
 });
 
-import { openShareWith, pinAccepted, setProjects, setSelectedId, sharePeer, shareDone } from '../../store';
+import { openShareWith, pinAccepted, setProjects, setSelectedId, setSendProgress, sharePeer, shareDone } from '../../store';
 import ShareModal from './ShareModal';
 
 afterEach(cleanup);
@@ -32,5 +33,21 @@ describe('the share dialog', () => {
     await vi.waitFor(() => expect(shareDone()).toBe('Sent shop to Bob'));
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(sharePeer()).toBeNull();
+  });
+
+  it('a second try does not show how far the first one got', async () => {
+    openShareWith({ id: 'x', name: 'Bob', pinRequired: true });
+    pinAccepted('ABCD2345');
+    render(() => <ShareModal />);
+    fireEvent.click(screen.getByText('Files'));
+    fireEvent.click(screen.getByText('+ Add files…'));
+    await screen.findByText('build.zip');
+    fireEvent.click(screen.getByText('Send'));
+    setSendProgress({ transferId: 't1', direction: 'send', bytes: 5, total: 10 });
+    fake.finish('error: stream reset');
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    expect(screen.getByRole('button', { name: 'Waiting for them to accept…' })).toBeTruthy();
+    expect(document.querySelector('.share-progress')).toBeNull();
+    fake.finish('ok');
   });
 });

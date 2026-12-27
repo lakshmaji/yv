@@ -10,6 +10,7 @@ import {
   shareDone,
   setShareDone,
   sendProgress,
+  setSendProgress,
   resetShareState,
 } from '../../store';
 import { go } from '../../wails';
@@ -111,6 +112,8 @@ export default function ShareModal() {
     if (!target || !ready()) return;
 
     setShareError(null);
+    // A retry must not open on how far the failed attempt got.
+    setSendProgress(null);
     setShareBusy(true);
 
     try {
