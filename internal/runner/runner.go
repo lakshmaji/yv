@@ -69,11 +69,13 @@ func (r *Runner) SetRunSink(s RunSink) {
 // processes with their attribution. Used by the monitor without holding runner's
 // internal locks.
 //
-// It also prunes metadata for commands that have exited. Pruning happens here,
+// It also prunes metadata for commands whose runs are over. Pruning happens here,
 // rather than in the exit path, because metadata must outlive the process entry:
 // if it were deleted on exit, a monitor tick could observe a live process whose
-// metadata had already gone and attribute its sample to nothing. The map stays
-// bounded by (live commands + those that died since the last 3-second tick).
+// metadata had already gone and attribute its sample to nothing. A run with no
+// process keeps its metadata too: it is stored before the process is there, and
+// there is none between the pre-commands and the command. The map stays bounded
+// by (current runs + those that ended since the last 3-second tick).
 func (r *Runner) GetProcessSnapshot() []models.ProcessEntry {
 	r.processesMu.RLock()
 	live := make(map[string]struct{}, len(r.processes))
@@ -100,11 +102,15 @@ func (r *Runner) GetProcessSnapshot() []models.ProcessEntry {
 			entries[i].Group = m.Group
 		}
 	}
+	// Looked up with cmdMetaMu held: a run is in r.runs before its meta is
+	// stored, so none can be stored for a run this does not see.
+	r.runsMu.Lock()
 	for id := range r.cmdMeta {
-		if _, still := live[id]; !still {
+		if _, still := live[id]; !still && r.runs[id] == nil {
 			delete(r.cmdMeta, id)
 		}
 	}
+	r.runsMu.Unlock()
 	r.cmdMetaMu.Unlock()
 
 	return entries

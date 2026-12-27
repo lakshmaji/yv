@@ -179,6 +179,37 @@ func TestGetProcessSnapshotPrunesDeadMeta(t *testing.T) {
 	}
 }
 
+// A run's meta is stored before its process is there to be listed, and there is
+// none between its pre-commands and its command: a monitor tick falls in both.
+func TestGetProcessSnapshotPrunesMetaOnlyOnceTheRunIsOver(t *testing.T) {
+	tests := []struct {
+		name  string
+		ended bool   // the run is over before the tick
+		want  string // the label once a process is listed
+	}{
+		{name: "a run with no process yet keeps its meta", want: "Build"},
+		{name: "an ended run's meta goes", ended: true, want: "c"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := NewRunner()
+			_, current, _ := r.startRun("c")
+			r.injectMeta("c", models.CmdMeta{Label: "Build"})
+			if tc.ended {
+				r.endRun("c", current)
+			}
+
+			r.GetProcessSnapshot() // the tick
+
+			r.injectProcess("c", &exec.Cmd{Process: &os.Process{Pid: 1}})
+			snapshot := r.GetProcessSnapshot()
+			if len(snapshot) != 1 || snapshot[0].Label != tc.want {
+				t.Errorf("GetProcessSnapshot() = %+v, want one entry labelled %q", snapshot, tc.want)
+			}
+		})
+	}
+}
+
 // fakeSink captures run records for assertion.
 type fakeSink struct {
 	mu      sync.Mutex
