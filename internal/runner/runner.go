@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -32,10 +33,9 @@ type Runner struct {
 	ptmxMu      sync.RWMutex
 	cmdMeta     map[string]models.CmdMeta
 	cmdMetaMu   sync.RWMutex
-	stopped     map[string]bool // cmdIDs the user stopped, cleared when the run ends
-	stoppedMu   sync.Mutex
-	posts       map[string]*postRun // cmdID → its post-commands, while they run
-	postsMu     sync.Mutex
+	runs        map[string]*run // cmdID → its latest run, until that ends
+	runsMu      sync.Mutex
+	grace       time.Duration // between SIGTERM and SIGKILL
 	runSink     atomic.Pointer[RunSink]
 	wg          sync.WaitGroup // tracks live ExecuteCommand goroutines for clean shutdown
 }
@@ -45,8 +45,8 @@ func NewRunner() *Runner {
 		processes:   make(map[string]*exec.Cmd),
 		ptmxWriters: make(map[string]*os.File),
 		cmdMeta:     make(map[string]models.CmdMeta),
-		stopped:     make(map[string]bool),
-		posts:       make(map[string]*postRun),
+		runs:        make(map[string]*run),
+		grace:       stopGrace,
 	}
 }
 
@@ -130,87 +130,14 @@ func (r *Runner) SendInput(cmdID string, text string) string {
 	return "ok"
 }
 
-// StopCommand kills the process group (SIGTERM → SIGKILL after 3s).
-// Using process group (-pgid) ensures child processes spawned by the shell are also terminated.
-func (r *Runner) StopCommand(cmdID string) string {
-	cancelled := r.cancelPost(cmdID)
-	r.processesMu.RLock()
-	c, ok := r.processes[cmdID]
-	r.processesMu.RUnlock()
-	if !ok {
-		if cancelled {
-			return "stopping"
-		}
-		return "not running"
-	}
-
-	r.markStopped(cmdID)
-
-	pgid := c.Process.Pid // PTY Setsid guarantees pgid == pid
-	if err := terminateGroup(pgid); err != nil {
-		_ = killGroup(pgid)
-		return "killed"
-	}
-
-	go func() {
-		time.Sleep(3 * time.Second)
-		r.processesMu.RLock()
-		_, stillRunning := r.processes[cmdID]
-		r.processesMu.RUnlock()
-		if stillRunning {
-			_ = killGroup(pgid)
-		}
-	}()
-
-	return "stopping"
-}
-
-// StopAll sends SIGTERM to all running processes, waits 3s, then SIGKILLs any survivors.
-// It also waits for all ExecuteCommand goroutines to finish before returning.
-func (r *Runner) StopAll() {
-	type entry struct {
-		id  string
-		pid int
-	}
-
-	r.cancelAllPosts()
-
-	r.processesMu.RLock()
-	snapshot := make([]entry, 0, len(r.processes))
-	for id, cmd := range r.processes {
-		if cmd.Process != nil {
-			snapshot = append(snapshot, entry{id: id, pid: cmd.Process.Pid})
-		}
-	}
-	r.processesMu.RUnlock()
-
-	if len(snapshot) == 0 {
-		r.wg.Wait()
-		return
-	}
-
-	for _, e := range snapshot {
-		r.markStopped(e.id)
-		_ = terminateGroup(e.pid)
-	}
-	time.Sleep(3 * time.Second)
-
-	r.processesMu.RLock()
-	for _, e := range snapshot {
-		if _, still := r.processes[e.id]; still {
-			_ = killGroup(e.pid)
-		}
-	}
-	r.processesMu.RUnlock()
-
-	r.wg.Wait()
-}
-
 // ExecuteCommand starts a command (after running any pre-hooks) and streams stdout+stderr as Wails events.
 // runID scopes all events to this specific invocation so stale events from a prior run can never
 // clear the Stop button while a new run is still active.
 // envVars are the active environment's variables; they are layered on top of the
 // process environment (and can override PATH) for this command and its hooks.
+// Running a command that is already running stops that run first, and starts
+// the new one once it has exited.
+//
 // Events emitted:
 //
 //	"output:<cmdID>:<runID>"    string        — one line of output
@@ -218,15 +145,7 @@ func (r *Runner) StopAll() {
 //	"post-done:<cmdID>:<runID>" CommandResult — post-hooks exit info (only if PostCommands set)
 func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, workingDir string, runID string, envVars []models.EnvVar, projectID string) string {
 	meta := models.CmdMeta{Label: cmd.Label, ProjectID: projectID, Group: cmd.Group}
-	r.storeCmdMeta(cmd.ID, meta)
-
-	// Kill any prior run of this command (process-group kill to include children).
-	r.processesMu.Lock()
-	if prior, ok := r.processes[cmd.ID]; ok {
-		_ = terminateGroup(prior.Process.Pid)
-	}
-	r.processesMu.Unlock()
-	r.cancelPost(cmd.ID)
+	runCtx, current, replaced := r.startRun(cmd.ID)
 
 	workDir := cmd.WorkingDir
 	if workDir == "" {
@@ -248,7 +167,21 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
+		defer r.endRun(cmd.ID, current)
 
+		r.awaitReplaced(replaced)
+		if runCtx.Err() != nil {
+			// Stopped while it waited, so it never ran.
+			if ctx != nil {
+				result := models.CommandResult{ExitCode: -1}
+				wailsRuntime.EventsEmit(ctx, doneEvent, result)
+				if len(cmd.PostCommands) > 0 {
+					wailsRuntime.EventsEmit(ctx, postDoneEvent, result)
+				}
+			}
+			return
+		}
+		r.storeCmdMeta(cmd.ID, meta)
 		start := time.Now()
 
 		if len(cmd.PostCommands) == 0 {
@@ -264,7 +197,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			}
 			script.WriteString(cmd.Command + "\n")
 
-			exitCode, err := r.runShellCommand(cmd.ID, script.String(), workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, cmd.ID, script.String(), workDir, environ, emit)
 			result := models.CommandResult{}
 			if err != nil {
 				result.ExitCode = -1
@@ -272,7 +205,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			} else {
 				result.ExitCode = exitCode
 			}
-			r.recordRun(meta, cmd.ID, runID, start, result)
+			r.recordRun(meta, cmd.ID, runID, start, result, runCtx.Err() != nil)
 			if ctx != nil {
 				wailsRuntime.EventsEmit(ctx, doneEvent, result)
 			}
@@ -292,14 +225,14 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 				preScript.WriteString(preCmd + "\n")
 				preScript.WriteString("wait\n")
 			}
-			exitCode, err := r.runShellCommand(cmd.ID, preScript.String(), workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, cmd.ID, preScript.String(), workDir, environ, emit)
 			if err != nil || exitCode != 0 {
 				result := models.CommandResult{ExitCode: exitCode}
 				if err != nil {
 					result.ExitCode = -1
 					result.Error = err.Error()
 				}
-				r.recordRun(meta, cmd.ID, runID, start, result)
+				r.recordRun(meta, cmd.ID, runID, start, result, runCtx.Err() != nil)
 				if ctx != nil {
 					wailsRuntime.EventsEmit(ctx, doneEvent, result)
 					wailsRuntime.EventsEmit(ctx, postDoneEvent, result)
@@ -308,46 +241,33 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			}
 		}
 
-		// Registered before the main command starts, so a Stop from now on
-		// cancels the post-commands too.
-		postCtx, cancelPost := context.WithCancel(context.Background())
+		// The post-commands also end when the run is stopped.
+		postCtx, cancelPost := context.WithCancel(runCtx)
 		defer cancelPost()
-		defer r.trackPost(cmd.ID, cancelPost)()
 
 		// 2. Start main command in a background goroutine (may run forever, e.g. emulator).
-		mainFailed := make(chan struct{}, 1)
+		mainDone := make(chan struct{})
 		go func() {
+			defer close(mainDone)
 			// The main command begins after the pre-hooks, so it is timed
 			// separately from the outer run.
 			mainStart := time.Now()
-			exitCode, err := r.runShellCommand(cmd.ID, cmd.Command, workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, cmd.ID, cmd.Command, workDir, environ, emit)
 			result := models.CommandResult{ExitCode: exitCode}
 			if err != nil {
 				result.ExitCode = -1
 				result.Error = err.Error()
 			}
-			r.recordRun(meta, cmd.ID, runID, mainStart, result)
+			r.recordRun(meta, cmd.ID, runID, mainStart, result, runCtx.Err() != nil)
 			if result.ExitCode != 0 {
-				select {
-				case mainFailed <- struct{}{}:
-				default:
-				}
+				cancelPost()
 			}
 			if ctx != nil {
 				wailsRuntime.EventsEmit(ctx, doneEvent, result)
 			}
 		}()
 
-		// 3. Cancel post-hooks when main fails/stops.
-		go func() {
-			select {
-			case <-mainFailed:
-				cancelPost()
-			case <-postCtx.Done():
-			}
-		}()
-
-		// 4. Run post-hooks sequentially with timeout.
+		// 3. Run post-hooks sequentially with timeout.
 		const defaultTimeoutSec = 120
 		postExitCode := 0
 		postErrStr := ""
@@ -367,7 +287,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			emit(fmt.Sprintf("[POST] %d/%d: %s", i+1, len(cmd.PostCommands), postCmd.Command))
 
 			tCtx, cancel := context.WithTimeout(postCtx, time.Duration(timeoutSec)*time.Second)
-			exitCode, err := r.runShellCommandCtx(tCtx, cmd.ID+":post", postCmd.Command, workDir, environ, emit)
+			exitCode, err := r.runShellCommand(tCtx, cmd.ID+":post", postCmd.Command, workDir, environ, emit)
 			cancel()
 
 			if postCtx.Err() != nil {
@@ -393,21 +313,22 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			}
 			wailsRuntime.EventsEmit(ctx, postDoneEvent, result)
 		}
+		<-mainDone // the run lasts as long as its command
 	}()
 
 	return "started"
 }
 
-func (r *Runner) runShellCommand(cmdID, shellCmd, workDir string, environ []string, emit func(string)) (int, error) {
-	return r.runShellCommandCtx(context.Background(), cmdID, shellCmd, workDir, environ, emit)
-}
-
-// runShellCommandCtx runs one shell command synchronously, streaming output via emit.
+// runShellCommand runs one shell command synchronously, streaming output via emit.
 // It uses a PTY so the child process sees a terminal and stays line-buffered.
-// Cancelling ctx sends SIGTERM to the process (used for post-hook timeouts).
+// Cancelling ctx sends SIGTERM to its process group, and SIGKILL if that has not
+// ended it within the grace period.
 // environ is the fully-resolved "KEY=value" environment (see buildEnv); an empty
 // slice falls back to buildEnv with no extra variables.
-func (r *Runner) runShellCommandCtx(ctx context.Context, cmdID, shellCmd, workDir string, environ []string, emit func(string)) (exitCode int, err error) {
+func (r *Runner) runShellCommand(ctx context.Context, cmdID, shellCmd, workDir string, environ []string, emit func(string)) (exitCode int, err error) {
+	if errors.Is(context.Cause(ctx), errStopped) {
+		return -1, nil // stopped before it could start
+	}
 	shell := defaultShell()
 	// Use a non-login shell so ~/.zprofile is never sourced during command
 	// execution — that's what triggered the brew CWD warning in terminal output.
@@ -449,14 +370,23 @@ func (r *Runner) runShellCommandCtx(ctx context.Context, cmdID, shellCmd, workDi
 		// attribution. GetProcessSnapshot prunes it instead.
 	}()
 
-	// Kill process when ctx is cancelled (timeout or main-command failure).
-	killerCtx, stopKiller := context.WithCancel(context.Background())
-	defer stopKiller()
+	// Stop the process group when ctx is cancelled (Stop, a new run, a timeout,
+	// or the main command failing), killing it if SIGTERM is not enough. This
+	// lasts until the process is waited for, so it covers one that has closed
+	// the terminal but not exited.
+	exited := make(chan struct{})
+	defer close(exited)
 	go func() {
 		select {
+		case <-exited:
+			return
 		case <-ctx.Done():
-			_ = terminateGroup(c.Process.Pid)
-		case <-killerCtx.Done():
+		}
+		_ = terminateGroup(c.Process.Pid)
+		select {
+		case <-exited:
+		case <-time.After(r.grace):
+			_ = killGroup(c.Process.Pid)
 		}
 	}()
 
@@ -476,10 +406,11 @@ func (r *Runner) runShellCommandCtx(ctx context.Context, cmdID, shellCmd, workDi
 		}
 	}
 	out.close()
-	stopKiller() // process exited naturally; stop killer goroutine
 
 	waitErr := c.Wait()
-	if ctx.Err() != nil {
+	// A stopped command reports how it exited; only a timeout or a failed main
+	// command replaces that.
+	if ctx.Err() != nil && !errors.Is(context.Cause(ctx), errStopped) {
 		return -1, fmt.Errorf("timed out or cancelled")
 	}
 	if waitErr != nil {
@@ -497,30 +428,14 @@ func (r *Runner) storeCmdMeta(cmdID string, meta models.CmdMeta) {
 	r.cmdMetaMu.Unlock()
 }
 
-// markStopped records that the user stopped a command, so the run is reported
-// as stopped rather than failed — a SIGTERMed dev server is not an error.
-func (r *Runner) markStopped(cmdID string) {
-	r.stoppedMu.Lock()
-	r.stopped[cmdID] = true
-	r.stoppedMu.Unlock()
-}
-
-// takeStopped reads and clears the stopped flag for a command.
-func (r *Runner) takeStopped(cmdID string) bool {
-	r.stoppedMu.Lock()
-	was := r.stopped[cmdID]
-	delete(r.stopped, cmdID)
-	r.stoppedMu.Unlock()
-	return was
-}
-
 // recordRun forwards one completed run to the sink, if any is installed.
-func (r *Runner) recordRun(meta models.CmdMeta, cmdID, runID string, start time.Time, res models.CommandResult) {
+// A stopped run is recorded as stopped rather than failed: a SIGTERMed dev
+// server is not an error.
+func (r *Runner) recordRun(meta models.CmdMeta, cmdID, runID string, start time.Time, res models.CommandResult, stopped bool) {
 	sink := r.runSink.Load()
 	if sink == nil || *sink == nil {
 		return
 	}
-	stopped := r.takeStopped(cmdID)
 	(*sink).RecordRun(models.RunRecord{
 		T:        start.Unix(),
 		DurMS:    time.Since(start).Milliseconds(),

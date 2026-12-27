@@ -2,14 +2,14 @@ package runner
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"os"
-	"path/filepath"
 	"yv/internal/models"
 )
 
@@ -267,22 +267,6 @@ func TestNilRunSinkIsSafe(t *testing.T) {
 	r.wg.Wait()
 }
 
-func TestStoppedFlagRoundTrip(t *testing.T) {
-	r := NewRunner()
-
-	if r.takeStopped("cmd-1") {
-		t.Error("a command nobody stopped should not be flagged")
-	}
-
-	r.markStopped("cmd-1")
-	if !r.takeStopped("cmd-1") {
-		t.Error("markStopped was not observed")
-	}
-	if r.takeStopped("cmd-1") {
-		t.Error("the flag must be cleared once taken, so the next run is not mislabelled")
-	}
-}
-
 func TestGetProcessSnapshotWithoutProcess(t *testing.T) {
 	// Entries whose cmd.Process == nil should be excluded from the snapshot.
 	r := NewRunner()
@@ -347,7 +331,7 @@ func TestPtmxBufPool(t *testing.T) {
 func TestRunShellCommandSimple(t *testing.T) {
 	r := NewRunner()
 	var lines []string
-	code, err := r.runShellCommand("test-cmd", "echo hello", "/tmp", nil, func(line string) {
+	code, err := r.runShellCommand(context.Background(), "test-cmd", "echo hello", "/tmp", nil, func(line string) {
 		lines = append(lines, line)
 	})
 	if err != nil {
@@ -464,7 +448,7 @@ func TestRunShellCommandUsesEnv(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := NewRunner()
 			var lines []string
-			code, err := r.runShellCommand("env-test", tc.script, "/tmp", buildEnv(tc.vars), func(line string) {
+			code, err := r.runShellCommand(context.Background(), "env-test", tc.script, "/tmp", buildEnv(tc.vars), func(line string) {
 				lines = append(lines, line)
 			})
 			if err != nil {
@@ -528,7 +512,7 @@ func TestRunShellCommandKeepsLinesWhole(t *testing.T) {
 	}
 
 	var got []string
-	code, err := NewRunner().runShellCommand("cat", "cat log.txt", dir, []string{"PATH=/usr/bin:/bin"}, func(s string) {
+	code, err := NewRunner().runShellCommand(context.Background(), "cat", "cat log.txt", dir, []string{"PATH=/usr/bin:/bin"}, func(s string) {
 		got = append(got, s)
 	})
 	if err != nil || code != 0 {
@@ -548,14 +532,15 @@ func TestRunShellCommandShowsAPromptWhileItWaits(t *testing.T) {
 	r := NewRunner()
 	out := make(chan string, 8)
 	done := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		defer close(done)
-		_, _ = r.runShellCommand("ask", "printf 'name? '; sleep 30", t.TempDir(), []string{"PATH=/usr/bin:/bin"}, func(s string) {
+		_, _ = r.runShellCommand(ctx, "ask", "printf 'name? '; sleep 30", t.TempDir(), []string{"PATH=/usr/bin:/bin"}, func(s string) {
 			out <- s
 		})
 	}()
 	defer func() {
-		r.StopCommand("ask")
+		cancel()
 		<-done
 	}()
 
@@ -567,65 +552,4 @@ func TestRunShellCommandShowsAPromptWhileItWaits(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the prompt never appeared while the command waited")
 	}
-}
-
-func TestStoppingACommandStopsItsPostCommands(t *testing.T) {
-	env := []models.EnvVar{{Key: "PATH", Value: "/usr/bin:/bin"}}
-	tests := []struct {
-		name string
-		then func(t *testing.T, r *Runner, dir string)
-	}{
-		{name: "by Stop, after the command has exited", then: func(t *testing.T, r *Runner, _ string) {
-			if got := r.StopCommand("c"); got != "stopping" {
-				t.Errorf("StopCommand(c) = %q, want %q", got, "stopping")
-			}
-		}},
-		{name: "by running it again", then: func(t *testing.T, r *Runner, dir string) {
-			r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: "true"}, dir, "run2", env, "p")
-		}},
-		{name: "by StopAll", then: func(_ *testing.T, r *Runner, _ string) { r.StopAll() }},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			r, dir := NewRunner(), t.TempDir()
-			// The first post-command outlasts the command; the second must never start.
-			r.ExecuteCommand(noWails, models.CommandConfig{
-				ID: "c", Command: "true",
-				PostCommands: []models.PostCommand{{Command: "sleep 30"}, {Command: "touch ran"}},
-			}, dir, "run1", env, "p")
-			waitUntil(t, func() bool {
-				r.processesMu.RLock()
-				defer r.processesMu.RUnlock()
-				_, main := r.processes["c"]
-				_, post := r.processes["c:post"]
-				return post && !main
-			})
-
-			tc.then(t, r, dir)
-
-			finished := make(chan struct{})
-			go func() { r.wg.Wait(); close(finished) }()
-			select {
-			case <-finished:
-			case <-time.After(10 * time.Second):
-				t.Fatal("the post-commands were still running")
-			}
-			if _, err := os.Stat(filepath.Join(dir, "ran")); err == nil {
-				t.Error("the next post-command still ran")
-			}
-		})
-	}
-}
-
-// noWails is a nil context: the runner then emits no events.
-var noWails context.Context
-
-func waitUntil(t *testing.T, cond func() bool) {
-	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		if cond() {
-			return
-		}
-	}
-	t.Fatal("condition never met")
 }

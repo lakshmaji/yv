@@ -1,0 +1,188 @@
+package runner
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"yv/internal/models"
+)
+
+var testEnv = []models.EnvVar{{Key: "PATH", Value: "/usr/bin:/bin"}}
+
+// The new run must not start while the old one is still shutting down, or it
+// would find the old one's port still taken.
+func TestRunningAgainWaitsForTheOldRunToExit(t *testing.T) {
+	r, dir := newTestRunner(t)
+	sink := &fakeSink{}
+	r.SetRunSink(sink)
+
+	// On SIGTERM the old command takes a moment to clean up.
+	old := "trap 'sleep 0.3; touch gone; exit' TERM; touch up; sleep 30 & wait"
+	r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: old}, dir, "run1", testEnv, "p")
+	waitForFile(t, filepath.Join(dir, "up"))
+	r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: "test -f gone"}, dir, "run2", testEnv, "p")
+	waitForRuns(t, r)
+
+	records := sink.all()
+	if len(records) != 2 {
+		t.Fatalf("got %d records, want 2: %+v", len(records), records)
+	}
+	if first := records[0]; first.RunID != "run1" || !first.Stopped {
+		t.Errorf("first record = %s stopped=%v, want run1 stopped", first.RunID, first.Stopped)
+	}
+	if second := records[1]; second.RunID != "run2" || second.ExitCode != 0 || second.Stopped {
+		t.Errorf("second record = %+v, want run2 to start after the old one had cleaned up", second)
+	}
+	if got := r.StopCommand("c"); got != "not running" {
+		t.Errorf("StopCommand(c) after both ended = %q, want %q", got, "not running")
+	}
+}
+
+func TestACommandThatIgnoresSIGTERMIsKilled(t *testing.T) {
+	tests := []struct {
+		name string
+		stop func(r *Runner, dir string)
+	}{
+		{name: "by Stop", stop: func(r *Runner, _ string) { r.StopCommand("c") }},
+		{name: "by running it again", stop: func(r *Runner, dir string) {
+			r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: "true"}, dir, "run2", testEnv, "p")
+		}},
+		{name: "by StopAll", stop: func(r *Runner, _ string) { r.StopAll() }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, dir := newTestRunner(t)
+			sink := &fakeSink{}
+			r.SetRunSink(sink)
+			r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: "trap '' TERM; touch up; sleep 30"}, dir, "run1", testEnv, "p")
+			waitForFile(t, filepath.Join(dir, "up"))
+
+			tc.stop(r, dir)
+			waitForRuns(t, r)
+
+			records := sink.all()
+			if len(records) == 0 || records[0].RunID != "run1" || !records[0].Stopped {
+				t.Errorf("records = %+v, want run1 first, stopped", records)
+			}
+		})
+	}
+}
+
+func TestStoppingARunThatIsWaitingNeverStartsIt(t *testing.T) {
+	r, dir := newTestRunner(t)
+	sink := &fakeSink{}
+	r.SetRunSink(sink)
+	r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: "trap '' TERM; touch up; sleep 30"}, dir, "run1", testEnv, "p")
+	waitForFile(t, filepath.Join(dir, "up"))
+
+	r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: "touch second"}, dir, "run2", testEnv, "p")
+	if got := r.StopCommand("c"); got != "stopping" {
+		t.Errorf("StopCommand(c) = %q, want %q", got, "stopping")
+	}
+	waitForRuns(t, r)
+
+	if _, err := os.Stat(filepath.Join(dir, "second")); err == nil {
+		t.Error("the stopped run still started")
+	}
+	if records := sink.all(); len(records) != 1 {
+		t.Errorf("records = %+v, want only the run that started", records)
+	}
+}
+
+func TestAPostCommandPastItsTimeoutIsKilled(t *testing.T) {
+	r, dir := newTestRunner(t)
+	r.ExecuteCommand(noWails, models.CommandConfig{
+		ID: "c", Command: "true",
+		PostCommands: []models.PostCommand{{Command: "trap '' TERM; sleep 30", Timeout: 1}},
+	}, dir, "run1", testEnv, "p")
+	waitForRuns(t, r)
+}
+
+func TestStoppingACommandStopsItsPostCommands(t *testing.T) {
+	tests := []struct {
+		name string
+		then func(t *testing.T, r *Runner, dir string)
+	}{
+		{name: "by Stop, after the command has exited", then: func(t *testing.T, r *Runner, _ string) {
+			if got := r.StopCommand("c"); got != "stopping" {
+				t.Errorf("StopCommand(c) = %q, want %q", got, "stopping")
+			}
+		}},
+		{name: "by running it again", then: func(t *testing.T, r *Runner, dir string) {
+			r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: "true"}, dir, "run2", testEnv, "p")
+		}},
+		{name: "by StopAll", then: func(_ *testing.T, r *Runner, _ string) { r.StopAll() }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, dir := newTestRunner(t)
+			// The first post-command outlasts the command; the second must never start.
+			r.ExecuteCommand(noWails, models.CommandConfig{
+				ID: "c", Command: "true",
+				PostCommands: []models.PostCommand{{Command: "sleep 30"}, {Command: "touch ran"}},
+			}, dir, "run1", testEnv, "p")
+			waitUntil(t, func() bool {
+				r.processesMu.RLock()
+				defer r.processesMu.RUnlock()
+				_, main := r.processes["c"]
+				_, post := r.processes["c:post"]
+				return post && !main
+			})
+
+			tc.then(t, r, dir)
+
+			waitForRuns(t, r)
+			if _, err := os.Stat(filepath.Join(dir, "ran")); err == nil {
+				t.Error("the next post-command still ran")
+			}
+		})
+	}
+}
+
+// noWails is a nil context: the runner then emits no events.
+var noWails context.Context
+
+func waitUntil(t *testing.T, cond func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if cond() {
+			return
+		}
+	}
+	t.Fatal("condition never met")
+}
+
+// newTestRunner kills quickly, and stops whatever a failed test leaves running.
+func newTestRunner(t *testing.T) (*Runner, string) {
+	t.Helper()
+	r := NewRunner()
+	r.grace = 500 * time.Millisecond
+	t.Cleanup(r.StopAll)
+	return r, t.TempDir()
+}
+
+func waitForFile(t *testing.T, path string) {
+	t.Helper()
+	waitUntil(t, func() bool {
+		_, err := os.Stat(path)
+		return err == nil
+	})
+}
+
+// waitForRuns fails unless every run ends within ten seconds.
+func waitForRuns(t *testing.T, r *Runner) {
+	t.Helper()
+	ended := make(chan struct{})
+	go func() {
+		r.wg.Wait()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a run was still going")
+	}
+}
