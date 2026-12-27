@@ -367,17 +367,21 @@ const activeEnv = createMemo(() => {
 
 const activeEnvVarCount = createMemo(() => activeEnv()?.vars?.length || 0);
 
+let envTicket = 0;
+
 /** Loads the environments of a project into the store (empty on failure). */
 async function loadProjectEnvs(projectId: string | null, fetch: (id: string) => Promise<ProjectEnvs>) {
-  if (!projectId) {
-    setProjectEnvs({ environments: [], activeId: '' });
-    return;
-  }
+  // The environments are saved back to the selected project, so only the
+  // answer for the latest one may be shown.
+  const ticket = ++envTicket;
+  const show = (envs?: ProjectEnvs) => {
+    if (ticket === envTicket) setProjectEnvs({ environments: envs?.environments || [], activeId: envs?.activeId || '' });
+  };
+  if (!projectId) return show();
   try {
-    const envs = await fetch(projectId);
-    setProjectEnvs({ environments: envs?.environments || [], activeId: envs?.activeId || '' });
+    show(await fetch(projectId));
   } catch {
-    setProjectEnvs({ environments: [], activeId: '' });
+    show();
   }
 }
 

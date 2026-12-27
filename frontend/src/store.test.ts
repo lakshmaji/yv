@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dashError, dashLoading, loadDashboard, metricsResult } from './store';
-import type { ActivityHeatmap, FrequencyResult, MetricsResult } from './types';
+import { dashError, dashLoading, loadDashboard, loadProjectEnvs, metricsResult, projectEnvs } from './store';
+import type { ActivityHeatmap, FrequencyResult, MetricsResult, ProjectEnvs } from './types';
 
 /** Fetchers that answer only when told to. */
 function held(resolution: number) {
@@ -43,5 +43,21 @@ describe('loadDashboard', () => {
     day.release();
     await second;
     expect(dashLoading()).toBe(false);
+  });
+});
+
+describe('loadProjectEnvs', () => {
+  // Saving after the older answer arrived wrote one project's secrets over
+  // another's.
+  it('keeps the environments of the project asked for last', async () => {
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    const envs = (name: string): ProjectEnvs => ({ environments: [{ id: name, name, vars: [] }], activeId: name });
+    const first = loadProjectEnvs('a', async () => (await slow, envs('a')));
+    const second = loadProjectEnvs('b', async () => envs('b'));
+    await second;
+    release();
+    await first;
+    expect(projectEnvs()).toEqual(envs('b'));
   });
 });
