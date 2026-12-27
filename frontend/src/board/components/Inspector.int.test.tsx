@@ -87,3 +87,49 @@ describe("the component editor's latency", () => {
     expect(latency.value).toBe('0.50');
   });
 });
+
+// A press on the canvas can change the selection while a JSON box still has
+// the focus, and WebKit fires no blur for a box that is taken away. jsdom fires
+// none either, so changing the selection here does what the press does.
+describe('a JSON box', () => {
+  const box = (name: string) => screen.getByRole<HTMLTextAreaElement>('textbox', { name });
+  const type = async (name: string, text: string) => {
+    await waitFor(() => box(name));
+    box(name).focus();
+    fireEvent.input(box(name), { target: { value: text } });
+  };
+  // Where focus goes once the press is through.
+  const leave = () => (document.activeElement as HTMLElement).blur();
+  const props = () => store.board()!.elements.find((e) => e.id === 'customer')!.props;
+  const args = (id: string) => store.board()!.relations.find((r) => r.id === id)!.transforms![0].ops![0].args;
+
+  it('taken away while focused saves what was typed', async () => {
+    store.setSelection({ kind: 'element', id: 'customer' });
+    await type('Properties (JSON)', '{"tier":1}');
+    store.setSelection(null);
+    leave();
+    await waitFor(() => expect(props()).toEqual({ tier: 1 }));
+  });
+
+  it("never writes one arrow's transform into another's", async () => {
+    for (const id of ['r-customer-dns', 'r-dns-cdn']) {
+      store.edit({ type: 'setTransforms', scope: { kind: 'relation', id }, transforms: [{ id: `t-${id}`, ops: [{ op: 'log', args: { message: id } }] }] });
+    }
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    await type('args', '{"message":"typed"}');
+    store.setSelection({ kind: 'relation', id: 'r-dns-cdn' });
+    leave();
+    await waitFor(() => expect(args('r-customer-dns')).toEqual({ message: 'typed' }));
+    expect(args('r-dns-cdn')).toEqual({ message: 'r-dns-cdn' });
+    expect(box('args').value).toContain('r-dns-cdn');
+  });
+
+  it('left untouched is not an edit', async () => {
+    store.setSelection({ kind: 'element', id: 'customer' });
+    await waitFor(() => box('Properties (JSON)'));
+    const steps = store.history()!.past.length;
+    box('Properties (JSON)').focus();
+    leave();
+    expect(store.history()!.past.length).toBe(steps);
+  });
+});

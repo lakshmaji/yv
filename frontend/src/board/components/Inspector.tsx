@@ -78,7 +78,7 @@ function ElementInspector(p: { id: string }) {
             <button class="text-btn" onClick={addWorkflow}>+ Workflow starting here</button>
           </div>
 
-          <TransformEditor scope={{ kind: 'element', id: p.id }} />
+          <Show when={p.id} keyed>{(id) => <TransformEditor scope={{ kind: 'element', id }} />}</Show>
 
           <Show when={inherited().length}>
             <section class="inherited">
@@ -201,7 +201,7 @@ function RelationInspector(p: { id: string }) {
               </For>
             </p>
           </Show>
-          <TransformEditor scope={{ kind: 'relation', id: p.id }} title="Transforms on this connection" />
+          <Show when={p.id} keyed>{(id) => <TransformEditor scope={{ kind: 'relation', id }} title="Transforms on this connection" />}</Show>
           <DeleteButton label="Delete connection" onConfirm={() => s.edit({ type: 'deleteRelation', id: p.id })} />
         </div>
       )}
@@ -241,7 +241,7 @@ function WorkflowInspector(p: { id: string }) {
           <div class="inspector-actions">
             <button class="primary-btn" disabled={s.running()} onClick={() => void s.runWorkflow(p.id)}>▶ Run</button>
           </div>
-          <TransformEditor scope={{ kind: 'workflow', id: p.id }} title="Transforms for this workflow (every hop)" />
+          <Show when={p.id} keyed>{(id) => <TransformEditor scope={{ kind: 'workflow', id }} title="Transforms for this workflow (every hop)" />}</Show>
           <DeleteButton label="Delete workflow" onConfirm={() => s.edit({ type: 'deleteWorkflow', id: p.id })} />
         </div>
       )}
