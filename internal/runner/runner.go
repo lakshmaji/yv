@@ -13,6 +13,7 @@ import (
 
 	"github.com/creack/pty"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"yv/internal/homedir"
 	"yv/internal/models"
 )
 
@@ -163,6 +164,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 	if workDir == "" {
 		workDir = workingDir
 	}
+	workDir = homedir.Expand(workDir)
 
 	environ := buildEnv(envVars)
 

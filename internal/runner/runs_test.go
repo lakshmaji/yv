@@ -130,6 +130,32 @@ func TestTheSameCommandIDInTwoProjectsIsTwoRuns(t *testing.T) {
 	}
 }
 
+// A folder typed as ~/… is in the home folder, as a shell would read it.
+func TestACommandRunsInAFolderTypedWithATilde(t *testing.T) {
+	tests := []struct {
+		name            string
+		cmdDir, project string
+	}{
+		{name: "the command's own", cmdDir: "~/app", project: "/nowhere"},
+		{name: "the project's", project: "~/app"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, home := newTestRunner(t)
+			t.Setenv("HOME", home)
+			if err := os.Mkdir(filepath.Join(home, "app"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := models.CommandConfig{ID: "up", Command: "touch ran", WorkingDir: tc.cmdDir}
+			r.ExecuteCommand(noWails, cmd, tc.project, "run", testEnv, "p")
+			waitForRuns(t, r)
+			if _, err := os.Stat(filepath.Join(home, "app", "ran")); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
 // A pager would wait for a keypress nobody can give it.
 func TestAPagingCommandFinishes(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {

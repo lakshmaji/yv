@@ -11,6 +11,7 @@ import (
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"yv/internal/atomicfile"
+	"yv/internal/homedir"
 	"yv/internal/jsonyaml"
 	"yv/internal/logger"
 	"yv/internal/models"
@@ -185,8 +186,9 @@ func exportDialog(p models.Project) wailsRuntime.SaveDialogOptions {
 		Filters:         []wailsRuntime.FileFilter{yamlFilter},
 	}
 	// Wails refuses to open a dialog on a folder that is not there.
-	if info, err := os.Stat(p.WorkingDir); err == nil && info.IsDir() {
-		options.DefaultDirectory = p.WorkingDir
+	dir := homedir.Expand(p.WorkingDir)
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		options.DefaultDirectory = dir
 	}
 	return options
 }

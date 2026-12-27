@@ -40,3 +40,18 @@ func TestRunningAgainStopsTheOldRunFirst(t *testing.T) {
 	}
 	wait("nothing left running", func() bool { return len(a.GetRunningCommands()) == 0 })
 }
+
+// Run asks for a folder only when the one typed is not there, and ~ is there.
+func TestAFolderTypedWithATildeExists(t *testing.T) {
+	isolateAppHome(t)
+	home := os.Getenv("HOME")
+	if err := os.Mkdir(filepath.Join(home, "app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := NewApp("test")
+	for path, want := range map[string]bool{"~/app": true, "~": true, "~/gone": false} {
+		if got := a.CheckPath(path); got != want {
+			t.Errorf("CheckPath(%q) = %v, want %v", path, got, want)
+		}
+	}
+}

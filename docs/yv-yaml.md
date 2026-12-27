@@ -168,7 +168,7 @@ teammate's machine regardless of where they cloned it.
 The project's `workingDir`, each `groupPaths` entry and a command's `workingDir`
 may be relative, and are then taken from that same folder: `deploy/local` is
 `deploy/local` inside the clone. `~` and `~/…` are the home folder of whoever
-imports the file.
+imports the file, and work in a folder typed into the app too.
 
 An absolute path from someone else's machine will not exist on yours. If a working
 directory is missing when you press Run, yv asks you to pick one and remembers

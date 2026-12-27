@@ -14,6 +14,7 @@ import (
 	"yv/internal/board"
 	"yv/internal/config"
 	"yv/internal/env"
+	"yv/internal/homedir"
 	"yv/internal/logger"
 	"yv/internal/metrics"
 	"yv/internal/models"
@@ -136,7 +137,7 @@ func (a *App) CheckPath(path string) bool {
 	if path == "" {
 		return true
 	}
-	info, err := os.Stat(path)
+	info, err := os.Stat(homedir.Expand(path))
 	return err == nil && info.IsDir()
 }
 

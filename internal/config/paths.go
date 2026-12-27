@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"yv/internal/homedir"
 	"yv/internal/models"
 )
 
@@ -39,12 +40,8 @@ func resolvePath(path, dir string) string {
 	if path == "" || filepath.IsAbs(path) || os.IsPathSeparator(path[0]) {
 		return path
 	}
-	if path == "~" || strings.HasPrefix(path, "~/") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return path
-		}
-		return filepath.Join(home, strings.TrimPrefix(path, "~"))
+	if home := homedir.Expand(path); home != path {
+		return home
 	}
 	return filepath.Join(dir, path)
 }
