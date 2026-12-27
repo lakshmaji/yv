@@ -106,13 +106,11 @@ export interface GlobalResult<C extends Searchable> {
 
 /**
  * Searches every command of every project, ranked highest-first.
- * A blank query returns no results (the Spotlight panel shows a hint instead).
- * `limit` caps the list so a one-letter query can't render thousands of rows.
+ * A blank query returns no results.
  */
 export function searchAllProjects<C extends Searchable>(
   projects: readonly SearchableProject<C>[],
   query: string,
-  limit = 50,
 ): GlobalResult<C>[] {
   const tokens = queryTokens(query);
   if (tokens.length === 0) return [];
@@ -137,6 +135,5 @@ export function searchAllProjects<C extends Searchable>(
 
   return scored
     .sort((a, b) => b.score - a.score || a.index - b.index)
-    .slice(0, limit)
     .map(entry => entry.result);
 }

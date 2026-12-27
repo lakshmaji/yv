@@ -14,6 +14,9 @@ import type { CommandConfig } from '../types';
 import { platform } from '../lib/platform';
 import { onDialogKey } from '../lib/dialogs';
 
+// Listed at most, so that a one-letter query does not render thousands of rows.
+const LISTED = 50;
+
 /**
  * macOS Spotlight-style global command palette. Searches every command of every
  * project — label, shell text, group, project name, and pre/post hook commands —
@@ -25,7 +28,8 @@ export default function Spotlight() {
   let inputRef: HTMLInputElement | undefined;
   let listRef: HTMLDivElement | undefined;
 
-  const results = createMemo(() => searchAllProjects(projects, searchQuery()));
+  const matches = createMemo(() => searchAllProjects(projects, searchQuery()));
+  const results = createMemo(() => matches().slice(0, LISTED));
 
   const list = createListCursor(() => results().length, () => listRef);
 
@@ -103,7 +107,9 @@ export default function Spotlight() {
             onKeyDown={handleKeyDown}
           />
           <Show when={searchQuery()}>
-            <span class="spotlight-count">{results().length}</span>
+            <span class="spotlight-count">
+              {matches().length > LISTED ? `${LISTED} of ${matches().length}` : matches().length}
+            </span>
           </Show>
         </div>
 

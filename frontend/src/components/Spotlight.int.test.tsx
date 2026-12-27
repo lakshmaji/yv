@@ -74,3 +74,20 @@ describe('the pointer over the results', () => {
     expect(selected()).toBe(1);
   });
 });
+
+describe('the count of matches', () => {
+  // Only fifty are listed, and the count said fifty of however many there were.
+  const cases: { name: string; commands: number; rows: number; count: string }[] = [
+    { name: 'is how many are listed', commands: 3, rows: 3, count: '3' },
+    { name: 'says how many are left out', commands: 60, rows: 50, count: '50 of 60' },
+  ];
+  it.each(cases)('$name', ({ commands, rows, count }) => {
+    const list = Array.from({ length: commands }, (_, i) => ({ id: `c${i}`, label: `task ${i}`, command: 'x', group: '' }));
+    setProjects([{ id: 'p', name: 'shop', workingDir: '/shop', groups: [], commands: list }]);
+    setSpotlightOpen(true);
+    setSearchQuery('task');
+    render(() => <Spotlight />);
+    expect(document.querySelectorAll('.spotlight-row')).toHaveLength(rows);
+    expect(document.querySelector('.spotlight-count')?.textContent).toBe(count);
+  });
+});

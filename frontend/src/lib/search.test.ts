@@ -230,10 +230,6 @@ describe('searchAllProjects', () => {
     expect(first.cmd.label).toBe('Launch App');
   });
 
-  it('respects the result limit', () => {
-    expect(searchAllProjects(projects, 'a', 2)).toHaveLength(2);
-  });
-
   it('handles an empty project list', () => {
     expect(searchAllProjects([], 'anything')).toEqual([]);
   });
