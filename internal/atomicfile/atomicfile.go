@@ -27,7 +27,16 @@ import (
 // The contents are fsync'd before the rename, so a crash immediately after
 // cannot leave the rename durable while the bytes it points at are not — a
 // rename that lands on an empty file is worse than no write at all.
+//
+// A path that is a symlink to an existing file replaces that file, and the link
+// stays.
 func Write(path string, data []byte, perm os.FileMode) error {
+	// Renaming over a link would swap it for a plain file and leave the one it
+	// names (in a dotfiles repository, say) unchanged for good. A path that
+	// does not resolve, because nothing is there yet, is written as given.
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
 	dir := filepath.Dir(path)
 
 	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*.tmp")

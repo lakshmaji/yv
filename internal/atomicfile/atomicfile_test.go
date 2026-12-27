@@ -84,6 +84,50 @@ func TestWriteLeavesNoTempBehind(t *testing.T) {
 	}
 }
 
+// A config kept somewhere else and linked into place, as in a dotfiles
+// repository, is written where it is: renaming over the link would replace it
+// with a copy, and the kept file would never change again.
+func TestWriteGoesThroughALink(t *testing.T) {
+	tests := []struct {
+		name     string
+		relative bool
+	}{
+		{name: "an absolute link"},
+		{name: "a relative link", relative: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			kept := filepath.Join(dir, "dotfiles", "projects.json")
+			link := filepath.Join(dir, "projects.json")
+			if err := os.Mkdir(filepath.Dir(kept), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(kept, []byte("old"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			to := kept
+			if tc.relative {
+				to = filepath.Join("dotfiles", "projects.json")
+			}
+			if err := os.Symlink(to, link); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := Write(link, []byte("new"), 0o644); err != nil {
+				t.Fatalf("Write(%q) = %v", link, err)
+			}
+
+			if got, err := os.Readlink(link); err != nil || got != to {
+				t.Errorf("Readlink = %q, %v, want %q: the link was replaced", got, err, to)
+			}
+			if got, err := os.ReadFile(kept); err != nil || string(got) != "new" {
+				t.Errorf("the linked file holds %q, %v, want %q", got, err, "new")
+			}
+		})
+	}
+}
+
 // A failure must leave the previous file untouched rather than truncated —
 // the entire reason this package exists.
 func TestFailedWriteLeavesTheOriginalIntact(t *testing.T) {
