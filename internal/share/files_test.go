@@ -71,6 +71,33 @@ func TestSafeNameStaysInsideTheDirectory(t *testing.T) {
 	}
 }
 
+// macOS refuses a name that is not valid UTF-8, so a long one must be cut
+// between characters or the whole transfer fails.
+func TestSafeNameCutsBetweenCharacters(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "a long name with its extension", in: strings.Repeat("報", 50) + ".txt", want: strings.Repeat("報", 38) + ".txt"},
+		{name: "a long name without one", in: strings.Repeat("é", 100), want: strings.Repeat("é", 60)},
+		{name: "a cut that would fall inside a character", in: "a" + strings.Repeat("é", 100), want: "a" + strings.Repeat("é", 59)},
+		{name: "an extension too long to keep", in: strings.Repeat("報", 30) + "." + strings.Repeat("x", 60), want: strings.Repeat("報", 30) + "." + strings.Repeat("x", 29)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := SafeName(tc.in)
+			if got != tc.want {
+				t.Errorf("SafeName(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, got), nil, 0o600); err != nil {
+				t.Errorf("SafeName(%q) is not a usable file name: %v", tc.in, err)
+			}
+		})
+	}
+}
+
 func TestSafeNameTruncatesButKeepsTheExtension(t *testing.T) {
 	long := strings.Repeat("a", 400) + ".tar.gz"
 	got := SafeName(long)

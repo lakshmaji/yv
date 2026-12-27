@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -371,9 +372,18 @@ func SafeName(name string) string {
 		if len(ext) > 16 {
 			ext = ""
 		}
-		name = name[:120-len(ext)] + ext
+		name = cutName(name, 120-len(ext)) + ext
 	}
 	return name
+}
+
+// cutName shortens s, longer than n bytes, to at most n without splitting a
+// character: macOS refuses a file name that is not valid UTF-8.
+func cutName(s string, n int) string {
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // claimName picks a free name in dir, appending " (2)", " (3)" and so on before
