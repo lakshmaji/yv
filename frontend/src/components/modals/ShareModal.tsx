@@ -69,7 +69,9 @@ export default function ShareModal() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        close();
+        // As on the overlay: a send carries on, and its outcome would turn up
+        // in whichever share dialog was opened next.
+        if (!shareBusy()) close();
       }
     };
     window.addEventListener('keydown', onKey);
