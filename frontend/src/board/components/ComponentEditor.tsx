@@ -17,6 +17,7 @@ import NumberInput from './NumberInput';
 import DiscardConfirm from '../../components/modals/DiscardConfirm';
 import { isTop, onDialogKey } from '../../lib/dialogs';
 import { createDiscardGuard } from '../../lib/discardGuard';
+import { takeFocus } from '../../lib/takeFocus';
 import { appMode } from '../../store';
 import type { Design } from '../design/doc';
 import { designDataUrl } from '../design/svg';
@@ -145,7 +146,7 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
           <div class="ce-fields">
             <label class="field">
               <span class="field-label">Name</span>
-              <input maxLength={64} value={c().label} placeholder="Billing API" onInput={(e) => patch({ label: e.currentTarget.value })} />
+              <input ref={takeFocus} maxLength={64} value={c().label} placeholder="Billing API" onInput={(e) => patch({ label: e.currentTarget.value })} />
             </label>
             <div class="ce-row">
               <label class="field">

@@ -542,6 +542,18 @@ describe("the user's own components", () => {
     expect(store.focus()).toBe('shop');
   });
 
+  it('starts on the name, and gives the focus back once closed', async () => {
+    setAppMode('board');
+    await openSample();
+    const add = screen.getByRole('button', { name: '+ New component' });
+    add.focus();
+    fireEvent.click(add);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(field('Name'));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.activeElement).toBe(add);
+  });
+
   // A behaviour script typed here was lost to one stray Escape.
   it('asks before Escape drops what was typed into it', async () => {
     setAppMode('board');
