@@ -185,7 +185,8 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
         return;
       }
       if (typingInField) return;
-      if (e.key === 'Escape') {
+      // Taken already, by a dialog over this one.
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
         if (confirmClose()) setConfirmClose(false);
         else if (selected()) setSelected(null);

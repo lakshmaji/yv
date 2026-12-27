@@ -12,7 +12,8 @@ export default function ExportDialog(p: {
 }) {
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      // Not one a dialog over this one has taken.
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
         p.onCancel();
       }

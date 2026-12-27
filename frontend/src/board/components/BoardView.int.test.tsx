@@ -541,6 +541,11 @@ describe("the user's own components", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
     const dialog = await screen.findByRole('dialog', { name: /Export with your own components/ });
     expect(dialog.textContent).toContain('Ledger DB');
+    // One a dialog over this has taken is not for this one.
+    const taken = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    taken.preventDefault();
+    window.dispatchEvent(taken);
+    expect(document.querySelector('.export-warning')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(exported).toBe(1);
 

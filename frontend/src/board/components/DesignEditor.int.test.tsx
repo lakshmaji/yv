@@ -244,6 +244,15 @@ describe('closing', () => {
     expect(await listDesigns(db)).toEqual([]);
   });
 
+  // The app's, which takes it to close the shortcuts dialog over this one.
+  it('keeps to itself an Escape a dialog over it has taken', () => {
+    openNew();
+    const taken = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    taken.preventDefault();
+    window.dispatchEvent(taken);
+    expect(editor()).not.toBeNull();
+  });
+
   it('Escape in the editor does not move the board behind it', async () => {
     const focus = store.focus();
     openNew();

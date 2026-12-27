@@ -10,11 +10,12 @@ vi.hoisted(() => {
 
 import {
   editingCmd, envModalOpen, projects, setEditingCmd, setEnvModalOpen, setProjectEnvs, setProjects, setSelectedId,
-  setSettingsModalOpen, settingsModalOpen, setSettingsProjectId, settingsProjectId,
+  setSettingsModalOpen, settingsModalOpen, setSettingsProjectId, settingsProjectId, setShortcutsModalOpen, shortcutsModalOpen,
 } from '../../store';
 import { appKeydown } from '../../lib/appKeys';
 import EditCommandModal from './EditCommandModal';
 import EnvironmentsModal from './EnvironmentsModal';
+import KeyboardShortcutsModal from './KeyboardShortcutsModal';
 import ProjectSettingsModal from './ProjectSettingsModal';
 import SettingsModal from './SettingsModal';
 
@@ -31,6 +32,7 @@ afterEach(() => {
   setEnvModalOpen(false);
   setSettingsModalOpen(false);
   setSettingsProjectId(null);
+  setShortcutsModalOpen(false);
 });
 
 const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
@@ -77,6 +79,16 @@ describe('the command editor', () => {
     fireEvent.click(screen.getByText('Discard'));
     expect(editingCmd()).toBeNull();
     expect(projects[0].commands[0].command).toBe('make up');
+  });
+
+  // Opened over the editor from the menu, to look a key up.
+  it('is left alone by the Escape that closes the shortcuts over it', () => {
+    setEditingCmd('up');
+    render(() => <><EditCommandModal /><KeyboardShortcutsModal /></>);
+    type('make up -j8');
+    setShortcutsModalOpen(true);
+    escape();
+    expect([shortcutsModalOpen(), editingCmd(), asked()]).toEqual([false, 'up', null]);
   });
 
   it('closes at once on Cancel', () => {

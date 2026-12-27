@@ -319,11 +319,12 @@ export default function App() {
       <ShortcutModal />
       <ProjectSettingsModal />
       <EnvironmentsModal />
+      <SettingsModal />
+      <ScanModal />
+      {/* After the editors, so they are drawn over one (see appKeys). */}
       <KeyboardShortcutsModal />
       <AboutModal />
       <UpdateModal />
-      <SettingsModal />
-      <ScanModal />
       {/* Global, not inside DiscoveryPanel: a request can arrive on any view. */}
       {/* Keyed, so each request starts with an empty form. */}
       <Show when={incomingConnect()?.requestId} keyed>

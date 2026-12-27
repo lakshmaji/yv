@@ -43,6 +43,19 @@ function frontDialog(): Element | undefined {
   return focused && dialogs.includes(focused) ? focused : dialogs.at(-1);
 }
 
+/** The dialogs that only tell, drawn over whatever was open (App puts them
+ *  after the editors): Escape closes the front one alone, and asks nothing of
+ *  an editor under it. */
+function closeInfoDialog(): boolean {
+  const front = [
+    [updateModalOpen, setUpdateModalOpen] as const,
+    [aboutModalOpen, setAboutModalOpen] as const,
+    [shortcutsModalOpen, setShortcutsModalOpen] as const,
+  ].find(([open]) => open());
+  front?.[1](false);
+  return !!front;
+}
+
 export function appKeydown(e: KeyboardEvent): void {
   if (e.key === 'Tab') {
     const dialog = frontDialog() ?? document.getElementById('spotlight-overlay');
@@ -93,6 +106,10 @@ export function appKeydown(e: KeyboardEvent): void {
     // The search closes itself, and only itself. A device's prompt answers its
     // own Escape, and the form it arrived over is left as it was.
     if (e.defaultPrevented || spotlightOpen() || incomingShare() || incomingConnect()) return;
+    if (closeInfoDialog()) {
+      e.preventDefault();
+      return;
+    }
     // A maximized terminal is below any modal, so it only yields to Esc
     // once nothing is stacked on top of it.
     if (maximizedCmd() && !anyModalOpen()) {
@@ -109,10 +126,7 @@ export function appKeydown(e: KeyboardEvent): void {
     setEditingShortcut(null);
     setSettingsProjectId(null);
     setEnvModalOpen(false);
-    setShortcutsModalOpen(false);
     setSettingsModalOpen(false);
-    setAboutModalOpen(false);
-    setUpdateModalOpen(false);
     // Deliberately leaves scanHits alone: dismissing without deciding is not
     // an answer, so the prompt returns on the next scan.
     setScanModalOpen(false);

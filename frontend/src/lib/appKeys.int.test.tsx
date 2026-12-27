@@ -9,7 +9,7 @@ vi.hoisted(() => {
 import {
   appMode, editingCmd, maximizedCmd, setAppMode, setEditingCmd, setMaximizedCmd,
   setSearchQuery, setSidebarCollapsed, setSpotlightOpen, sidebarCollapsed, spotlightOpen, searchQuery,
-  setIncomingShare,
+  setIncomingShare, aboutModalOpen, setAboutModalOpen, setUpdateModalOpen, updateModalOpen,
 } from '../store';
 import { anyModalOpen, appKeydown } from './appKeys';
 import { dismissNotice, notice, notify } from './notify';
@@ -30,6 +30,8 @@ beforeEach(() => {
   setSpotlightOpen(false);
   setSearchQuery('');
   setIncomingShare(null);
+  setAboutModalOpen(false);
+  setUpdateModalOpen(false);
 });
 
 const dialog = '<div class="modal-overlay"></div>';
@@ -57,6 +59,16 @@ const cases: { name: string; before?: () => void; dom?: string; key: string; mod
       setIncomingShare({ transferId: 't', fromName: 'Bob', scope: 'app', projectCount: 1 });
     },
     key: 'Escape', mods: {}, want: editingCmd, is: 'c1',
+  },
+  // These only tell, and are drawn over whatever was open.
+  {
+    name: 'Escape closes About and leaves the editor under it', before: () => { setEditingCmd('c1'); setAboutModalOpen(true); },
+    key: 'Escape', mods: {}, want: () => [aboutModalOpen(), editingCmd()].join(), is: 'false,c1',
+  },
+  {
+    name: 'Escape closes the update dialog, then About under it',
+    before: () => { setAboutModalOpen(true); setUpdateModalOpen(true); },
+    key: 'Escape', mods: {}, want: () => [updateModalOpen(), aboutModalOpen()].join(), is: 'false,true',
   },
   { name: '⌘2 opens the board', key: '2', want: appMode, is: 'board' },
   { name: '⌘1 returns to the commands', before: () => setAppMode('board'), key: '1', want: appMode, is: 'commands' },
