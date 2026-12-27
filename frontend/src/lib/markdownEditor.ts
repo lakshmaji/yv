@@ -4,6 +4,8 @@
  * selection the caller should restore. No SolidJS, no DOM, so it is testable
  * without mounting EditCommandModal.
  */
+import type { Platform } from './platform';
+
 export type MarkdownOp = 'bold' | 'italic' | 'code' | 'link' | 'list';
 
 export interface MarkdownInsert {
@@ -14,6 +16,31 @@ export interface MarkdownInsert {
 
 const WRAP: Record<'bold' | 'italic' | 'code', string> = { bold: '**', italic: '_', code: '`' };
 
+interface Keys { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }
+
+/** The formatting a key press asks for: ⌘B or ⌘I (Ctrl elsewhere; on macOS Ctrl+B moves the cursor). */
+export function shortcutOp(e: Keys, p: Platform): MarkdownOp | null {
+  if (!(p === 'mac' ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey) return null;
+  const key = e.key.toLowerCase();
+  return key === 'b' ? 'bold' : key === 'i' ? 'italic' : null;
+}
+
+/** The text with `marker` taken off what is selected, or null when it is not on it. */
+function unwrap(before: string, selected: string, after: string, marker: string): MarkdownInsert | null {
+  const n = marker.length;
+  // Round the selection: **|word|**
+  if (before.endsWith(marker) && after.startsWith(marker)) {
+    const start = before.length - n;
+    return { text: before.slice(0, start) + selected + after.slice(n), start, end: start + selected.length };
+  }
+  // Inside it: |**word**|
+  const inner = selected.slice(n, -n);
+  if (selected.length > 2 * n && selected.startsWith(marker) && selected.endsWith(marker) && !inner.includes(marker)) {
+    return { text: before + inner + after, start: before.length, end: before.length + inner.length };
+  }
+  return null;
+}
+
 export function applyMarkdownOp(text: string, start: number, end: number, op: MarkdownOp): MarkdownInsert {
   const before = text.slice(0, start);
   const selected = text.slice(start, end);
@@ -21,6 +48,8 @@ export function applyMarkdownOp(text: string, start: number, end: number, op: Ma
 
   if (op === 'bold' || op === 'italic' || op === 'code') {
     const marker = WRAP[op];
+    const off = unwrap(before, selected, after, marker);
+    if (off) return off;
     const newText = before + marker + selected + marker + after;
     if (selected) return { text: newText, start, end: start + marker.length + selected.length + marker.length };
     const cursor = start + marker.length;

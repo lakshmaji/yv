@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { applyMarkdownOp } from './markdownEditor';
+import { applyMarkdownOp, shortcutOp } from './markdownEditor';
+import type { Platform } from './platform';
 
 describe('applyMarkdownOp', () => {
   const cases: Array<{
@@ -27,6 +28,36 @@ describe('applyMarkdownOp', () => {
       text: 'hello world',
       start: 0, end: 5, op: 'italic',
       want: { text: '_hello_ world', start: 0, end: 7 },
+    },
+    {
+      name: 'bold comes off a selection it is round',
+      text: 'hello **world**',
+      start: 8, end: 13, op: 'bold',
+      want: { text: 'hello world', start: 6, end: 11 },
+    },
+    {
+      name: 'bold comes off a selection that holds it',
+      text: 'hello **world**',
+      start: 6, end: 15, op: 'bold',
+      want: { text: 'hello world', start: 6, end: 11 },
+    },
+    {
+      name: 'pressed twice with nothing selected, leaves nothing',
+      text: 'hello ****',
+      start: 8, end: 8, op: 'bold',
+      want: { text: 'hello ', start: 6, end: 6 },
+    },
+    {
+      name: 'bold comes off bold italic and leaves the italic',
+      text: '***x***',
+      start: 3, end: 4, op: 'bold',
+      want: { text: '*x*', start: 1, end: 2 },
+    },
+    {
+      name: 'two bold words selected together are not one to take it off',
+      text: '**a** and **b**',
+      start: 0, end: 15, op: 'bold',
+      want: { text: '****a** and **b****', start: 0, end: 19 },
     },
     {
       name: 'code wraps a selection',
@@ -59,4 +90,20 @@ describe('applyMarkdownOp', () => {
       expect(applyMarkdownOp(tc.text, tc.start, tc.end, tc.op)).toEqual(tc.want);
     });
   }
+});
+
+describe('shortcutOp', () => {
+  const none = { metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+  const cases: { name: string; key: string; held: Partial<typeof none>; p: Platform; want: string | null }[] = [
+    { name: '⌘B is bold', key: 'b', held: { metaKey: true }, p: 'mac', want: 'bold' },
+    { name: '⌘I is italic', key: 'i', held: { metaKey: true }, p: 'mac', want: 'italic' },
+    { name: 'Ctrl+B elsewhere is bold', key: 'B', held: { ctrlKey: true }, p: 'linux', want: 'bold' },
+    { name: 'Ctrl+B on macOS is the cursor\'s', key: 'b', held: { ctrlKey: true }, p: 'mac', want: null },
+    { name: 'a plain b is typed', key: 'b', held: {}, p: 'mac', want: null },
+    { name: 'with Shift it is something else', key: 'b', held: { metaKey: true, shiftKey: true }, p: 'mac', want: null },
+    { name: 'other keys are left alone', key: 'k', held: { metaKey: true }, p: 'mac', want: null },
+  ];
+  it.each(cases)('$name', ({ key, held, p, want }) => {
+    expect(shortcutOp({ ...none, ...held, key }, p)).toBe(want);
+  });
 });

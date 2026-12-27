@@ -107,6 +107,8 @@ export function shortcutGroups(p: Platform): { title: string; items: Shortcut[] 
         shortcuts,
         withMod('Save the Open Editor', 'S', 's'),
         withMod('Save the Open Editor', '↵', 'return'),
+        withMod('Bold in a Description', 'B', 'b'),
+        withMod('Italic in a Description', 'I', 'i'),
         { label: 'Close / Cancel', combo: ['esc'], keys: ['esc'] },
       ],
     },

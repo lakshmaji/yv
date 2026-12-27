@@ -5,7 +5,8 @@ import { copyLabel } from '../../lib/commandCopy';
 import { uid } from '../../lib/utils';
 import { fitHeight } from '../../lib/fitHeight';
 import { go } from '../../wails';
-import { applyMarkdownOp, type MarkdownOp } from '../../lib/markdownEditor';
+import { applyMarkdownOp, shortcutOp, type MarkdownOp } from '../../lib/markdownEditor';
+import { platform, withMod } from '../../lib/platform';
 import { replaceText } from '../../lib/textareaEdit';
 import { commandName } from '../../lib/commandName';
 import { createDiscardGuard } from '../../lib/discardGuard';
@@ -14,8 +15,8 @@ import { focusLast } from '../../lib/focusLast';
 import type { CommandConfig, PostCommand } from '../../types';
 
 const TOOLBAR_OPS: Array<{ op: MarkdownOp; label: string; title: string }> = [
-  { op: 'bold', label: 'B', title: 'Bold' },
-  { op: 'italic', label: 'I', title: 'Italic' },
+  { op: 'bold', label: 'B', title: `Bold (${withMod('B')})` },
+  { op: 'italic', label: 'I', title: `Italic (${withMod('I')})` },
   { op: 'link', label: '🔗', title: 'Link' },
   { op: 'list', label: '•', title: 'List' },
   { op: 'code', label: '</>', title: 'Code' },
@@ -226,6 +227,12 @@ export default function EditCommandModal() {
               placeholder="Notes about this command, as markdown (optional)…"
               value={description()}
               onInput={e => setDescription(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                const op = shortcutOp(e, platform);
+                if (!op) return;
+                e.preventDefault();
+                handleToolbarOp(op);
+              }}
             />
           </div>
 

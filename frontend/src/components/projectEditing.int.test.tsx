@@ -458,7 +458,7 @@ describe('the description toolbar', () => {
     const box = document.querySelector<HTMLTextAreaElement>('.description-input')!;
     fireEvent.input(box, { target: { value: 'hello world' } });
     box.setSelectionRange(6, 11);
-    fireEvent.click(screen.getByTitle('Bold'));
+    fireEvent.click(screen.getByTitle(/^Bold/));
     delete (document as { execCommand?: unknown }).execCommand;
 
     expect(typed).toEqual([{ command: 'insertText', value: '**world**', range: [6, 11] }]);
@@ -466,6 +466,24 @@ describe('the description toolbar', () => {
     expect([box.selectionStart, box.selectionEnd]).toEqual([6, 15]);
     fireEvent.click(screen.getByText('Save'));
     await vi.waitFor(() => expect(lastSaved()[0].commands[0].description).toBe('hello **world**'));
+  });
+
+  const chords: { key: string; want: string }[] = [
+    { key: 'b', want: 'hello **world**' },
+    { key: 'i', want: 'hello _world_' },
+  ];
+  it.each(chords)('formats on ⌘$key, and takes it off on the second press', ({ key, want }) => {
+    app();
+    setEditingCmd('c1');
+    const box = document.querySelector<HTMLTextAreaElement>('.description-input')!;
+    fireEvent.input(box, { target: { value: 'hello world' } });
+    box.setSelectionRange(6, 11);
+    // jsdom's platform is not macOS, where Ctrl is the modifier.
+    expect(fireEvent.keyDown(box, { key, ctrlKey: true })).toBe(false);
+    expect(box.value).toBe(want);
+    fireEvent.keyDown(box, { key, ctrlKey: true });
+    expect(box.value).toBe('hello world');
+    expect([box.selectionStart, box.selectionEnd]).toEqual([6, 11]);
   });
 });
 
