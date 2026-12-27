@@ -22,6 +22,15 @@ breadcrumbs and `Esc` go back up.
   offers a blank board and the two samples. Boards you already had are in a
   project called **My boards**. These projects belong to the Board; the ones on
   the Commands tab are separate.
+- **Component versions.** Every component is "version 1". **New version** — in
+  the inspector, or right-click a box in the level view — copies the one shown
+  so you can revise it: its details, everything inside it, the connections it
+  makes and the workflows that start inside. Calls into it stay on the board,
+  whichever version is drawn. Name a version after what changed, switch from
+  the inspector, and a replay re-runs against the one picked. A box with more
+  than one version, or a name of its own, wears it as a badge. Versions are
+  saved in the board file, which an older yv refuses rather than drop them. For
+  a new version of a whole architecture, duplicate its project or folder.
 - **Prebuilt components.** A palette of AWS services (Route 53, CloudFront, WAF,
   API Gateway, ALB/NLB, EKS, ECS, Lambda, RDS, DynamoDB, ElastiCache, S3, SQS,
   SNS, EventBridge, Kinesis, MSK, Cognito, Step Functions…) and generic ones

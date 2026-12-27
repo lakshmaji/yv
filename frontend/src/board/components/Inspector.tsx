@@ -1,6 +1,6 @@
 // The right-hand panel: properties of whatever is selected, and its
 // transforms. With nothing selected it shows the board itself.
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import type { C4Level, Workflow } from '../../types';
 import { getEntry } from '../catalog/registry';
 import { hasChildren, LEVELS, pathTo } from '../model/hierarchy';
@@ -10,22 +10,12 @@ import { takenIds } from '../model/versions';
 import { pickerValue, relationColor } from '../render/colors';
 import { elementTransforms } from '../transform/resolve';
 import { useBoard } from './context';
+import DeleteButton from './DeleteButton';
 import Glyph from './Glyph';
 import JsonField from './JsonField';
 import { pickerSession } from './pickerSession';
 import TransformEditor from './TransformEditor';
-
-function DeleteButton(p: { label: string; onConfirm: () => void }) {
-  const [sure, setSure] = createSignal(false);
-  return (
-    <Show when={sure()} fallback={<button class="text-btn danger" onClick={() => setSure(true)}>{p.label}</button>}>
-      <span class="confirm">
-        <button class="text-btn danger" onClick={p.onConfirm}>Yes, delete</button>
-        <button class="text-btn" onClick={() => setSure(false)}>Cancel</button>
-      </span>
-    </Show>
-  );
-}
+import VersionsSection from './VersionsSection';
 
 function ElementInspector(p: { id: string }) {
   const s = useBoard();
@@ -59,6 +49,7 @@ function ElementInspector(p: { id: string }) {
             <span class="inspector-level" data-level={e().level}>{e().level}</span>
             {getEntry(e().catalogId)?.label ?? 'Custom element'} · {pathTo(s.hierarchy(), p.id).map((x) => x.name).join(' › ')}
           </div>
+          <Show when={p.id} keyed>{(id) => <VersionsSection id={id} />}</Show>
           <label class="field"><span class="field-label">Name</span>
             <input value={e().name} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { name: ev.currentTarget.value } }, key('name'))} />
           </label>

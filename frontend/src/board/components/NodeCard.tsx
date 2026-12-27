@@ -2,6 +2,7 @@
 // drawn by the HTML-in-Canvas renderer, and stays live HTML in both.
 import { Show } from 'solid-js';
 import type { NodeStyle } from '../../types';
+import { shownVersion } from '../model/versions';
 import type { SceneNode } from '../render/scene';
 import { boxStyle } from '../render/boxColors';
 import Glyph from './Glyph';
@@ -43,6 +44,13 @@ export default function NodeCard(p: NodeCardProps) {
   );
 }
 
+function VersionBadge(p: { name: string | null }) {
+  return <Show when={p.name}>{(v) => <span class="node-version" title={`Version: ${v()}`}>{v()}</span>}</Show>;
+}
+
+/** Said after a box's name, for a screen reader. */
+const spoken = (version: string | null) => (version ? `, ${version}` : '');
+
 /**
  * Bird's-eye: a group as a dashed frame round its children, with its name in
  * a strip at the top. The border's style and colour change with depth, so it
@@ -52,6 +60,7 @@ export default function NodeCard(p: NodeCardProps) {
  */
 function GroupFrame(p: NodeCardProps & { depth: number }) {
   const n = () => p.node;
+  const version = () => shownVersion(n().el);
   return (
     <div
       class="node-card node-group"
@@ -66,7 +75,7 @@ function GroupFrame(p: NodeCardProps & { depth: number }) {
         class="group-head"
         role="button"
         tabindex={0}
-        aria-label={`${n().el.name}, group — double-click to open`}
+        aria-label={`${n().el.name}${spoken(version())}, group — double-click to open`}
         classList={{ editing: p.editing }}
         onClick={(e) => click(p, e)}
         onDblClick={() => p.onOpen(n().id)}
@@ -81,6 +90,7 @@ function GroupFrame(p: NodeCardProps & { depth: number }) {
       >
         <Glyph entry={n().entry} fallback={n().el.level.slice(0, 3).toUpperCase()} size="sm" />
         <span class="node-name">{n().el.name}</span>
+        <VersionBadge name={version()} />
         <span class="node-level">{n().el.level}</span>
       </div>
     </div>
@@ -93,6 +103,7 @@ function Card(p: NodeCardProps) {
   const level = () => n().el.level.slice(0, 3).toUpperCase();
   const tech = () => n().el.technology ?? n().entry?.label ?? '';
   const chip = () => <span class="node-chip" title={`${transforms()} transform(s)`}>ƒ{transforms()}</span>;
+  const version = () => shownVersion(n().el);
   return (
     <div
       class="node-card"
@@ -101,7 +112,7 @@ function Card(p: NodeCardProps) {
       data-level={n().el.level}
       role="button"
       tabindex={0}
-      aria-label={`${n().el.name}${n().hasChildren ? ', has components inside' : ''}`}
+      aria-label={`${n().el.name}${spoken(version())}${n().hasChildren ? ', has components inside' : ''}`}
       title={`${n().el.name} · ${n().el.level}`}
       style={boxStyle(n().colors ?? {})}
       data-style={p.style}
@@ -132,6 +143,7 @@ function Card(p: NodeCardProps) {
           <>
             <div class="node-top">
               <Glyph entry={n().entry} fallback={level()} size="md" />
+              <VersionBadge name={version()} />
               <Show when={transforms() > 0}>{chip()}</Show>
             </div>
             <div class="node-name">{n().el.name}</div>
@@ -141,6 +153,7 @@ function Card(p: NodeCardProps) {
       >
         <div class="node-icon-wrap">
           <Glyph entry={n().entry} fallback={level()} size="lg" />
+          <VersionBadge name={version()} />
           <Show when={transforms() > 0}>{chip()}</Show>
         </div>
         <div class="node-name">{n().el.name}</div>

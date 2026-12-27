@@ -3,6 +3,7 @@
 import { For, Show } from 'solid-js';
 import { folderPath } from '../library/tree';
 import { pathTo } from '../model/hierarchy';
+import { shownVersion } from '../model/versions';
 import { useBoard } from './context';
 
 export default function Breadcrumbs() {
@@ -51,6 +52,7 @@ export default function Breadcrumbs() {
                   onClick={() => s.focusTo(el.id)}
                 >
                   {el.name}
+                  <Show when={shownVersion(el)}>{(v) => <span class="crumb-version">{v()}</span>}</Show>
                 </button>
               </>
             )}

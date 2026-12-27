@@ -10,6 +10,7 @@ import { requireOk, settingsPanels } from './panels';
 import '../layout.css';
 import '../board.css';
 import '../projects.css';
+import '../versions.css';
 
 export default function BoardView(p: { active: () => boolean }) {
   const [store] = createResource(() => bootBoard(go));

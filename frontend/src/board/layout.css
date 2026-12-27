@@ -93,9 +93,11 @@
 .header-trail { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 8px; min-width: 0; max-width: calc(50vw - 96px); }
 .panel-toggles { grid-column: 2; grid-row: 1; }
 .crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
-.crumb, .crumb-folder { font: inherit; background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px 4px; border-radius: 4px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crumb, .crumb-folder { font: inherit; background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px 4px; border-radius: 4px; white-space: nowrap; min-width: 2.2em; flex-shrink: 10; overflow: hidden; text-overflow: ellipsis; }
 .crumb:hover, .crumb-folder:hover { background: var(--card); color: var(--text); }
-.crumb.current, .crumb-folder.current { color: var(--text); font-weight: 600; }
+/* Where you are gives up the least room: the way there shortens first. Shrink
+   factors of 10 and 1, not 1 and 0, so a deep path still cannot overflow. */
+.crumb.current, .crumb-folder.current { color: var(--text); font-weight: 600; min-width: 0; flex-shrink: 1; }
 .crumb-sep { flex-shrink: 0; color: var(--muted); }
 /* Still wraps if a font runs wide: nowrap is for the buttons only, or the
    Arrange menu's help would not wrap either. */

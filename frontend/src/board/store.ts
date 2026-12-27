@@ -194,6 +194,10 @@ export function createBoardStore(deps: BoardStoreDeps) {
       ) {
         setSelection(null);
       }
+      // A replay cannot go on once its workflow is gone: deleted, or not in
+      // the version of a box now drawn.
+      const wf = activeWorkflow();
+      if (wf && !(b.workflows ?? []).some((w) => w.id === wf)) void selectWorkflow(null);
       saveSoon();
       if (autoRerun() && trace() && activeWorkflow()) rerunSoon();
     };

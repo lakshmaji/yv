@@ -18,6 +18,10 @@ const MAX_NAME_BYTES = 512;
 /** The name of the version drawn. */
 export const versionName = (e: BoardElement): string => e.versionName || FIRST_VERSION;
 
+/** The version to show on a box: null while "version 1" is all it has. */
+export const shownVersion = (e: BoardElement): string | null =>
+  e.versionName || (e.versions?.length ?? 0) > 1 ? versionName(e) : null;
+
 /** Every version's name, oldest first. */
 export const versionNames = (e: BoardElement): string[] => e.versions?.map((v) => v.name) ?? [versionName(e)];
 

@@ -30,6 +30,7 @@ import StylePanel from './StylePanel';
 import ToolStrip from './ToolStrip';
 import NodeCard from './NodeCard';
 import NodeMenu, { createNodeMenu } from './NodeMenu';
+import { boxMenu } from './boxActions';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
 
@@ -272,10 +273,11 @@ export default function BoardCanvas(props: { active: () => boolean }) {
     if (s.mode() === 'edit' || n.frame || !s.drill(id)) s.setSelection({ kind: 'element', id });
   };
 
-  // ── expand in place (levels view) ─────────────────────────────────────
+  // ── the right-click menu (levels view) ────────────────────────────────
   const nodeMenu = createNodeMenu(
     () => host,
-    (id) => { const n = nodeById().get(id); return !!n && !n.ghost && n.hasChildren; },
+    // A neighbour drawn faded is not edited from here.
+    (id) => { const n = nodeById().get(id); return !!n && !n.ghost; },
     // Leaving the board tab too: the board stays mounted, hidden, and a menu
     // left open there would swallow the next Escape meant for another view.
     () => [s.view(), boardId(), s.focus(), props.active()],
@@ -495,8 +497,7 @@ export default function BoardCanvas(props: { active: () => boolean }) {
           <NodeMenu
             at={m().at}
             within={() => host}
-            label={s.expanded().has(m().id) ? 'Collapse' : 'Expand'}
-            onPick={() => s.toggleExpanded(m().id)}
+            items={boxMenu(s, m().id)}
             onClose={nodeMenu.close}
           />
         )}

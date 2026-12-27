@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 // In the order BoardView imports them.
-const css: string = ['./layout.css', './board.css', './projects.css']
+const css: string = ['./layout.css', './board.css', './projects.css', './versions.css']
   .map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'))
   .join('\n');
 

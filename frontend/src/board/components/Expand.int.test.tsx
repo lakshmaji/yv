@@ -92,25 +92,27 @@ const drag = (target: HTMLElement, dx: number, dy: number) => {
 };
 
 describe('the right-click menu', () => {
-  const cases: { name: string; id: string; menu: boolean }[] = [
-    { name: 'a box with something inside offers to expand', id: 'shop', menu: true },
-    { name: 'a box with nothing inside keeps the webview’s own menu', id: 'web', menu: false },
+  const cases: { name: string; id: string; items: string[] }[] = [
+    { name: 'a box with something inside offers to expand it', id: 'shop', items: ['Expand', 'New version'] },
+    { name: 'a box with nothing inside offers a new version', id: 'web', items: ['New version'] },
   ];
-  it.each(cases)('$name', ({ id, menu: offered }) => {
-    expect(rightClick(id)).toBe(!offered);
-    expect(!!menu()).toBe(offered);
-    if (offered) expect(screen.getByRole('menuitem', { name: 'Expand' })).toBeTruthy();
+  it.each(cases)('$name', ({ id, items }) => {
+    expect(rightClick(id)).toBe(false);
+    expect(screen.getAllByRole('menuitem').map((b) => b.textContent)).toEqual(items);
+  });
+
+  it('a neighbour drawn faded keeps the webview’s own menu', () => {
+    store.drill('shop');
+    expect(rightClick('web')).toBe(true);
+    expect(menu()).toBeNull();
   });
 
   // WebKit can hand macOS's Control-click over as a click with ctrlKey.
-  const ctrl: { name: string; id: string; menu: boolean; focus: string | null }[] = [
-    { name: 'opens the menu on a box with something inside, without opening the box', id: 'shop', menu: true, focus: null },
-    { name: 'is a plain click on a box with nothing inside', id: 'web', menu: false, focus: null },
-  ];
-  it.each(ctrl)('a Control-click $name', ({ id, menu: offered, focus }) => {
+  it.each(['shop', 'web'])('a Control-click on %s opens the menu, not the box', (id) => {
     fireEvent.click(head(id), { button: 0, ctrlKey: true, clientX: 350, clientY: 20 });
-    expect(!!menu()).toBe(offered);
-    expect(store.focus()).toBe(focus);
+    expect(menu()).not.toBeNull();
+    expect(store.focus()).toBeNull();
+    expect(store.selection()).toBeNull();
   });
 
   it('Escape closes the menu and does not leave the level', () => {

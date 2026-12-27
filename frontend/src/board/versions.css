@@ -1,0 +1,16 @@
+/* Component versions: the badge on a box and crumb, and the inspector's. */
+.node-version {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 0 5px; border: 1px solid var(--node-stroke, var(--border)); border-radius: 999px;
+  font-size: 10px; font-weight: 400; line-height: 14px; color: var(--node-muted, var(--muted));
+}
+/* Icon style has no top row: the badge sits left of the icon, as the ƒ count sits right. */
+.node-card[data-style='icon'] .node-version {
+  position: absolute; right: calc(100% - 2px); top: -4px; max-width: 62px;
+  background: var(--bg); color: var(--muted);
+}
+.node-group .group-head .node-version { color: var(--frame); border-color: var(--frame); }
+.crumb-version { margin-left: 5px; font-size: 10px; color: var(--muted); }
+.versions { display: flex; flex-direction: column; gap: 6px; }
+.versions .panel-subhead { margin: 0; }
+.versions > .text-btn, .versions > .confirm { align-self: flex-start; }
