@@ -265,8 +265,14 @@ describe('designs as component pictures', () => {
 
   it('deleting a design names the components that use it, which fall back to their badge', async () => {
     await componentFromNewDrawing();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Brand mark' }));
-    const dialog = screen.getByRole('dialog', { name: 'Delete Brand mark' });
+    const ask = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Brand mark' }));
+      return screen.getByRole('dialog', { name: 'Delete “Brand mark”?' });
+    };
+    await waitFor(() => expect(document.activeElement).toBe(within(ask()).getByRole('button', { name: 'Keep it' })));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const dialog = ask();
     expect(dialog.textContent).toContain('Brand');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

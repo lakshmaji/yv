@@ -1,19 +1,20 @@
-// What the grid and the tree ask before they act: whether to delete, and where
-// to move a folder or board.
-import { For, Show, type JSX } from 'solid-js';
+// What the board's lists ask before they act: whether to delete, and where to
+// move a folder or board.
+import { For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 
 function Dialog(p: { title: string; onCancel: () => void; children: JSX.Element }) {
+  // On the window, so Escape works wherever in the dialog focus went.
+  onMount(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      p.onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    onCleanup(() => window.removeEventListener('keydown', onKey));
+  });
   return (
-    <div
-      class="modal-overlay"
-      onClick={(e) => e.target === e.currentTarget && p.onCancel()}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return;
-        // Handled: the board behind must not take it too, and leave the level.
-        e.preventDefault();
-        p.onCancel();
-      }}
-    >
+    <div class="modal-overlay" onClick={(e) => e.target === e.currentTarget && p.onCancel()}>
       <div class="modal-box" role="dialog" aria-label={p.title}>
         <div class="modal-title">{p.title}</div>
         {p.children}
@@ -28,10 +29,18 @@ export const BOARD_GOES = 'Its boxes, connections, workflows and replay runs go 
 /** The safe button takes focus, so Enter or Escape keeps what is there. */
 const focused = (el: HTMLElement) => queueMicrotask(() => el.focus());
 
-export function DeleteDialog(p: { name: string; detail: string; onConfirm: () => void; onCancel: () => void }) {
+export function DeleteDialog(p: {
+  name: string;
+  /** What goes with it, or `children` to say it. */
+  detail?: string;
+  children?: JSX.Element;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
   return (
     <Dialog title={`Delete “${p.name}”?`} onCancel={p.onCancel}>
-      <p class="small">{p.detail} This cannot be undone.</p>
+      {p.children}
+      <p class="small">{p.detail ? `${p.detail} ` : ''}This cannot be undone.</p>
       <div class="modal-footer">
         <button class="btn-cancel" ref={focused} onClick={p.onCancel}>Keep it</button>
         <button class="btn-danger" onClick={p.onConfirm}>Delete</button>
