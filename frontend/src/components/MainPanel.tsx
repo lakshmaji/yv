@@ -8,7 +8,7 @@ import { uid } from '../lib/utils';
 import { setGroupPath } from '../lib/projectEdits';
 import { notify } from '../lib/notify';
 import { trackListHeight } from '../lib/listHeight';
-import { fit } from '../lib/fitHeight';
+import { fit, refitOnWidth } from '../lib/fitHeight';
 import CommandRow from './CommandRow';
 import ShortcutsSection from './ShortcutsSection';
 import EnvSelector from './EnvSelector';
@@ -119,7 +119,7 @@ export default function MainPanel() {
           />
           {/* A textarea: a one-line box joins a pasted script into one line. */}
           <textarea
-            ref={commandRef}
+            ref={(el) => { commandRef = el; refitOnWidth(el); }}
             id="add-cmd-command"
             rows={1}
             placeholder="shell command…"
