@@ -1,12 +1,12 @@
 // The app's keyboard shortcuts as a function of the event and the store, so
 // each binding can be tested without the whole app around it.
 import {
-  aboutModalOpen, editingCmd, editingShortcut, envModalOpen, maximizedCmd, previewingCmd,
+  aboutModalOpen, appMode, editingCmd, editingShortcut, envModalOpen, maximizedCmd, previewingCmd,
   scanModalOpen, setAboutModalOpen, setAppMode, setEditingCmd, setEditingShortcut, setEnvModalOpen,
   setMaximizedCmd, setPreviewingCmd, setScanModalOpen, setSearchQuery, setSettingsModalOpen,
   setSettingsProjectId, setShortcutsModalOpen, setSidebarCollapsed, setSpotlightOpen,
   setUpdateModalOpen, settingsModalOpen, settingsProjectId, shortcutsModalOpen, sidebarCollapsed,
-  updateModalOpen,
+  spotlightOpen, updateModalOpen,
 } from '../store';
 import { stopAllCommands } from './commands';
 
@@ -21,6 +21,13 @@ export function anyModalOpen(): boolean {
     updateModalOpen() || scanModalOpen());
 }
 
+/** A dialog in view. The board stays mounted while hidden, so its dialogs
+ *  count only while the board is showing. */
+function dialogShowing(): boolean {
+  return [...document.querySelectorAll('.modal-overlay')]
+    .some((el) => appMode() === 'board' || !el.closest('.board-view'));
+}
+
 export function appKeydown(e: KeyboardEvent): void {
   // ⌘1 / ⌘2 switch between the command runner and the board.
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '1' || e.key === '2')) {
@@ -28,9 +35,11 @@ export function appKeydown(e: KeyboardEvent): void {
     setAppMode(e.key === '1' ? 'commands' : 'board');
     return;
   }
-  // ⌘K / ⌘F open the global Spotlight search from anywhere in the app.
+  // ⌘K / ⌘F open the global Spotlight search from anywhere in the app, but not
+  // over a dialog: picking a result would change what an open form is editing.
   if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f')) {
     e.preventDefault();
+    if (dialogShowing()) return;
     setSearchQuery('');
     setSpotlightOpen(true);
     return;
@@ -48,6 +57,8 @@ export function appKeydown(e: KeyboardEvent): void {
     return;
   }
   if (e.key === 'Escape') {
+    // The search closes itself, and only itself.
+    if (e.defaultPrevented || spotlightOpen()) return;
     // A maximized terminal is below any modal, so it only yields to Esc
     // once nothing is stacked on top of it.
     if (maximizedCmd() && !anyModalOpen()) {

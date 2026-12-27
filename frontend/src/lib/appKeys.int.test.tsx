@@ -27,7 +27,21 @@ beforeEach(() => {
   setSearchQuery('');
 });
 
-const cases: { name: string; before?: () => void; key: string; mods?: KeyboardEventInit; want: () => unknown; is: unknown }[] = [
+const dialog = '<div class="modal-overlay"></div>';
+const onTheBoard = `<div class="board-view">${dialog}</div>`;
+
+const cases: { name: string; before?: () => void; dom?: string; key: string; mods?: KeyboardEventInit; want: () => unknown; is: unknown }[] = [
+  { name: '⌘K does not open the search over a dialog', dom: dialog, key: 'k', want: spotlightOpen, is: false },
+  { name: '⌘K ignores a dialog left open on the hidden board', dom: onTheBoard, key: 'k', want: spotlightOpen, is: true },
+  { name: '⌘K does not open over a dialog on the board', before: () => setAppMode('board'), dom: onTheBoard, key: 'k', want: spotlightOpen, is: false },
+  {
+    name: 'Escape in the search leaves what is under it', before: () => { setSpotlightOpen(true); setEditingCmd('c1'); },
+    key: 'Escape', mods: {}, want: editingCmd, is: 'c1',
+  },
+  {
+    name: 'Escape in the search leaves a maximized terminal', before: () => { setSpotlightOpen(true); setMaximizedCmd('c1'); },
+    key: 'Escape', mods: {}, want: maximizedCmd, is: 'c1',
+  },
   { name: '⌘2 opens the board', key: '2', want: appMode, is: 'board' },
   { name: '⌘1 returns to the commands', before: () => setAppMode('board'), key: '1', want: appMode, is: 'commands' },
   { name: 'Ctrl+2 opens the board too', key: '2', mods: { ctrlKey: true }, want: appMode, is: 'board' },
@@ -49,9 +63,20 @@ const cases: { name: string; before?: () => void; key: string; mods?: KeyboardEv
 ];
 
 describe('the app shortcuts', () => {
-  it.each(cases)('$name', ({ before, key, mods, want, is }) => {
+  it.each(cases)('$name', ({ before, dom, key, mods, want, is }) => {
+    document.body.innerHTML = dom ?? '';
     before?.();
     press(key, mods);
     expect(want()).toBe(is);
+  });
+
+  // The search's own input closes it and marks the key answered before the
+  // app's handler sees it.
+  it('leaves an Escape the search already answered', () => {
+    setEditingCmd('c1');
+    const e = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    e.preventDefault();
+    appKeydown(e);
+    expect(editingCmd()).toBe('c1');
   });
 });

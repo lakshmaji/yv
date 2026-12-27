@@ -3,7 +3,7 @@ import {
   projects, spotlightOpen, setSpotlightOpen,
   searchQuery, setSearchQuery,
   setSelectedId, setSelectedGroup, setHighlightedCmd,
-  maximizedCmd, setMaximizedCmd,
+  maximizedCmd, setMaximizedCmd, setActiveView, setAppMode,
 } from '../store';
 import { searchAllProjects, hasHooks } from '../lib/search';
 import { runCommand } from '../lib/commands';
@@ -47,6 +47,9 @@ export default function Spotlight() {
   function reveal(projectId: string, cmd: CommandConfig) {
     // A maximized terminal would hide whatever we reveal, unless it *is* the hit.
     if (maximizedCmd() && maximizedCmd() !== cmd.id) setMaximizedCmd(null);
+    // The row is only there in the runner's command view.
+    setAppMode('commands');
+    setActiveView('commands');
     setSelectedId(projectId);
     setSelectedGroup(cmd.group || 'All');
     setHighlightedCmd(cmd.id);
