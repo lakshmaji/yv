@@ -43,6 +43,15 @@ describe('renderMarkdown', () => {
     expect(html).not.toContain('style=');
   });
 
+  // The app's own stylesheet places things over the whole window by class and
+  // id, so a committed description could draw a dialog of its own with them.
+  it.each([
+    { name: 'a class', markdown: '<div class="modal-overlay">hijack</div>', html: '<div>hijack</div>' },
+    { name: 'an id', markdown: '<div id="spotlight-overlay">hijack</div>', html: '<div>hijack</div>' },
+  ])('strips $name', ({ markdown, html }) => {
+    expect(renderMarkdown(markdown)).toBe(html);
+  });
+
   it('handles an empty description', () => {
     expect(renderMarkdown('')).toBe('');
   });

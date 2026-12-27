@@ -13,9 +13,10 @@ export function renderMarkdown(md: string): string {
     // window, not a sandboxed iframe — a `style` attribute survives
     // DOMPurify's defaults and `position: fixed` escapes the modal box, so a
     // hand-written or cloned description could paint over the whole window.
+    // `class` and `id` would do the same with the app's own stylesheet.
     // A form navigates the window when submitted, as a link does.
     FORBID_TAGS: ['style', 'form'],
-    FORBID_ATTR: ['style'],
+    FORBID_ATTR: ['style', 'class', 'id'],
   });
 }
 
