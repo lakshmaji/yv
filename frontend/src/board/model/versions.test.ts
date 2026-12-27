@@ -61,6 +61,40 @@ describe('newVersion', () => {
     expect(first.workflows?.map((w) => w.id)).toEqual(['w-ctrl']);
   });
 
+  const link = (i: number) => ({ id: `r-${i}`, from: 'ctrl', to: 'db' });
+  const full: { what: string; fill: (b: Board) => void; fits: number; refused: string }[] = [
+    {
+      what: 'elements',
+      fill: (b) => {
+        for (let i = 0; i < 700; i++) b.elements.push({ id: `e-${i}`, parentId: 'api', level: 'component', name: 'E' });
+      },
+      fits: 1,
+      refused: 'over 2000 elements',
+    },
+    {
+      what: 'connections',
+      fill: (b) => {
+        for (let i = 0; i < 2000; i++) b.relations.push(link(i));
+      },
+      fits: 1,
+      refused: 'over 5000 connections',
+    },
+    {
+      what: 'workflows',
+      fill: (b) => {
+        for (let i = 0; i < 60; i++) b.workflows!.push({ id: `w-${i}`, name: 'W', entry: 'ctrl', request: {} });
+      },
+      fits: 2,
+      refused: 'over 200 workflows',
+    },
+  ];
+  it.each(full)('refuses a copy the file could not hold: $what', ({ fill, fits, refused }) => {
+    let b = board();
+    fill(b);
+    for (let i = 0; i < fits; i++) b = applyEdit(b, { type: 'newVersion', id: 'api' });
+    expect(() => applyEdit(b, { type: 'newVersion', id: 'api' })).toThrow(refused);
+  });
+
   it('refuses a 21st', () => {
     let b = board();
     for (let i = 0; i < 19; i++) b = applyEdit(b, { type: 'newVersion', id: 'api' });

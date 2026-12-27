@@ -14,6 +14,10 @@ export const FIRST_VERSION = 'version 1';
 export const MAX_VERSIONS = 20;
 /** Matches board.MaxTextLen in Go, which counts bytes. */
 const MAX_NAME_BYTES = 512;
+/** Match board.Max* in Go, which counts what stored versions hold too. */
+const MAX_ELEMENTS = 2000;
+const MAX_RELATIONS = 5000;
+const MAX_WORKFLOWS = 200;
 
 /** The name of the version drawn. */
 export const versionName = (e: BoardElement): string => e.versionName || FIRST_VERSION;
@@ -146,7 +150,20 @@ export function newVersion(b: Board, id: string): Board {
   const name = `version ${n}`;
   const { version } = takeOut(b, e);
   const versions = [...listed(e).map((v) => (v.name === version.name ? version : v)), { name }];
-  return replace(b, { ...e, versionName: name, versions });
+  const next = replace(b, { ...e, versionName: name, versions });
+  checkTotals(next);
+  return next;
+}
+
+/** A board over one of these limits could no longer be exported. */
+function checkTotals(b: Board) {
+  const { relations, workflows } = everyLink(b);
+  const totals: [string, number, number][] = [
+    ['elements', everyElement(b.elements).length, MAX_ELEMENTS],
+    ['connections', relations.length, MAX_RELATIONS],
+    ['workflows', workflows.length, MAX_WORKFLOWS],
+  ];
+  for (const [what, have, max] of totals) must(have <= max, `that would be over ${max} ${what}, counting every version`);
 }
 
 /** Draws a stored version in place of the one drawn, which is stored instead. */
