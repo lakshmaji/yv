@@ -10,6 +10,10 @@ import (
 )
 
 func TestShellScript(t *testing.T) {
+	// What follows each pre-command: its status, its background jobs, then stop.
+	then := func(step string) string {
+		return "__yv=$?; wait; [ $__yv -eq 0 ] || { echo \"[PRE] " + step + ": failed (exit $__yv)\"; exit $__yv; }\n"
+	}
 	tests := []struct {
 		name    string
 		shell   string // "" is /bin/zsh
@@ -30,14 +34,14 @@ func TestShellScript(t *testing.T) {
 			pre:     []string{"export A=1", "up &"},
 			command: "serve",
 			want: "set -e\n" +
-				"echo '[PRE] 1/2: export A=1'\nexport A=1\nwait\n" +
-				"echo '[PRE] 2/2: up &'\nup &\nwait\n" +
+				"echo '[PRE] 1/2: export A=1'\nexport A=1\n" + then("1/2") +
+				"echo '[PRE] 2/2: up &'\nup &\n" + then("2/2") +
 				"serve\n",
 		},
 		{
 			name: "pre-commands on their own",
 			pre:  []string{"echo 'hi'"},
-			want: "set -e\necho '[PRE] 1/1: echo '\\''hi'\\'''\necho 'hi'\nwait\n",
+			want: "set -e\necho '[PRE] 1/1: echo '\\''hi'\\'''\necho 'hi'\n" + then("1/1"),
 		},
 	}
 	for _, tc := range tests {
@@ -57,15 +61,20 @@ func TestAFailedLineEndsTheRun(t *testing.T) {
 	posts := []models.PostCommand{{Command: "true"}}
 	tests := []struct {
 		name     string
+		pre      []string
 		command  string
 		posts    []models.PostCommand
 		wantOK   bool
-		wantNext bool // whether the line after the first one ran
+		wantNext bool // whether what follows the first step ran
 	}{
 		{name: "without post-commands", command: "false\ntouch next"},
 		{name: "with post-commands", command: "false\ntouch next", posts: posts},
 		{name: "a failed cd with post-commands", command: "cd missing\ntouch next", posts: posts},
 		{name: "every line succeeding", command: "true\ntouch next", posts: posts, wantOK: true, wantNext: true},
+		// set -e lets a failure inside a && list pass.
+		{name: "a failed && list in a pre-command", pre: []string{"false && true"}, command: "touch next"},
+		{name: "the same with post-commands", pre: []string{"false && true"}, command: "touch next", posts: posts},
+		{name: "a step that may be skipped", pre: []string{"if false; then true; fi"}, command: "touch next", wantOK: true, wantNext: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,7 +83,7 @@ func TestAFailedLineEndsTheRun(t *testing.T) {
 			sink := &fakeSink{}
 			r.SetRunSink(sink)
 
-			r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: tc.command, PostCommands: tc.posts}, dir, "run", nil, "p")
+			r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", PreCommands: tc.pre, Command: tc.command, PostCommands: tc.posts}, dir, "run", nil, "p")
 			r.wg.Wait()
 
 			records := sink.all()
