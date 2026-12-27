@@ -22,8 +22,9 @@ export default function ProjectTree() {
   const [closed, setClosed] = createSignal<ReadonlySet<string>>(new Set());
   const project = () => folderPath(s.folders(), s.folder())[0];
 
-  // The open board's name is live: a rename in the inspector shows here at once.
-  const shownName = (b: BoardSummary) => (s.board()?.id === b.id ? s.board()?.name ?? b.name : b.name);
+  // The open board's name and size are live; the list has them as last read.
+  const live = (b: BoardSummary) => (s.board()?.id === b.id ? s.board() : null);
+  const shownName = (b: BoardSummary) => live(b)?.name ?? b.name;
 
   const toggle = (id: string) => {
     const next = new Set(closed());
@@ -50,7 +51,7 @@ export default function ProjectTree() {
               title={p.board.description ? `${p.board.description}\n\nDouble-click to rename` : 'Double-click to rename'}
             >
               <span class="board-item-name">{shownName(p.board)}</span>
-              <span class="board-item-meta">{p.board.elementCount}</span>
+              <span class="board-item-meta">{live(p.board)?.elements.length ?? p.board.elementCount}</span>
             </button>
             <button class="icon-btn board-rename" title="Rename board" aria-label={`Rename ${shownName(p.board)}`} onClick={() => setRenaming(p.board.id)}>✎</button>
           </>

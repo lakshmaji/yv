@@ -167,6 +167,17 @@ describe('inside a project', () => {
     expect(store.board()).toBeNull();
   });
 
+  it("a board's size is right in the tree as it is edited, and on its card after", async () => {
+    await createProject('Payments');
+    await openSampleHere();
+    const size = () => tree().getByRole('button', { name: /^Shop on AWS/ }).querySelector('.board-item-meta')?.textContent;
+    expect(size()).toBe('19');
+    store.place('generic.redis');
+    expect(size()).toBe('20');
+    crumb('Payments');
+    await waitFor(() => expect(card('Shop on AWS')?.querySelector('.card-meta')?.textContent).toBe('20 elements'));
+  });
+
   it('the tree makes an empty board in the current folder', async () => {
     await createProject('Payments');
     click('New board');

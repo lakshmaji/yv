@@ -45,6 +45,8 @@ export function createBoardLibrary(deps: BoardLibraryDeps) {
 
   const open = async (id: string) => {
     await flush();
+    // The board left behind has its new size in the list.
+    await refresh();
     const b = await repo.loadBoard(db, id);
     if (!b) return fail(`board ${id} no longer exists`);
     await onOpen(id);
@@ -53,6 +55,7 @@ export function createBoardLibrary(deps: BoardLibraryDeps) {
 
   const close = async () => {
     await flush();
+    await refresh();
     await show(null);
   };
 
