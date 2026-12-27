@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+
+const go = vi.hoisted(() => {
+  const state = { saves: 0, finish: () => {} };
+  (window as unknown as { go: unknown }).go = { main: { App: {
+    // Answers when the test says so, like a slow disk.
+    SaveProjects: () => {
+      state.saves++;
+      return new Promise<string>((resolve) => { state.finish = () => resolve('ok'); });
+    },
+  } } };
+  (window as unknown as { runtime: unknown }).runtime = {};
+  return state;
+});
+
+import { projects, selectedId, setProjects, setSelectedId } from '../store';
+import Sidebar from './Sidebar';
+
+beforeEach(() => {
+  go.saves = 0;
+  setProjects([]);
+  setSelectedId(null);
+});
+afterEach(cleanup);
+
+async function openForm() {
+  render(() => <Sidebar onResize={() => {}} />);
+  fireEvent.click(screen.getByText('+ New Project'));
+  await Promise.resolve();
+}
+const field = (id: string) => document.getElementById(id) as HTMLInputElement;
+const fill = () => {
+  fireEvent.input(field('np-name'), { target: { value: 'shop' } });
+  fireEvent.input(field('np-dir'), { target: { value: '/shop' } });
+};
+
+describe('the new project form', () => {
+  it('starts in the name field', async () => {
+    await openForm();
+    expect(document.activeElement?.id).toBe('np-name');
+  });
+
+  it('creates on Enter, once however often it is pressed while saving', async () => {
+    await openForm();
+    fill();
+    fireEvent.keyDown(field('np-dir'), { key: 'Enter' });
+    expect(go.saves).toBe(1);
+    fireEvent.keyDown(field('np-dir'), { key: 'Enter' });
+    fireEvent.click(screen.getByText('Create'));
+    expect(go.saves).toBe(1);
+    go.finish();
+    await vi.waitFor(() => expect(document.getElementById('new-project-form')).toBeNull());
+    expect(projects.map((p) => p.name)).toEqual(['shop']);
+    expect(selectedId()).toBe(projects[0].id);
+  });
+
+  const keys: { name: string; key: string; on: string; open: boolean }[] = [
+    { name: 'Escape closes it without creating', key: 'Escape', on: '#np-dir', open: false },
+    { name: 'Enter on Cancel is left to the button', key: 'Enter', on: '#np-cancel', open: true },
+  ];
+  it.each(keys)('$name', async ({ key, on, open }) => {
+    await openForm();
+    fill();
+    fireEvent.keyDown(document.querySelector(on)!, { key });
+    expect(go.saves).toBe(0);
+    expect(document.getElementById('new-project-form') !== null).toBe(open);
+  });
+});

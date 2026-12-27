@@ -26,6 +26,7 @@ export default function Sidebar(props: SidebarProps) {
   const [npDir, setNpDir] = createSignal('');
   const [nameError, setNameError] = createSignal(false);
   const [dirError, setDirError] = createSignal(false);
+  let saving = false;
 
   const hintText = (): string => {
     if (nameError() && dirError()) return 'Enter a project name and choose a folder.';
@@ -54,7 +55,8 @@ export default function Sidebar(props: SidebarProps) {
     const missingDir = !dir;
     setNameError(missingName);
     setDirError(missingDir);
-    if (missingName || missingDir) return;
+    // A second Enter or click while the save is in flight would add it twice.
+    if (missingName || missingDir || saving) return;
 
     const proj: Project = {
       id: uid(),
@@ -65,7 +67,9 @@ export default function Sidebar(props: SidebarProps) {
     };
     setProjects([...projects, proj]);
 
+    saving = true;
     const result = await go.SaveProjects(projects as Project[]);
+    saving = false;
     if (result !== 'ok') {
       notify('Save failed: ' + result);
       setProjects(projects.filter((p: Project) => p.id !== proj.id));
@@ -84,6 +88,17 @@ export default function Sidebar(props: SidebarProps) {
     setNpDir('');
     setNameError(false);
     setDirError(false);
+  }
+
+  function handleFormKey(e: KeyboardEvent): void {
+    // Enter on a button already presses that button.
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+      e.preventDefault();
+      void handleCreate();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      handleCancel();
+    }
   }
 
   async function handleExport(): Promise<void> {
@@ -246,8 +261,9 @@ export default function Sidebar(props: SidebarProps) {
       </button>
 
       <Show when={showForm()}>
-        <div id="new-project-form" class="visible">
+        <div id="new-project-form" class="visible" onKeyDown={handleFormKey}>
           <input
+            ref={(el) => queueMicrotask(() => el.focus())}
             id="np-name"
             placeholder="Project name"
             classList={{ 'input-error': nameError() }}
