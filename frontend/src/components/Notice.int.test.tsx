@@ -23,4 +23,21 @@ describe('a message', () => {
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
+
+  // After "Save failed" over an editor, the cursor was left nowhere.
+  it('gives the focus back to what had it, once dismissed', async () => {
+    render(() => (
+      <>
+        <div class="modal-overlay"><input aria-label="Name" /></div>
+        <Notice />
+      </>
+    ));
+    const field = screen.getByLabelText('Name');
+    field.focus();
+    notify('Save failed: disk full');
+    await Promise.resolve();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'OK' }));
+    fireEvent.click(document.activeElement!);
+    expect(document.activeElement).toBe(field);
+  });
 });
