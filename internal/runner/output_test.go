@@ -36,6 +36,8 @@ func TestLineWriter(t *testing.T) {
 		{name: "a backspace over a wide character", reads: []string{"é\be\r\n"}, want: []string{"e"}},
 		{name: "a backspace with nothing to remove", reads: []string{"\bx\r\n"}, want: []string{"x"}},
 		{name: "a line past the limit is cut", reads: []string{long + "y\n"}, want: []string{long, "y"}},
+		{name: "but not inside a character", reads: []string{long[1:] + "éy\n"}, want: []string{long[1:] + "é", "y"}},
+		{name: "bytes that start no character are cut all the same", reads: []string{strings.Repeat("\x80", maxLine+10) + "\n"}, want: []string{strings.Repeat("\x80", maxLine+4), strings.Repeat("\x80", 6)}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

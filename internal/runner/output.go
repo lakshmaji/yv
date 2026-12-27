@@ -74,10 +74,12 @@ func (w *lineWriter) write(p []byte) {
 				w.shown = false
 			}
 			w.cr = false
-			w.line = append(w.line, c)
-			if len(w.line) >= maxLine {
+			// Cut between characters, as half of one shows as � on both lines.
+			// Bytes that never start one are cut anyway, a little later.
+			if len(w.line) >= maxLine && (utf8.RuneStart(c) || len(w.line) >= maxLine+utf8.UTFMax) {
 				w.show()
 			}
+			w.line = append(w.line, c)
 		}
 	}
 	if len(w.line) > 0 {
