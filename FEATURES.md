@@ -19,7 +19,8 @@ breadcrumbs and `Esc` go back up.
   rename and delete when pointed at or tabbed to. Rename,
   duplicate, move and delete (it asks first, and says what goes with it) from
   the cards; a folder moves with everything in it, into another folder or out
-  as a project of its own. Duplicating a project or folder copies everything
+  as a project of its own. Two projects, or two folders side by side, cannot
+  share a name. Duplicating a project or folder copies everything
   in it and asks what to call the copy — which is how to start a new version of
   a whole architecture: keep it as a project, or move it into the original. An
   empty folder

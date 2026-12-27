@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Folder } from '../db/folders';
 import {
-  boardsIn, childFolders, contentsLabel, contentsOf, destinations, folderDestinations, folderPath, planFolderCopy,
-  subtree, type Filed,
+  boardsIn, childFolders, contentsLabel, contentsOf, destinations, folderDestinations, folderNameError, folderPath,
+  planFolderCopy, subtree, type Filed,
 } from './tree';
 
 // pay ─┬─ checkout ── retries
@@ -106,6 +106,20 @@ describe('folderDestinations', () => {
   ];
   it.each(cases)('$name', ({ id, want }) => {
     expect(folderDestinations(folders, id).map((d) => d.id)).toEqual(want);
+  });
+});
+
+describe('folderNameError', () => {
+  const cases: { name: string; called: string; parent: string | null; self?: string; want: string }[] = [
+    { name: 'a free name', called: 'billing', parent: 'pay', want: '' },
+    { name: 'a name taken in the folder', called: 'refunds', parent: 'pay', want: 'A folder named "refunds" is already there.' },
+    { name: 'a name taken by a project', called: 'Shop', parent: null, want: 'A project named "Shop" already exists.' },
+    { name: 'a name taken only elsewhere', called: 'refunds', parent: null, want: '' },
+    { name: "a folder's own name", called: 'refunds', parent: 'pay', self: 'refunds', want: '' },
+    { name: 'a name differing by case', called: 'shop', parent: null, want: '' },
+  ];
+  it.each(cases)('$name', ({ called, parent, self, want }) => {
+    expect(folderNameError(folders, called, parent, self)).toBe(want);
   });
 });
 

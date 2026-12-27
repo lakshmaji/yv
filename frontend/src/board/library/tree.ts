@@ -85,6 +85,16 @@ export const folderNames = (folders: readonly Folder[], parentId: string | null)
   new Set(childFolders(folders, parentId).map((f) => f.name));
 
 /**
+ * Why parentId cannot hold another folder called `name`; '' when it can. Two
+ * side by side would have nothing to tell them apart by. `self` is the folder
+ * being renamed or moved there.
+ */
+export function folderNameError(folders: readonly Folder[], name: string, parentId: string | null, self?: string): string {
+  if (!childFolders(folders, parentId).some((f) => f.id !== self && f.name === name)) return '';
+  return parentId === null ? `A project named "${name}" already exists.` : `A folder named "${name}" is already there.`;
+}
+
+/**
  * What copying folder id makes: every folder and board in it under a new id,
  * the top one named as a copy beside the original. Null if it is gone.
  */
