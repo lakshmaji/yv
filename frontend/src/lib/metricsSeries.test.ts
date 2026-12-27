@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  nameSeries,
   foldSeries,
   bucketLabel,
   toChartData,
@@ -30,6 +31,34 @@ describe('pointValue', () => {
   const p = pt(0, 500, 12);
   it('reads memory', () => expect(pointValue(p, 'memory')).toBe(500));
   it('reads cpu', () => expect(pointValue(p, 'cpu')).toBe(12));
+});
+
+describe('nameSeries', () => {
+  const names = new Map([['shop', 'Shop'], ['docs', 'Docs']]);
+  const cases: { name: string; groupBy: 'command' | 'project' | 'group'; series: { key: string; label: string; project?: string }[]; want: string[] }[] = [
+    {
+      name: 'commands with one name take their project',
+      groupBy: 'command',
+      series: [
+        { key: 'shop-up', label: 'Up', project: 'shop' },
+        { key: 'docs-up', label: 'Up', project: 'docs' },
+        { key: 'shop-test', label: 'Test', project: 'shop' },
+      ],
+      want: ['Up · Shop', 'Up · Docs', 'Test'],
+    },
+    {
+      name: 'a removed project is said to be',
+      groupBy: 'command',
+      series: [{ key: 'a', label: 'Up', project: 'gone' }, { key: 'b', label: 'Up', project: 'shop' }],
+      want: ['Up · removed project', 'Up · Shop'],
+    },
+    { name: 'a project series takes its name', groupBy: 'project', series: [{ key: 'docs', label: 'docs' }, { key: 'x', label: 'x' }], want: ['Docs', 'x'] },
+    { name: 'groups keep theirs', groupBy: 'group', series: [{ key: 'web', label: 'web' }], want: ['web'] },
+  ];
+
+  it.each(cases)('$name', ({ groupBy, series, want }) => {
+    expect(nameSeries(series, groupBy, names).map((s) => s.label)).toEqual(want);
+  });
 });
 
 describe('foldSeries', () => {

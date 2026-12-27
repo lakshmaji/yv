@@ -266,6 +266,8 @@ export interface MetricsPoint {
 export interface MetricsSeries {
   key: string;
   label: string;
+  /** The project of a series that is one command. */
+  project?: string;
   points: MetricsPoint[];
   peakRss: number;
   peakCpu: number;
@@ -289,6 +291,7 @@ export interface FrequencyPoint {
 export interface FrequencySeries {
   key: string;
   label: string;
+  project?: string;
   points: FrequencyPoint[];
   total: number;
 }

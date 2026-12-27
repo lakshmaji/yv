@@ -366,8 +366,9 @@ type MetricsPoint struct {
 }
 
 type MetricsSeries struct {
-	Key     string         `json:"key"`   // cmdID / projectID / group name
-	Label   string         `json:"label"` // human-readable
+	Key     string         `json:"key"`               // project+command / projectID / group name
+	Label   string         `json:"label"`             // human-readable
+	Project string         `json:"project,omitempty"` // of a command's series
 	Points  []MetricsPoint `json:"points"`
 	PeakRSS int64          `json:"peakRss"`
 	PeakCPU float64        `json:"peakCpu"`
@@ -391,10 +392,11 @@ type FrequencyPoint struct {
 
 // FrequencySeries is how often one command, project, or group was run over time.
 type FrequencySeries struct {
-	Key    string           `json:"key"`
-	Label  string           `json:"label"`
-	Points []FrequencyPoint `json:"points"`
-	Total  int              `json:"total"`
+	Key     string           `json:"key"`
+	Label   string           `json:"label"`
+	Project string           `json:"project,omitempty"` // of a command's series
+	Points  []FrequencyPoint `json:"points"`
+	Total   int              `json:"total"`
 }
 
 type FrequencyResult struct {

@@ -15,6 +15,7 @@ import {
 } from '../store';
 import { go } from '../wails';
 import { isPanelVisible } from '../lib/dashboardPanels';
+import { nameSeries } from '../lib/metricsSeries';
 import type { MetricGroupBy } from '../types';
 import StatTiles from './dashboard/StatTiles';
 import MemoryBubbleChart from './dashboard/MemoryBubbleChart';
@@ -38,29 +39,16 @@ const RANGE_OPTIONS: { days: number; label: string }[] = [
 export default function DashboardPanel() {
   const enabled = () => appSettings().metricsEnabled;
 
-  // Go groups by project ID, which is a UUID. Swap in the project name so the
-  // legend is readable; an ID with no matching project — a deleted one — falls
-  // back to the raw key.
+  const projectNames = createMemo(() => new Map(projects.map((p) => [p.id, p.name])));
+
   const resolved = createMemo(() => {
     const result = metricsResult();
-    if (!result || result.groupBy !== 'project') return result;
-
-    const names = new Map(projects.map((p) => [p.id, p.name]));
-    return {
-      ...result,
-      series: result.series.map((s) => ({ ...s, label: names.get(s.key) ?? s.label })),
-    };
+    return result && { ...result, series: nameSeries(result.series, result.groupBy, projectNames()) };
   });
 
   const resolvedFrequency = createMemo(() => {
     const result = frequencyResult();
-    if (!result || result.groupBy !== 'project') return result;
-
-    const names = new Map(projects.map((p) => [p.id, p.name]));
-    return {
-      ...result,
-      series: result.series.map((s) => ({ ...s, label: names.get(s.key) ?? s.label })),
-    };
+    return result && { ...result, series: nameSeries(result.series, result.groupBy, projectNames()) };
   });
 
   // Reload whenever a control changes or metrics get switched on. Deliberately

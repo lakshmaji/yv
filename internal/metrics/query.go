@@ -63,7 +63,8 @@ func autoResolution(from, to int64, maxPoints int) int {
 // finest grouping and therefore never loses information.
 //
 // Samples and runs share this so the two charts always agree on what a
-// "series" is.
+// "series" is. A command id names a command only within its project, so the
+// per-command key carries both.
 func groupKey(cmdID, label, project, group, groupBy string) (key, lbl string) {
 	switch groupBy {
 	case "project":
@@ -80,8 +81,20 @@ func groupKey(cmdID, label, project, group, groupBy string) (key, lbl string) {
 		if label == "" {
 			label = cmdID
 		}
+		if project != "" {
+			return project + "\x1f" + cmdID, label
+		}
 		return cmdID, label
 	}
+}
+
+// seriesProject is the project of a series that is one command, so that two of
+// the same name can be told apart.
+func seriesProject(project, groupBy string) string {
+	if groupBy == "project" || groupBy == "group" {
+		return ""
+	}
+	return project
 }
 
 func seriesKey(rec models.SampleRecord, groupBy string) (key, label string) {
@@ -118,6 +131,7 @@ func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resol
 
 	type seriesData struct {
 		label   string
+		project string
 		buckets map[int64]int
 		total   int
 	}
@@ -135,7 +149,7 @@ func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resol
 		key, label := runSeriesKey(rec, req.GroupBy)
 		sd, ok := byKey[key]
 		if !ok {
-			sd = &seriesData{label: label, buckets: make(map[int64]int)}
+			sd = &seriesData{label: label, project: seriesProject(rec.Project, req.GroupBy), buckets: make(map[int64]int)}
 			byKey[key] = sd
 		}
 
@@ -165,7 +179,7 @@ func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resol
 			points = append(points, models.FrequencyPoint{T: slot, Count: sd.buckets[slot]})
 		}
 		out = append(out, models.FrequencySeries{
-			Key: key, Label: sd.label, Points: points, Total: sd.total,
+			Key: key, Label: sd.label, Project: sd.project, Points: points, Total: sd.total,
 		})
 	}
 	return out
@@ -248,6 +262,7 @@ func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int
 	// Stage 1: (series, minute) → summed values.
 	type seriesData struct {
 		label   string
+		project string
 		minutes map[int64]*minuteAgg
 	}
 	byKey := make(map[string]*seriesData)
@@ -264,7 +279,7 @@ func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int
 		key, label := seriesKey(rec, req.GroupBy)
 		sd, ok := byKey[key]
 		if !ok {
-			sd = &seriesData{label: label, minutes: make(map[int64]*minuteAgg)}
+			sd = &seriesData{label: label, project: seriesProject(rec.Project, req.GroupBy), minutes: make(map[int64]*minuteAgg)}
 			byKey[key] = sd
 			order = append(order, key)
 		}
@@ -335,9 +350,10 @@ func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int
 		sort.Slice(slots, func(i, j int) bool { return slots[i] < slots[j] })
 
 		series := models.MetricsSeries{
-			Key:    key,
-			Label:  sd.label,
-			Points: make([]models.MetricsPoint, 0, len(slots)),
+			Key:     key,
+			Label:   sd.label,
+			Project: sd.project,
+			Points:  make([]models.MetricsPoint, 0, len(slots)),
 		}
 		for _, slot := range slots {
 			b := buckets[slot]

@@ -54,11 +54,11 @@ func TestSeriesKey(t *testing.T) {
 		wantKey   string
 		wantLabel string
 	}{
-		{"by command", rec, "command", "c1", "Build"},
+		{"by command", rec, "command", "p1\x1fc1", "Build"},
 		{"by project", rec, "project", "p1", "p1"},
 		{"by group", rec, "group", "Android", "Android"},
-		{"unknown groupBy falls back to command", rec, "bogus", "c1", "Build"},
-		{"empty groupBy falls back to command", rec, "", "c1", "Build"},
+		{"unknown groupBy falls back to command", rec, "bogus", "p1\x1fc1", "Build"},
+		{"empty groupBy falls back to command", rec, "", "p1\x1fc1", "Build"},
 		{
 			name:      "command with no label uses the id",
 			rec:       models.SampleRecord{CmdID: "c2"},
@@ -250,8 +250,22 @@ func TestFold(t *testing.T) {
 		}
 		req := models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "command", CmdIDs: []string{"c2"}}
 		got := Fold(recs, req, 60)
-		if len(got) != 1 || got[0].Key != "c2" {
+		if len(got) != 1 || got[0].Key != "p1\x1fc2" {
 			t.Errorf("want only c2, got %+v", got)
+		}
+	})
+
+	t.Run("the same command id in two projects is two series", func(t *testing.T) {
+		recs := []models.SampleRecord{
+			full(t0, "up", "shop", 100, 1),
+			full(t0, "up", "docs", 300, 1),
+		}
+		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "command"}, 60)
+		if len(got) != 2 || got[0].Project != "docs" || got[1].Project != "shop" {
+			t.Fatalf("got %+v, want one series each for docs and shop", got)
+		}
+		if got[0].Points[0].RSSAvg != 300 || got[1].Points[0].RSSAvg != 100 {
+			t.Errorf("got %+v, want each with its own memory", got)
 		}
 	})
 
@@ -775,7 +789,7 @@ func TestFoldRunFrequency(t *testing.T) {
 		}
 		req := models.MetricsQuery{From: t0, To: t0 + 3600, GroupBy: "command", ProjectID: "p2"}
 		got := FoldRunFrequency(recs, req, 3600)
-		if len(got) != 1 || got[0].Key != "c2" {
+		if len(got) != 1 || got[0].Key != "p2\x1fc2" {
 			t.Errorf("want only c2, got %+v", got)
 		}
 	})
