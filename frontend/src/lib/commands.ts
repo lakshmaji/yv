@@ -56,7 +56,15 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
   let resolveDone: (code: number) => void;
   const donePromise = new Promise<number>(resolve => { resolveDone = resolve; });
   let promiseResolved = false;
-  let mainExited = false;
+  let mainResult: CommandResult | null = null;
+  let postResult: CommandResult | null = null;
+
+  // A command with post-commands is done once both it and they are. Its own
+  // failure is the one reported: Go skips the post-commands when it fails.
+  function settle() {
+    if (!mainResult || (hasPostHooks && !postResult)) return;
+    applyFinalResult(mainResult.exitCode !== 0 || !postResult ? mainResult : postResult);
+  }
 
   function applyFinalResult(result: CommandResult) {
     teardownListeners(cmd.id);
@@ -72,18 +80,18 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
   }
 
   const offDone = runtime.EventsOn('done:' + cmd.id + ':' + runID, (result: CommandResult) => {
-    mainExited = true;
-    applyFinalResult(result);
+    mainResult = result;
+    settle();
   });
 
   let offPostDone: (() => void) | null = null;
   if (hasPostHooks) {
     offPostDone = runtime.EventsOn('post-done:' + cmd.id + ':' + runID, (result: CommandResult) => {
-      if (mainExited) {
-        applyFinalResult(result);
-      } else {
-        if (!promiseResolved) { promiseResolved = true; resolveDone!(result.exitCode); }
-      }
+      postResult = result;
+      if (mainResult) settle();
+      // A command that keeps running, such as a server, is a finished step
+      // once its post-commands are.
+      else if (!promiseResolved) { promiseResolved = true; resolveDone!(result.exitCode); }
     });
   }
 

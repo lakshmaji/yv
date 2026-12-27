@@ -87,6 +87,8 @@ type Runner struct {
 	cmdMetaMu   sync.RWMutex
 	stopped     map[string]bool // cmdIDs the user stopped, cleared when the run ends
 	stoppedMu   sync.Mutex
+	posts       map[string]*postRun // cmdID → its post-commands, while they run
+	postsMu     sync.Mutex
 	runSink     atomic.Pointer[RunSink]
 	wg          sync.WaitGroup // tracks live ExecuteCommand goroutines for clean shutdown
 }
@@ -97,6 +99,7 @@ func NewRunner() *Runner {
 		ptmxWriters: make(map[string]*os.File),
 		cmdMeta:     make(map[string]models.CmdMeta),
 		stopped:     make(map[string]bool),
+		posts:       make(map[string]*postRun),
 	}
 }
 
@@ -183,10 +186,14 @@ func (r *Runner) SendInput(cmdID string, text string) string {
 // StopCommand kills the process group (SIGTERM → SIGKILL after 3s).
 // Using process group (-pgid) ensures child processes spawned by the shell are also terminated.
 func (r *Runner) StopCommand(cmdID string) string {
+	cancelled := r.cancelPost(cmdID)
 	r.processesMu.RLock()
 	c, ok := r.processes[cmdID]
 	r.processesMu.RUnlock()
 	if !ok {
+		if cancelled {
+			return "stopping"
+		}
 		return "not running"
 	}
 
@@ -218,6 +225,8 @@ func (r *Runner) StopAll() {
 		id  string
 		pid int
 	}
+
+	r.cancelAllPosts()
 
 	r.processesMu.RLock()
 	snapshot := make([]entry, 0, len(r.processes))
@@ -270,6 +279,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 		_ = terminateGroup(prior.Process.Pid)
 	}
 	r.processesMu.Unlock()
+	r.cancelPost(cmd.ID)
 
 	workDir := cmd.WorkingDir
 	if workDir == "" {
@@ -351,6 +361,12 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			}
 		}
 
+		// Registered before the main command starts, so a Stop from now on
+		// cancels the post-commands too.
+		postCtx, cancelPost := context.WithCancel(context.Background())
+		defer cancelPost()
+		defer r.trackPost(cmd.ID, cancelPost)()
+
 		// 2. Start main command in a background goroutine (may run forever, e.g. emulator).
 		mainFailed := make(chan struct{}, 1)
 		go func() {
@@ -376,8 +392,6 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 		}()
 
 		// 3. Cancel post-hooks when main fails/stops.
-		postCtx, cancelPost := context.WithCancel(context.Background())
-		defer cancelPost()
 		go func() {
 			select {
 			case <-mainFailed:

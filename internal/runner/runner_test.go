@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"os/exec"
 	"strings"
 	"sync"
@@ -566,4 +567,65 @@ func TestRunShellCommandShowsAPromptWhileItWaits(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the prompt never appeared while the command waited")
 	}
+}
+
+func TestStoppingACommandStopsItsPostCommands(t *testing.T) {
+	env := []models.EnvVar{{Key: "PATH", Value: "/usr/bin:/bin"}}
+	tests := []struct {
+		name string
+		then func(t *testing.T, r *Runner, dir string)
+	}{
+		{name: "by Stop, after the command has exited", then: func(t *testing.T, r *Runner, _ string) {
+			if got := r.StopCommand("c"); got != "stopping" {
+				t.Errorf("StopCommand(c) = %q, want %q", got, "stopping")
+			}
+		}},
+		{name: "by running it again", then: func(t *testing.T, r *Runner, dir string) {
+			r.ExecuteCommand(noWails, models.CommandConfig{ID: "c", Command: "true"}, dir, "run2", env, "p")
+		}},
+		{name: "by StopAll", then: func(_ *testing.T, r *Runner, _ string) { r.StopAll() }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, dir := NewRunner(), t.TempDir()
+			// The first post-command outlasts the command; the second must never start.
+			r.ExecuteCommand(noWails, models.CommandConfig{
+				ID: "c", Command: "true",
+				PostCommands: []models.PostCommand{{Command: "sleep 30"}, {Command: "touch ran"}},
+			}, dir, "run1", env, "p")
+			waitUntil(t, func() bool {
+				r.processesMu.RLock()
+				defer r.processesMu.RUnlock()
+				_, main := r.processes["c"]
+				_, post := r.processes["c:post"]
+				return post && !main
+			})
+
+			tc.then(t, r, dir)
+
+			finished := make(chan struct{})
+			go func() { r.wg.Wait(); close(finished) }()
+			select {
+			case <-finished:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the post-commands were still running")
+			}
+			if _, err := os.Stat(filepath.Join(dir, "ran")); err == nil {
+				t.Error("the next post-command still ran")
+			}
+		})
+	}
+}
+
+// noWails is a nil context: the runner then emits no events.
+var noWails context.Context
+
+func waitUntil(t *testing.T, cond func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if cond() {
+			return
+		}
+	}
+	t.Fatal("condition never met")
 }

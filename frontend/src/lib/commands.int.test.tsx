@@ -12,15 +12,21 @@ const fake = vi.hoisted(() => {
     picked: '/picked',
     picks: 0,
     onRun: (_cmd: string) => {},
+    // Events to send for a run instead of a plain success, in order.
+    script: null as null | [event: 'output' | 'done' | 'post-done', arg: unknown][],
   };
   const App = {
     ExecuteCommand: async (cmd: CommandConfig, dir: string, runID: string, project: string) => {
       state.runs.push({ cmd: cmd.id, dir, project });
       state.onRun(cmd.id);
-      setTimeout(() => listeners.get(`done:${cmd.id}:${runID}`)?.({ exitCode: 0 }), 0);
+      const events = state.script ?? [['done', { exitCode: 0 }]];
+      setTimeout(() => {
+        for (const [event, arg] of events) listeners.get(`${event}:${cmd.id}:${runID}`)?.(arg);
+      }, 0);
       return 'ok';
     },
     CheckPath: async (path: string) => !state.missing.has(path),
+    StopCommand: async () => 'stopping',
     PickFolder: async () => {
       state.picks++;
       return state.picked;
@@ -41,7 +47,7 @@ const fake = vi.hoisted(() => {
   return state;
 });
 
-import { projects, setProjects, setSelectedGroup, setSelectedId } from '../store';
+import { getCmdState, projects, setProjects, setSelectedGroup, setSelectedId } from '../store';
 import { runCommand, runShortcut } from './commands';
 
 const serve: CommandConfig = { id: 'c1', label: 'Serve', command: 'go run .', group: 'api' };
@@ -57,7 +63,7 @@ const fixture = (): Project[] => [
 ];
 
 beforeEach(() => {
-  Object.assign(fake, { runs: [], saved: [], missing: new Set(), picks: 0, onRun: () => {} });
+  Object.assign(fake, { runs: [], saved: [], missing: new Set(), picks: 0, onRun: () => {}, script: null });
   setProjects(fixture());
   setSelectedId('p');
   setSelectedGroup('All');
@@ -102,5 +108,46 @@ describe('a missing folder', () => {
     await runCommand({ ...serve, workingDir: '/own' }, 'p');
     expect(fake.picks).toBe(0);
     expect(fake.runs).toEqual([{ cmd: 'c1', dir: '/own', project: 'p' }]);
+  });
+});
+
+describe('a command with post-commands', () => {
+  const hooked = { ...serve, id: 'h', postCommands: [{ command: 'notify' }] };
+  const cases: { name: string; script: NonNullable<typeof fake.script>; lines: string[]; exitCode: number | null; running: boolean; step: number }[] = [
+    {
+      // Its own exit used to drop the listeners, losing this output.
+      name: 'keeps their output after it has exited',
+      script: [['done', { exitCode: 0 }], ['output', 'notified'], ['post-done', { exitCode: 0 }]],
+      lines: ['notified'], exitCode: 0, running: false, step: 0,
+    },
+    {
+      name: 'fails when they do',
+      script: [['done', { exitCode: 0 }], ['post-done', { exitCode: 1 }]],
+      lines: [], exitCode: 1, running: false, step: 1,
+    },
+    {
+      name: 'reports its own failure over the post-commands being skipped',
+      script: [['done', { exitCode: 2 }], ['post-done', { exitCode: -1 }]],
+      lines: [], exitCode: 2, running: false, step: 2,
+    },
+    {
+      name: 'counts as a finished step once they pass, while it keeps running',
+      script: [['post-done', { exitCode: 0 }]],
+      lines: [], exitCode: null, running: true, step: 0,
+    },
+    {
+      name: 'is still running until they finish',
+      script: [['done', { exitCode: 0 }]],
+      lines: [], exitCode: null, running: true, step: -1,
+    },
+  ];
+  it.each(cases)('$name', async ({ script, lines, exitCode, running, step }) => {
+    fake.script = script;
+    let settled = -1;
+    void runCommand(hooked, 'p').then((code) => { settled = code; });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const s = getCmdState('h');
+    expect({ lines: s.lines, exitCode: s.exitCode, running: s.running, step: settled })
+      .toEqual({ lines, exitCode, running, step });
   });
 });
