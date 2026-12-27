@@ -194,6 +194,15 @@ describe('a missing folder', () => {
     expect(getCmdState(c1)).toMatchObject({ running: false, exitCode: null, collapsed: true });
   });
 
+  // Cleared in the project's settings, or imported without one: the command ran
+  // wherever the app itself was started from.
+  it('is asked for when the project has no folder at all', async () => {
+    setProjects(fixture().map((p) => (p.id === 'p' ? { ...p, workingDir: '', groupPaths: {} } : p)));
+    await runCommand(serve, 'p');
+    expect(fake.runs).toEqual([{ cmd: 'c1', dir: '/picked', project: 'p' }]);
+    expect((fake.saved[0] as Project[])[0].workingDir).toBe('/picked');
+  });
+
   it('is not asked for when the command has its own folder', async () => {
     fake.missing.add('/shop/api');
     await runCommand({ ...serve, workingDir: '/own' }, 'p');

@@ -105,8 +105,8 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
   try {
     let workingDir = runDir(proj, cmd);
     // A command with its own folder runs there; there is no project folder to
-    // ask about.
-    if (!cmd.workingDir && !(await go.CheckPath(workingDir))) {
+    // ask about. None at all is missing too: Go would run it in the app's own.
+    if (!cmd.workingDir && (!workingDir || !(await go.CheckPath(workingDir)))) {
       const picked = await go.PickFolder();
       if (!picked) {
         // Nothing ran, so the row is not marked as failed.
