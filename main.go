@@ -11,7 +11,6 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"yv/internal/logger"
 )
 
@@ -91,15 +90,8 @@ func main() {
 				return false
 			}
 
-			result, err := wailsRuntime.MessageDialog(ctx, wailsRuntime.MessageDialogOptions{
-				Type:          wailsRuntime.QuestionDialog,
-				Title:         "Quit yv?",
-				Message:       fmt.Sprintf("%d command(s) are still running. Kill all and quit?", len(running)),
-				Buttons:       []string{"Quit", "Cancel"},
-				DefaultButton: "Cancel",
-				CancelButton:  "Cancel",
-			})
-			if err != nil || result != "Quit" {
+			message := fmt.Sprintf("%d command(s) are still running. Kill all and quit?", len(running))
+			if !confirm(ctx, "Quit yv?", message, "Quit") {
 				return true
 			}
 

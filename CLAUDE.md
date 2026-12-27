@@ -287,6 +287,9 @@ namespace. A new bound type needs an alias there and a mirror in
 - **`window.alert` and `confirm` show nothing on macOS**: Wails implements no
   dialog panel for its webview, so alert returns at once and confirm returns
   false. Messages go through `notify()` (`lib/notify.ts`).
+- **Native dialogs from Go show your buttons on macOS only.** Windows and Linux
+  draw Yes and No and answer `"Yes"`/`"No"`; waiting for `"Quit"` meant the app
+  could not be quit while commands ran. Ask through `confirm` (`app_confirm.go`).
 - CSS keyframes are cancelled by `prefers-reduced-motion` and the `.no-motion`
   class. **WAAPI / script animations are not** — `Drone.tsx` and `Splash.tsx`
   check both by hand, including a `matchMedia` listener since the OS setting can

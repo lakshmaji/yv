@@ -116,15 +116,8 @@ func (a *App) RestartToUpdate() string {
 	// Running commands are the user's work, and an update is not a reason to
 	// lose it silently. The same dialog quit uses, for the same reason.
 	if running := a.GetRunningCommands(); len(running) > 0 {
-		answer, err := wailsRuntime.MessageDialog(a.getCtx(), wailsRuntime.MessageDialogOptions{
-			Type:          wailsRuntime.QuestionDialog,
-			Title:         "Restart to update?",
-			Message:       fmt.Sprintf("%d command(s) are still running. They will be stopped.", len(running)),
-			Buttons:       []string{"Restart", "Cancel"},
-			DefaultButton: "Cancel",
-			CancelButton:  "Cancel",
-		})
-		if err != nil || answer != "Restart" {
+		message := fmt.Sprintf("%d command(s) are still running. Stop them and restart?", len(running))
+		if !confirm(a.getCtx(), "Restart to update?", message, "Restart") {
 			s.mu.Lock()
 			s.applying = false
 			s.mu.Unlock()
