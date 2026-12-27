@@ -193,7 +193,7 @@ Send arbitrary files — 500 MB per file, 1 GB total per transfer, and 64 files 
 
 ## Projects and commands
 
-Organise your shell commands into projects. Each project has a folder path and a list of commands. Commands are further grouped (e.g. Android, iOS, Backend) — the middle column lets you filter by group.
+Organise your shell commands into projects. Each project has a folder path and a list of commands. Commands are further grouped (e.g. Android, iOS, Backend) — the middle column lets you filter by group. Double-click a group (or its ✎) to rename it; its commands and folder go with it.
 
 Click **Run** on any command. Output streams live into a collapsible inline terminal per row.
 

@@ -7,7 +7,9 @@ import {
   selectedProject,
 } from '../store';
 import { go } from '../wails';
-import { deleteGroup } from '../lib/projectEdits';
+import { deleteGroup, renameGroup } from '../lib/projectEdits';
+import { groupNameError } from '../lib/groupName';
+import RenameField from './RenameField';
 import { groupDeletionQuestion } from '../lib/groupDeletion';
 import InlineConfirm from './InlineConfirm';
 import { notify } from '../lib/notify';
@@ -51,6 +53,23 @@ export default function GroupsPanel(props: GroupsPanelProps) {
     return true;
   }
 
+  // Kept with its project too: a name can be a group in another.
+  const [renaming, setRenaming] = createSignal<{ project: string; group: string } | null>(null);
+  const isRenaming = (g: string) => renaming()?.project === selectedProject()?.id && renaming()?.group === g;
+  function startRename(group: string): void {
+    const proj = selectedProject();
+    if (proj && group !== 'All' && !groupsCollapsed()) setRenaming({ project: proj.id, group });
+  }
+
+  async function handleRename(from: string, to: string | null): Promise<void> {
+    const proj = selectedProject();
+    setRenaming(null);
+    if (!proj || !to) return;
+    const problem = groupNameError(proj, to);
+    if (problem) return notify(problem);
+    if ((await renameGroup(proj.id, from, to)) && selectedGroup() === from) setSelectedGroup(to);
+  }
+
   async function handleDeleteGroup(name: string): Promise<void> {
     const proj = selectedProject();
     if (!proj) return;
@@ -68,17 +87,11 @@ export default function GroupsPanel(props: GroupsPanelProps) {
 
   async function handleAddGroup(): Promise<void> {
     const name = groupName().trim();
-    if (!name) {
-      setNameError('Enter a group name.');
-      return;
-    }
-    if (name === 'All') {
-      setNameError('"All" already lists every command.');
-      return;
-    }
     const proj = selectedProject();
-    if (proj && (proj.groups || []).includes(name)) {
-      setNameError(`A group named "${name}" already exists.`);
+    if (!proj) return;
+    const problem = groupNameError(proj, name);
+    if (problem) {
+      setNameError(problem);
       return;
     }
     const ok = await addGroup(name);
@@ -124,11 +137,19 @@ export default function GroupsPanel(props: GroupsPanelProps) {
               }}
               title={g}
               onClick={() => setSelectedGroup(g)}
+              onDblClick={() => startRename(g)}
             >
               <span class="group-avatar">{g.slice(0, 2).toUpperCase()}</span>
               <span class="group-dot" />
-              <span class="group-name">{g}</span>
-              <Show when={g !== 'All'}>
+              <Show when={isRenaming(g)} fallback={<span class="group-name">{g}</span>}>
+                <RenameField class="group-rename-input" name={g} label="New group name" onDone={(to) => void handleRename(g, to)} />
+              </Show>
+              <Show when={g !== 'All' && !isRenaming(g)}>
+                <button
+                  class="group-rename-btn"
+                  title={`Rename group "${g}"`}
+                  onClick={(e) => { e.stopPropagation(); startRename(g); }}
+                >✎</button>
                 <button
                   class="group-delete-btn"
                   title={`Delete group "${g}"`}

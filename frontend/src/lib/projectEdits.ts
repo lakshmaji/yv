@@ -53,6 +53,21 @@ export function setProjectDir(projectId: string, dir: string): Promise<boolean> 
   });
 }
 
+/** Renames a group on the list, on its commands and on its folder. */
+export function renameGroup(projectId: string, from: string, to: string): Promise<boolean> {
+  return editProject(projectId, (p) => {
+    p.groups = (p.groups ?? []).map((g) => (g === from ? to : g));
+    for (const c of p.commands) {
+      if (c.group === from) c.group = to;
+    }
+    const path = p.groupPaths?.[from];
+    if (p.groupPaths && path !== undefined) {
+      delete p.groupPaths[from];
+      p.groupPaths[to] = path;
+    }
+  });
+}
+
 /** Removes a group; its commands stay, ungrouped, and its folder is forgotten. */
 export function deleteGroup(projectId: string, group: string): Promise<boolean> {
   return editProject(projectId, (p) => {

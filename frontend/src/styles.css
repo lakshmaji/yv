@@ -416,7 +416,8 @@
     #groups-panel.collapsed .groups-label { display: none; }
     #groups-panel.collapsed .group-name { display: none; }
     #groups-panel.collapsed .group-dot { display: none; }
-    #groups-panel.collapsed .group-delete-btn { display: none !important; }
+    #groups-panel.collapsed .group-delete-btn,
+    #groups-panel.collapsed .group-rename-btn { display: none !important; }
     #groups-panel.collapsed .group-avatar { display: flex; }
     #groups-panel.collapsed .group-item {
       padding: 7px 8px;
@@ -651,6 +652,21 @@
     }
     .group-item:hover .group-delete-btn { display: block; }
     .group-delete-btn:hover { color: var(--red, #e05252); }
+    .group-rename-btn {
+      display: none;
+      position: absolute;
+      right: 24px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 11px;
+      padding: 2px 4px;
+      line-height: 1;
+    }
+    .group-item:hover .group-rename-btn { display: block; }
+    .group-rename-btn:hover { color: var(--text); }
+    .group-rename-input { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; padding: 1px 6px; font: inherit; }
     .group-item.active {
       background: var(--card);
       border-left-color: var(--accent);

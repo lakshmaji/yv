@@ -199,6 +199,40 @@ describe('groups', () => {
     expect(go.saved).toEqual([]);
   });
 
+  const groupNames = () => [...document.querySelectorAll('.group-name')].map((el) => el.textContent);
+  const rename = (from: string, to: string, key = 'Enter') => {
+    fireEvent.dblClick(screen.getByTitle(from));
+    const input = screen.getByLabelText<HTMLInputElement>('New group name');
+    fireEvent.input(input, { target: { value: to } });
+    fireEvent.keyDown(input, { key });
+  };
+
+  it('are renamed on their commands and their folder, and stay selected', async () => {
+    setSelectedGroup('web');
+    app();
+    rename('web', 'frontend');
+    await saves(1);
+    const [p] = lastSaved();
+    expect(p.groups).toEqual(['api', 'frontend']);
+    expect(p.groupPaths).toEqual({ frontend: '/shop/web' });
+    expect(p.commands.map((c) => c.group)).toEqual(['api', 'frontend']);
+    await vi.waitFor(() => expect(groupNames()).toEqual(['All', 'api', 'frontend']));
+    expect(document.getElementById('project-path')?.textContent).toBe('/shop/web');
+  });
+
+  it.each([
+    { name: 'keep their name on Escape', to: 'frontend', key: 'Escape', says: undefined },
+    { name: 'cannot take another group\'s name', to: 'api', key: 'Enter', says: 'A group named "api" already exists.' },
+    { name: 'cannot be renamed "All"', to: 'All', key: 'Enter', says: '"All" already lists every command.' },
+  ])('$name', ({ to, key, says }) => {
+    app();
+    rename('web', to, key);
+    expect(screen.queryByLabelText('New group name')).toBeNull();
+    expect(groupNames()).toEqual(['All', 'api', 'web']);
+    expect(notice()).toBe(says);
+    expect(go.saved).toEqual([]);
+  });
+
   it('can be given their own folder', async () => {
     setSelectedGroup('api');
     app();
