@@ -189,15 +189,17 @@ export default function App() {
     });
     // ⌘, and ⌘D are native menu accelerators — macOS swallows them before they
     // reach the webview, so they arrive only as these events.
+    // Not over a dialog: drawn over an editor, Escape would then ask about
+    // discarding in the one underneath, out of sight.
     unsubSettings = runtime.EventsOn('open-settings', () => {
-      setSettingsModalOpen(true);
+      if (!anyModalOpen()) setSettingsModalOpen(true);
     });
     unsubDashboard = runtime.EventsOn('open-dashboard', () => {
       setAppMode('commands');
       setActiveView('dashboard');
     });
     unsubScan = runtime.EventsOn('open-scan', () => {
-      setScanModalOpen(true);
+      if (!anyModalOpen()) setScanModalOpen(true);
     });
     // Go is holding the quit until what only this webview holds is saved.
     unsubFlush = runtime.EventsOn('app:flush', () => void flushBeforeQuit().then(() => go.FlushDone()));
