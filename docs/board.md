@@ -315,6 +315,9 @@ anything inside it. A relation's transforms run when a packet crosses it.
 | `skip` | | Ends this visit without calling anything further. |
 | `log` | `message` | Adds a line to the frame log. |
 
+On a relation, `route`, `fanOut`, `enqueue`, `respond` and `cacheLookup`'s
+`respondOnHit` do nothing: they decide what an element does next.
+
 Randomness (`hitRate`, `probability`, `weights`, `jitter`) is drawn from the
 workflow's seed, so a replay is reproducible.
 

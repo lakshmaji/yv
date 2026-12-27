@@ -6,7 +6,7 @@ import type { OpName, Transform, TransformOp } from '../../types';
 import { newId } from '../model/ids';
 import { MAX_FIELD, MAX_SCRIPT } from '../model/limits';
 import { scopeKey, type Scope } from '../model/scope';
-import { OP_NAMES } from '../transform/names';
+import { BOX_OPS, OP_NAMES } from '../transform/names';
 import { transformsAt } from '../transform/resolve';
 import { useBoard } from './context';
 import JsonField from './JsonField';
@@ -44,6 +44,7 @@ export default function TransformEditor(p: { scope: Scope; title?: string }) {
       title={p.title}
       dataScope={scopeKey(p.scope)}
       coalescePrefix={`tf:${scopeKey(p.scope)}`}
+      onRelation={p.scope.kind === 'relation'}
       newId={() => newId('transform', s.board() ? s.transformIds(s.board()!) : undefined)}
       onChange={(next, coalesce) => s.edit({ type: 'setTransforms', scope: p.scope, transforms: next }, coalesce)}
     />
@@ -62,6 +63,7 @@ export function TransformList(p: {
   title?: string;
   dataScope?: string;
   coalescePrefix?: string;
+  onRelation?: boolean;
 }) {
   const list = () => p.list;
   const key = (id: string, field: string) => `${p.coalescePrefix ?? 'tf'}:${id}:${field}`;
@@ -133,7 +135,10 @@ export function TransformList(p: {
                       updateOps(i, ops);
                     }}
                   >
-                    {OP_NAMES.map((n) => <option value={n}>{n}</option>)}
+                    {OP_NAMES.map((n) => {
+                      const off = p.onRelation && BOX_OPS.has(n);
+                      return <option value={n} disabled={off}>{off ? `${n} (on a box)` : n}</option>;
+                    })}
                   </select>
                   <button
                     class="icon-btn danger"

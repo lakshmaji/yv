@@ -13,6 +13,9 @@ const opSet: Record<OpName, true> = {
 
 export const OP_NAMES = Object.keys(opSet) as OpName[];
 
+/** Ops that decide what a box does next. On a relation they do nothing. */
+export const BOX_OPS: ReadonlySet<OpName> = new Set(['route', 'fanOut', 'enqueue', 'respond']);
+
 export function isOpName(s: string): s is OpName {
   return Object.prototype.hasOwnProperty.call(opSet, s);
 }

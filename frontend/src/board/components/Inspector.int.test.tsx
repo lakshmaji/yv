@@ -76,6 +76,21 @@ describe('a transform with no ops and no script', () => {
   });
 });
 
+// A connection honours only what happens to a packet on its way, so these did
+// nothing there, without a word.
+describe('the ops on offer', () => {
+  it.each<{ kind: 'element' | 'relation'; id: string; off: string[] }>([
+    { kind: 'element', id: 'customer', off: [] },
+    { kind: 'relation', id: 'r-customer-dns', off: ['route', 'fanOut', 'enqueue', 'respond'] },
+  ])('on a selected $kind leave out $off', async ({ kind, id, off }) => {
+    store.setSelection({ kind, id });
+    const inspector = await waitFor(() => document.querySelector('.inspector') as HTMLElement);
+    fireEvent.click(within(inspector).getByRole('button', { name: '+ Add' }));
+    const disabled = [...inspector.querySelectorAll<HTMLOptionElement>('.op select option:disabled')];
+    expect(disabled.map((o) => o.value)).toEqual(off);
+  });
+});
+
 describe('a JSON field', () => {
   const object = (keys: number) => Object.fromEntries(Array.from({ length: keys }, (_, i) => [`k${i}`, i]));
   const cases: { name: string; props: Record<string, unknown> | undefined; rows: number }[] = [
