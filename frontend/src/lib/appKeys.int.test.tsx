@@ -102,13 +102,15 @@ describe('the app shortcuts', () => {
 // not land on a dialog it has no signal for, such as a share's connect code.
 describe('whether anything is stacked over the app', () => {
   it.each([
-    { name: 'nothing is', dom: '', mode: 'commands' as const, is: false },
-    { name: 'a share or discovery dialog is', dom: dialog, mode: 'commands' as const, is: true },
-    { name: 'a dialog on the board being shown is', dom: onTheBoard, mode: 'board' as const, is: true },
-    { name: 'a dialog on the hidden board is not', dom: onTheBoard, mode: 'commands' as const, is: false },
-  ])('$name', ({ dom, mode, is }) => {
+    { name: 'nothing is', dom: '', mode: 'commands' as const, search: false, is: false },
+    { name: 'a share or discovery dialog is', dom: dialog, mode: 'commands' as const, search: false, is: true },
+    { name: 'a dialog on the board being shown is', dom: onTheBoard, mode: 'board' as const, search: false, is: true },
+    { name: 'a dialog on the hidden board is not', dom: onTheBoard, mode: 'commands' as const, search: false, is: false },
+    { name: 'the ⌘K search is', dom: '', mode: 'commands' as const, search: true, is: true },
+  ])('$name', ({ dom, mode, search, is }) => {
     document.body.innerHTML = dom;
     setAppMode(mode);
+    setSpotlightOpen(search);
     expect(anyModalOpen()).toBe(is);
   });
 });

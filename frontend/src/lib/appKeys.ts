@@ -14,14 +14,14 @@ import { dismissNotice, notice } from './notify';
 
 /**
  * Whether anything is stacked over the app. Two callers ask: Escape, deciding
- * whether it should un-maximize a terminal or close a dialog, and the
- * background scan, deciding whether it may open its dialog unprompted. The
- * discovery and board dialogs have no signal here and are found on screen.
+ * whether it should un-maximize a terminal, and the background scan, deciding
+ * whether it may open its dialog unprompted. The discovery and board dialogs
+ * have no signal here and are found on screen.
  */
 export function anyModalOpen(): boolean {
   return !!(editingCmd() || previewingCmd() || editingShortcut() || settingsProjectId() || envModalOpen() ||
     settingsModalOpen() || shortcutsModalOpen() || aboutModalOpen() ||
-    updateModalOpen() || scanModalOpen()) || dialogShowing();
+    updateModalOpen() || scanModalOpen() || spotlightOpen()) || dialogShowing();
 }
 
 /** A dialog in view. The board stays mounted while hidden, so its dialogs
