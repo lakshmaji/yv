@@ -124,8 +124,9 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
 
     // Timed from here, not from the folder picker.
     updateCmdState(key, { startedAt: Date.now() });
+    // Go prefers the command's own folder, so the resolved one goes there too.
     // proj.id lets Go apply the project's active environment variables.
-    await go.ExecuteCommand(cmd as any, workingDir, runID, proj.id);
+    await go.ExecuteCommand({ ...cmd, workingDir } as any, workingDir, runID, proj.id);
   } catch (err) {
     output.flush();
     updateCmdState(key, s => ({

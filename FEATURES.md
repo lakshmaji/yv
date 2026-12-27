@@ -266,7 +266,7 @@ Each command can have:
 - **Description** — notes in markdown. `⌘B` and `⌘I`, like the buttons above the field, make the selection bold or italic, and take it off again
 - **Command** — one line or several; the first line that fails ends the run
 - **Group** — which column it lives in
-- **Working directory** — overrides the project path (also settable per group)
+- **Working directory** — overrides the project path (also settable per group); a relative one, such as `web`, is inside the project's folder
 - **Pre-hooks** — shell commands that run before the main command (e.g. `direnv exec .`); one that exits non-zero stops the run
 - **Post-commands** — run one after another once the command has started, alongside it (to seed a server, say), each with a timeout; skipped if it fails or is stopped
 - **Interactive mode** — reveals a stdin field while the command is running; Enter sends text, Ctrl+C sends interrupt, Ctrl+D sends EOF

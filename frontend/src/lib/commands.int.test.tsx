@@ -21,7 +21,8 @@ const fake = vi.hoisted(() => {
   };
   const App = {
     ExecuteCommand: async (cmd: CommandConfig, dir: string, runID: string, project: string) => {
-      state.runs.push({ cmd: cmd.id, dir, project });
+      // Go runs a command in its own folder when it has one.
+      state.runs.push({ cmd: cmd.id, dir: cmd.workingDir || dir, project });
       state.onRun(cmd.id);
       const events = state.script ?? [['done', { exitCode: 0 }]];
       // Go names events by project and command (runner.Key).
@@ -208,6 +209,19 @@ describe('a missing folder', () => {
     await runCommand({ ...serve, workingDir: '/own' }, 'p');
     expect(fake.picks).toBe(0);
     expect(fake.runs).toEqual([{ cmd: 'c1', dir: '/own', project: 'p' }]);
+  });
+});
+
+describe('a relative folder', () => {
+  // It ran in that folder under wherever the app was started from.
+  it.each<{ name: string; own?: string; group: string; want: string }>([
+    { name: 'of the command is inside the project\'s', own: 'tools', group: 'web', want: '/shop/tools' },
+    { name: 'of the group is too', group: 'docs', want: '/shop/docs' },
+  ])('$name', async ({ own, group, want }) => {
+    setProjects(fixture().map((p) => (p.id === 'p' ? { ...p, groupPaths: { docs: 'docs' } } : p)));
+    await runCommand({ ...serve, group, workingDir: own }, 'p');
+    expect(fake.runs).toEqual([{ cmd: 'c1', dir: want, project: 'p' }]);
+    expect(fake.picks).toBe(0);
   });
 });
 
