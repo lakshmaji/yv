@@ -11,9 +11,9 @@ import {
   setSearchQuery, setSidebarCollapsed, setSpotlightOpen, sidebarCollapsed, spotlightOpen, searchQuery,
   setIncomingShare, aboutModalOpen, setAboutModalOpen, setUpdateModalOpen, updateModalOpen,
   setEditingShortcut, setEnvModalOpen, setPreviewingCmd, setScanModalOpen, setSettingsModalOpen, setSettingsProjectId,
-  setActiveView,
+  setActiveView, activeView,
 } from '../store';
-import { anyModalOpen, appKeydown } from './appKeys';
+import { anyModalOpen, appKeydown, openDashboard } from './appKeys';
 import { dismissNotice, notice, notify } from './notify';
 import { offerFind } from './viewFind';
 
@@ -212,5 +212,24 @@ describe('whether anything is stacked over the app', () => {
     setAppMode(mode);
     setSpotlightOpen(search);
     expect(anyModalOpen()).toBe(is);
+  });
+});
+
+describe('⌘D, which the app menu sends', () => {
+  // Leaving a view unmounts it, and a discovery dialog holds the files picked
+  // to share.
+  const cases: { name: string; before?: () => void; dom?: string; want: string }[] = [
+    { name: 'shows the dashboard', want: 'commands dashboard' },
+    { name: 'shows it from the board', before: () => setAppMode('board'), want: 'commands dashboard' },
+    { name: 'leaves a dialog of the view in place', dom: behindTheBoard, want: 'commands discovery' },
+    { name: 'even one waiting behind the board', before: () => setAppMode('board'), dom: behindTheBoard, want: 'board discovery' },
+    { name: 'moves nothing under an editor', before: () => setEditingCmd('c1'), want: 'commands discovery' },
+  ];
+  it.each(cases)('$name', ({ before, dom, want }) => {
+    setActiveView('discovery');
+    before?.();
+    document.body.innerHTML = dom ?? '';
+    openDashboard();
+    expect(`${appMode()} ${activeView()}`).toBe(want);
   });
 });

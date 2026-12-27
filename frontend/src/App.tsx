@@ -9,8 +9,8 @@ import {
   setShortcutsModalOpen,
   setAboutModalOpen,
   setUpdateModalOpen, setUpdateState,
-  activeView, setActiveView,
-  appMode, setAppMode,
+  activeView,
+  appMode,
   setSettingsModalOpen, loadAppSettings,
   setScanModalOpen, setScanHits,
   splashDone,
@@ -18,7 +18,7 @@ import {
   incomingShare,
 } from './store';
 import { go, runtime } from './wails';
-import { anyModalOpen, appKeydown } from './lib/appKeys';
+import { anyModalOpen, appKeydown, openDashboard } from './lib/appKeys';
 import { keepAProjectSelected } from './lib/keepSelection';
 import { loadStoredProjects } from './lib/loadProjects';
 import Sidebar from './components/Sidebar';
@@ -194,10 +194,7 @@ export default function App() {
     unsubSettings = runtime.EventsOn('open-settings', () => {
       if (!anyModalOpen()) setSettingsModalOpen(true);
     });
-    unsubDashboard = runtime.EventsOn('open-dashboard', () => {
-      setAppMode('commands');
-      setActiveView('dashboard');
-    });
+    unsubDashboard = runtime.EventsOn('open-dashboard', openDashboard);
     unsubScan = runtime.EventsOn('open-scan', () => {
       if (!anyModalOpen()) setScanModalOpen(true);
     });

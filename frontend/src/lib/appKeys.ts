@@ -2,7 +2,7 @@
 // each binding can be tested without the whole app around it.
 import {
   aboutModalOpen, activeView, appMode, editingCmd, editingShortcut, envModalOpen, maximizedCmd, previewingCmd,
-  scanModalOpen, setAboutModalOpen, setAppMode, setEditingCmd, setEditingShortcut, setEnvModalOpen,
+  scanModalOpen, setAboutModalOpen, setActiveView, setAppMode, setEditingCmd, setEditingShortcut, setEnvModalOpen,
   setMaximizedCmd, setPreviewingCmd, setScanModalOpen, setSearchQuery, setSettingsModalOpen,
   setSettingsProjectId, setShortcutsModalOpen, setSidebarCollapsed, setSpotlightOpen,
   setUpdateModalOpen, settingsModalOpen, settingsProjectId, shortcutsModalOpen, sidebarCollapsed,
@@ -17,14 +17,22 @@ import { pressSave } from './saveDialog';
 import { findInView } from './viewFind';
 
 /**
- * Whether anything is stacked over the app. Two callers ask: Escape, deciding
- * whether it should un-maximize a terminal, and the background scan, deciding
- * whether it may open its dialog unprompted. The discovery and board dialogs
- * have no signal here and are found on screen.
+ * Whether anything is stacked over the app. Escape asks before it un-maximizes a
+ * terminal, the background scan before it opens its dialog unprompted, and the
+ * app menu before it opens another. The discovery and board dialogs have no
+ * signal here and are found on screen.
  */
 export function anyModalOpen(): boolean {
   return workDialogOpen() || shortcutsModalOpen() || aboutModalOpen() || updateModalOpen() || spotlightOpen() ||
     dialogShowing();
+}
+
+/** ⌘D, which the app menu sends. Not over a dialog: leaving the view unmounts
+ *  what it has open, the files picked to share included. */
+export function openDashboard(): void {
+  if (anyModalOpen() || dialogShowing('commands')) return;
+  setAppMode('commands');
+  setActiveView('dashboard');
 }
 
 /** The app's dialogs other than the information ones: the editors, a
