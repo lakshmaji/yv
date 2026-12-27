@@ -1249,6 +1249,8 @@
       margin-bottom: 2px;
     }
 
+    /* A dialog that takes the focus itself, not one of its controls. */
+    .modal-box:focus { outline: none; }
     .modal-box input {
       background: var(--card);
       border: 1px solid var(--border);

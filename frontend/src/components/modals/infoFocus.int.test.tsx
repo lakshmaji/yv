@@ -13,12 +13,14 @@ vi.hoisted(() => {
 
 import {
   incomingConnect, incomingShare, setAboutModalOpen, setIncomingConnect, setIncomingShare, setShortcutsModalOpen,
-  setIncomingError, setIncomingResult, setUpdateModalOpen,
+  setIncomingError, setIncomingResult, setScanModalOpen, setSettingsModalOpen, setUpdateModalOpen,
 } from '../../store';
 import AboutModal from './AboutModal';
 import IncomingConnectModal from './IncomingConnectModal';
 import IncomingShareModal from './IncomingShareModal';
 import KeyboardShortcutsModal from './KeyboardShortcutsModal';
+import ScanModal from './ScanModal';
+import SettingsModal from './SettingsModal';
 import UpdateModal from './UpdateModal';
 
 afterEach(() => {
@@ -26,6 +28,8 @@ afterEach(() => {
   setShortcutsModalOpen(false);
   setAboutModalOpen(false);
   setUpdateModalOpen(false);
+  setSettingsModalOpen(false);
+  setScanModalOpen(false);
   setIncomingShare(null);
   setIncomingConnect(null);
   setIncomingResult(null);
@@ -163,6 +167,24 @@ describe('a device\u2019s prompt', () => {
     expect(screen.getByRole('button', { name: button })).toBeTruthy();
     expect(document.activeElement).not.toBe(behind);
     share.hide();
+    expect(document.activeElement).toBe(behind);
+  });
+});
+
+// The menu opens Settings over whatever is in use, and a background scan opens
+// the import dialog on its own: typing must stop reaching the field behind.
+describe('the settings and scan dialogs', () => {
+  it.each([
+    { name: 'settings', Dialog: SettingsModal, open: setSettingsModalOpen, box: '.settings-modal' },
+    { name: 'a scan', Dialog: ScanModal, open: setScanModalOpen, box: '.scan-modal' },
+  ])('$name takes the focus, and gives it back', async ({ Dialog, open, box }) => {
+    render(() => <><input aria-label="behind" /><Dialog /></>);
+    const behind = screen.getByLabelText('behind');
+    behind.focus();
+    open(true);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(document.querySelector(box));
+    open(false);
     expect(document.activeElement).toBe(behind);
   });
 });

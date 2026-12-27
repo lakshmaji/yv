@@ -5,6 +5,7 @@ import {
 import { stopRemoved } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { shortenPath, countOf } from '../../lib/utils';
+import { takeFocus } from '../../lib/takeFocus';
 import { commandName } from '../../lib/commandName';
 import { defaultSelection, needsDecision, onePerProject, ordered, runsElsewhere, sameProject, toggled, usable } from '../../lib/scanList';
 import type { ImportRecord, ScanHit } from '../../types';
@@ -163,7 +164,7 @@ export default function ScanModal() {
   return (
     <Show when={scanModalOpen()}>
       <div class="modal-overlay" onClick={(e) => e.target === e.currentTarget && close()}>
-        <div class="modal-box scan-modal">
+        <div class="modal-box scan-modal" tabindex="-1" ref={takeFocus}>
           <div class="modal-title">{title()}</div>
           <Show when={prompted() && root()}>
             <div class="scan-subtitle">in {root()}</div>

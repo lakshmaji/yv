@@ -7,6 +7,7 @@ import { PANELS, togglePanel } from '../../lib/dashboardPanels';
 import { addClips, clipDir, clipLabel, playClip } from '../../lib/audio';
 import { DRONE_VARIANTS, variantById } from '../../lib/drone';
 import { formatBytes, shortenPath } from '../../lib/utils';
+import { takeFocus } from '../../lib/takeFocus';
 import type { AppSettings, MetricsStorageInfo, PanelId } from '../../types';
 
 // The useful range spans three orders of magnitude and every value in it is
@@ -393,7 +394,7 @@ export default function SettingsModal() {
   return (
     <Show when={settingsModalOpen()}>
       <div class="modal-overlay" onClick={handleOverlayClick}>
-        <div class="modal-box settings-modal">
+        <div class="modal-box settings-modal" tabindex="-1" ref={takeFocus}>
           <div class="modal-title">Settings</div>
 
           <div class="settings-section">
