@@ -10,6 +10,7 @@ import { hasChildren } from '../model/hierarchy';
 import { boxColors, longHex } from '../render/boxColors';
 import { useBoard } from './context';
 import { pickerSession } from './pickerSession';
+import StyleShell from './StyleShell';
 
 /** Light fills read on both themes; the card's text turns dark on them. */
 export const FILLS = ['#ffc9c9', '#b2f2bb', '#a5d8ff', '#ffec99', '#d0bfff', '#1c2a3a'] as const;
@@ -80,14 +81,7 @@ export default function StylePanel() {
 
   return (
     <Show when={el()}>
-      <div
-        class="style-panel"
-        role="dialog"
-        aria-label="Box colours"
-        // Its own surface: a press here must not pan or deselect.
-        onPointerDown={(e) => e.stopPropagation()}
-        onWheel={(e) => e.stopPropagation()}
-      >
+      <StyleShell label="Box colours">
         {row('stroke', 'Stroke', STROKES)}
         {/* Icons take no fill, so in icon style there is no background to pick. */}
         <Show when={s.board()?.nodeStyle !== 'icon'} fallback={<div class="style-note">Icons are never filled.</div>}>
@@ -97,7 +91,7 @@ export default function StylePanel() {
           <button class="link style-reset" onClick={() => s.edit({ type: 'setBoxColors', ids: [el()!.id], fill: null, stroke: null })}
             title="Back to the default colours">Clear my colours</button>
         </Show>
-      </div>
+      </StyleShell>
     </Show>
   );
 }

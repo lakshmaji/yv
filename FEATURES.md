@@ -101,6 +101,8 @@ breadcrumbs and `Esc` go back up.
   canvas's left, Excalidraw style: stroke and background swatches, the
   default, and a picker for any colour override that one box. Text on a light
   fill turns dark so it stays readable. Saved with the board and in its YAML.
+  **Style ▾** folds the panel away (and the arrow one) when it covers the
+  diagram.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
   the rest; select a box to light every arrow in and out of it. A click on
   empty canvas lets go of either; `Esc` lets go of an arrow (on a box it goes

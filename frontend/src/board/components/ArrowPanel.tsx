@@ -12,6 +12,7 @@ import { edgeLook, type EdgeLook } from '../render/edgeLook';
 import { pickerSession } from './pickerSession';
 import { STROKES } from './StylePanel';
 import { useBoard } from './context';
+import StyleShell from './StyleShell';
 
 /** A small line drawing for a button; stroke follows the text colour. */
 const Icon = (p: { children: JSX.Element }) => (
@@ -93,14 +94,7 @@ export default function ArrowPanel() {
 
   return (
     <Show when={rel()}>
-      <div
-        class="style-panel"
-        role="dialog"
-        aria-label="Arrow style"
-        // Its own surface: a press here must not pan or deselect.
-        onPointerDown={(e) => e.stopPropagation()}
-        onWheel={(e) => e.stopPropagation()}
-      >
+      <StyleShell label="Arrow style">
         <div class="style-row">
           <div class="style-label">Stroke</div>
           <div class="style-swatches" role="radiogroup" aria-label="Stroke">
@@ -136,7 +130,7 @@ export default function ArrowPanel() {
         <div class="style-label">Arrowheads</div>
         {heads('start')}
         {heads('end')}
-      </div>
+      </StyleShell>
     </Show>
   );
 }
