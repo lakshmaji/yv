@@ -71,6 +71,7 @@ import {
 } from './store';
 import { offerArrived, offerExpired, offerFailed } from './lib/incomingOffers';
 import { runKey } from './lib/runKey';
+import { flushBeforeQuit } from './lib/quitFlush';
 
 /**
  * Pushes the current column widths onto the body grid.
@@ -145,6 +146,7 @@ export default function App() {
   let unsubDashboard: (() => void) | undefined;
   let unsubScan: (() => void) | undefined;
   let unsubScanNew: (() => void) | undefined;
+  let unsubFlush: (() => void) | undefined;
   let unsubPeers: Array<() => void> = [];
 
   onMount(() => {
@@ -196,6 +198,8 @@ export default function App() {
     unsubScan = runtime.EventsOn('open-scan', () => {
       setScanModalOpen(true);
     });
+    // Go is holding the quit until what only this webview holds is saved.
+    unsubFlush = runtime.EventsOn('app:flush', () => void flushBeforeQuit().then(() => go.FlushDone()));
 
     // The background scan found configs the user has not been asked about.
     // This is the one dialog that can appear unprompted, so it holds back when
@@ -268,6 +272,7 @@ export default function App() {
     unsubUpdateState?.();
     unsubSettings?.();
     unsubDashboard?.();
+    unsubFlush?.();
     unsubScan?.();
     unsubScanNew?.();
     unsubPeers.forEach(off => off());

@@ -51,6 +51,8 @@ func (d wailsDialogs) saveFile(title, defaultName string) (string, error) {
 // LoadBoardSnapshot returns the stored PGlite data directory (base64), or an
 // empty one for a fresh database.
 func (a *App) LoadBoardSnapshot() models.BoardSnapshot {
+	// The board is open from now on, and holds edits until it saves them.
+	a.quitting.expect()
 	return a.boards.Load()
 }
 

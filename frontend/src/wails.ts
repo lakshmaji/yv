@@ -69,6 +69,7 @@ interface GoApp {
   SaveProjects(projects: Project[]): Promise<string>;
   ExecuteCommand(cmd: CommandConfig, workingDir: string, runID: string, projectID: string): Promise<string>;
   StopCommand(key: string): Promise<string>;
+  FlushDone(): Promise<void>;
   StopAllCommands(): Promise<void>;
   GetRunningCommands(): Promise<string[]>;
   GetResourceStats(): Promise<ResourceStats>;

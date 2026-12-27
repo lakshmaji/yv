@@ -2,11 +2,12 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { bootBoard, type GoBoardApi } from './bootstrap';
 import { blobToBase64, dumpBoardDb, openBoardDb } from './db/client';
 import { latestVersion } from './db/migrations';
+import { flushBeforeQuit } from '../lib/quitFlush';
 import type { BoardStore } from './store';
 
 // Boots the Board tab against real PGlite and a fake Go that keeps one file
-// "on disk", to pin what a session that could not open that file may do to
-// it. Runs under jsdom only because bootBoard listens on window.
+// "on disk", to pin when it is written, and what a session that could not open
+// that file may do to it.
 
 interface Disk {
   file: string;
@@ -116,5 +117,19 @@ describe('bootBoard and the snapshot it could not open', () => {
     expect(disk.calls).toEqual([]);
     expect(disk.file).toBe(newer);
     expect(store.notice()?.text).toBe('could not save boards to disk: permission denied');
+  });
+});
+
+describe('bootBoard and quitting', () => {
+  // Edits are written after a pause, which quitting does not wait for.
+  it('writes an edit still waiting when the app is quitting', async () => {
+    const disk: Disk = { file: current, aside: null, calls: [] };
+    store = await bootBoard(fakeGo(disk));
+    await store.open('theirs');
+    expect(store.edit({ type: 'renameBoard', name: 'Renamed' })).toBe(true);
+    expect(disk.calls).toEqual([]);
+    await flushBeforeQuit();
+    expect(disk.calls).toEqual(['save']);
+    expect(disk.file).not.toBe(current);
   });
 });

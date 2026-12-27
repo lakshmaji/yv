@@ -85,18 +85,16 @@ func main() {
 				return true
 			}
 
-			running := app.GetRunningCommands()
-			if len(running) == 0 {
-				return false
+			if running := app.GetRunningCommands(); len(running) > 0 {
+				message := fmt.Sprintf("%d command(s) are still running. Kill all and quit?", len(running))
+				if !confirm(ctx, "Quit yv?", message, "Quit") {
+					return true
+				}
+				app.StopAllCommands()
 			}
 
-			message := fmt.Sprintf("%d command(s) are still running. Kill all and quit?", len(running))
-			if !confirm(ctx, "Quit yv?", message, "Quit") {
-				return true
-			}
-
-			app.StopAllCommands()
-			return false
+			// The board saves after a pause; it gets to before the window goes.
+			return app.quitting.hold(ctx)
 		},
 
 		OnShutdown: func(ctx context.Context) {

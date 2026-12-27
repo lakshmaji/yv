@@ -341,6 +341,9 @@ namespace. A new bound type needs an alias there and a mirror in
   reads but PGlite will not open (a newer build's schema): `bootBoard` starts
   empty and `setAsideFirst` has Go move the file aside before that session's
   first save — an older build must never overwrite a newer one's boards.
+  Nothing in the webview gets to finish once the window goes, so
+  `OnBeforeClose` holds the quit (`app_quit.go`) until the frontend has run
+  its `saveBeforeQuit` savers; anything else kept unsaved there registers one.
 - **The snapshot is the whole data directory**, so whatever Postgres would
   clean up in the background has to be done by hand: `dumpBoardDb` runs
   `VACUUM` and `CHECKPOINT` first (without them it doubled in a few hours of

@@ -44,6 +44,7 @@ type App struct {
 	dialogs fileDialogs
 
 	components *board.ComponentStore
+	quitting   quitFlush
 }
 
 func NewApp(version string) *App {
