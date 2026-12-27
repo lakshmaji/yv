@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"yv/internal/models"
@@ -102,10 +103,17 @@ func TestSaveKeepsBoardCollapsed(t *testing.T) {
 	}
 }
 
-// A panel toggle writes the stored settings back with one field changed. If
-// the stored file cannot be read, that base would be the defaults, so the
-// toggle must fail and leave the file alone rather than reset everything else.
-func TestSaveBoardCollapsedRefusesAnUnreadableFile(t *testing.T) {
+// Both ways of saving write the stored settings back with fields changed. If
+// the stored file cannot be read, that base would be the defaults, so saving
+// must fail and leave the file alone rather than reset everything else.
+func TestSavingRefusesAnUnreadableFile(t *testing.T) {
+	saves := map[string]func(*Store) error{
+		"a panel toggle": func(s *Store) error { return s.SaveBoardCollapsed([]string{"left"}) },
+		"the settings dialog": func(s *Store) error {
+			_, err := s.Save(models.Settings{RetentionDays: 7})
+			return err
+		},
+	}
 	tests := []struct {
 		name    string
 		prepare func(t *testing.T, path string)
@@ -136,31 +144,36 @@ func TestSaveBoardCollapsedRefusesAnUnreadableFile(t *testing.T) {
 			wantErr: true,
 		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			isolateHome(t)
-			path, err := storePath()
-			if err != nil {
-				t.Fatalf("storePath: %v", err)
-			}
-			tt.prepare(t, path)
+	for how, save := range saves {
+		for _, tt := range tests {
+			t.Run(how+", "+tt.name, func(t *testing.T) {
+				isolateHome(t)
+				path, err := storePath()
+				if err != nil {
+					t.Fatalf("storePath: %v", err)
+				}
+				tt.prepare(t, path)
 
-			err = NewStore().SaveBoardCollapsed([]string{"left"})
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("SaveBoardCollapsed error = %v, wantErr %v", err, tt.wantErr)
-			}
-			if !tt.wantErr {
-				return
-			}
-			_ = os.Chmod(path, 0o600)
-			after, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatalf("read back: %v", err)
-			}
-			if string(after) != tt.stored {
-				t.Errorf("settings file was rewritten:\n got %s\nwant %s", after, tt.stored)
-			}
-		})
+				err = save(NewStore())
+				if (err != nil) != tt.wantErr {
+					t.Fatalf("save error = %v, wantErr %v", err, tt.wantErr)
+				}
+				if !tt.wantErr {
+					return
+				}
+				if !strings.Contains(err.Error(), path+" cannot be read") {
+					t.Errorf("error %q does not name the file to fix", err)
+				}
+				_ = os.Chmod(path, 0o600)
+				after, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("read back: %v", err)
+				}
+				if string(after) != tt.stored {
+					t.Errorf("settings file was rewritten:\n got %s\nwant %s", after, tt.stored)
+				}
+			})
+		}
 	}
 }
 

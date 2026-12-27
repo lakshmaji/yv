@@ -73,7 +73,8 @@ export default function NoDevicesModal() {
     // Persisted immediately: picking an airframe is a decision, not a draft, and
     // there is no Save button on this dialog.
     try {
-      await go.SaveSettings(next);
+      const result = await go.SaveSettings(next);
+      if (result !== 'ok') logWarn('[discovery] could not save drone variant', result);
     } catch (e) {
       logWarn('[discovery] could not save drone variant', e);
     }

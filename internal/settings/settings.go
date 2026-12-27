@@ -117,10 +117,17 @@ func (s *Store) Save(in models.Settings) (models.Settings, error) {
 	next := Normalize(in)
 
 	s.mu.Lock()
+	// Refuse to write over a file that could not be read, as
+	// SaveBoardCollapsed does: the dialog showed the defaults for it.
+	stored, err := s.loadStrict()
+	if err != nil {
+		s.mu.Unlock()
+		return models.Settings{}, err
+	}
 	// The folded Board panels are owned by SaveBoardCollapsed. The Settings
 	// dialog does not know them, so taking them from the payload would unfold
 	// every panel each time an unrelated setting is saved.
-	next.BoardCollapsed = NormalizeBoardCollapsed(s.load().BoardCollapsed)
+	next.BoardCollapsed = NormalizeBoardCollapsed(stored.BoardCollapsed)
 	if err := s.write(next); err != nil {
 		s.mu.Unlock()
 		return models.Settings{}, err
@@ -169,9 +176,9 @@ func (s *Store) load() models.Settings {
 	return cur
 }
 
-// loadStrict reads the settings file for a read-modify-write. A missing file
-// is a first run and yields a zero Settings; any other read or decode failure
-// is returned, because writing back over a file that could not be read would
+// loadStrict reads the settings file before writing it. A missing file is a
+// first run and yields a zero Settings; any other read or decode failure is
+// returned, because writing back over a file that could not be read would
 // replace the user's settings with defaults. Callers must hold s.mu.
 func (s *Store) loadStrict() (models.Settings, error) {
 	path, err := storePath()
@@ -183,13 +190,17 @@ func (s *Store) loadStrict() (models.Settings, error) {
 		return models.Settings{}, nil
 	}
 	if err != nil {
-		return models.Settings{}, fmt.Errorf("read settings: %w", err)
+		return models.Settings{}, unreadable(path, err)
 	}
 	var cur models.Settings
 	if err := json.Unmarshal(raw, &cur); err != nil {
-		return models.Settings{}, fmt.Errorf("decode settings: %w", err)
+		return models.Settings{}, unreadable(path, err)
 	}
 	return cur, nil
+}
+
+func unreadable(path string, err error) error {
+	return fmt.Errorf("%s cannot be read, so nothing is written over it; fix or move it: %w", path, err)
 }
 
 // write persists the settings with owner-only permissions.
