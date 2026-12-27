@@ -93,7 +93,7 @@ func TestValidateRejectsVersions(t *testing.T) {
 			}
 		}, "22 versions, limit 20"},
 		{"a long version name", func(b *models.Board) { b.Elements[2].VersionName = strings.Repeat("x", MaxTextLen+1) },
-			"versionName is 513 bytes"},
+			"versionName is 513 characters"},
 		{"a stored component without a name", func(b *models.Board) { stored(b).Component.Name = "" },
 			`version "version 1": name is required`},
 		{"a stored colour that is not one", func(b *models.Board) { stored(b).Component.Fill = "red" }, `fill "red"`},

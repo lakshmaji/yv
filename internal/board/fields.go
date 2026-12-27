@@ -36,9 +36,7 @@ func (v *validator) details(where string, c *models.VersionedComponent, transfor
 	}
 	v.text(where, "name", c.Name)
 	v.text(where, "technology", c.Technology)
-	if len(c.Description) > 4*MaxTextLen {
-		v.add("%s: description is %d bytes, limit %d", where, len(c.Description), 4*MaxTextLen)
-	}
+	v.length(where, "description", c.Description, 4*MaxTextLen)
 	if c.CatalogID != "" && !catalogIDRe.MatchString(c.CatalogID) {
 		v.add("%s: catalogId %q must look like provider.name", where, c.CatalogID)
 	}
@@ -100,12 +98,8 @@ func (v *validator) transforms(where string, ts []models.Transform, seen map[str
 		}
 		seen[t.ID] = true
 		v.text(tw, "name", t.Name)
-		if len(t.When) > MaxWhenLen {
-			v.add("%s: when is %d bytes, limit %d", tw, len(t.When), MaxWhenLen)
-		}
-		if len(t.Script) > MaxScriptBytes {
-			v.add("%s: script is %d bytes, limit %d", tw, len(t.Script), MaxScriptBytes)
-		}
+		v.length(tw, "when", t.When, MaxWhenLen)
+		v.length(tw, "script", t.Script, MaxScriptLen)
 		if len(t.Ops) > MaxOpsPerTransform {
 			v.add("%s: %d ops, limit %d", tw, len(t.Ops), MaxOpsPerTransform)
 			continue

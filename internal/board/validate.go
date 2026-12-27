@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"yv/internal/models"
 )
@@ -32,9 +33,11 @@ const (
 	MaxDepth             = 8
 	MaxTransformsPerSite = 32
 	MaxOpsPerTransform   = 32
-	MaxScriptBytes       = 16 << 10
-	MaxTextLen           = 512
-	MaxWhenLen           = 512
+	// Text is limited in characters, as the app's fields are: counted in bytes,
+	// an accented or non-Latin name that fit its field could not be exported.
+	MaxScriptLen = 16 << 10
+	MaxTextLen   = 512
+	MaxWhenLen   = 512
 )
 
 // Levels are the C4 abstraction levels, outermost first.
@@ -93,8 +96,12 @@ func (v *validator) id(where, id string) bool {
 }
 
 func (v *validator) text(where, field, s string) {
-	if len(s) > MaxTextLen {
-		v.add("%s: %s is %d bytes, limit %d", where, field, len(s), MaxTextLen)
+	v.length(where, field, s, MaxTextLen)
+}
+
+func (v *validator) length(where, field, s string, limit int) {
+	if n := utf8.RuneCountInString(s); n > limit {
+		v.add("%s: %s is %d characters, limit %d", where, field, n, limit)
 	}
 }
 

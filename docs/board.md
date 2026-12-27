@@ -377,8 +377,9 @@ A board file may have come from anyone, so import validates every axis and
 | Elements / relations / workflows | 2000 / 5000 / 200 |
 | Nesting depth | 8 |
 | Transforms per place / ops per transform | 32 / 32 |
-| Script / `when` | 16 KiB / 512 bytes |
-| Names, labels, technology, version names | 512 bytes |
+| Script / `when` | 16384 / 512 characters |
+| Box, board and transform names, arrow labels, technology, version names | 512 characters |
+| Box descriptions | 2048 characters |
 | Versions of one box | 20 |
 
 Also rejected: duplicate ids (elements, relations, workflows, and transforms

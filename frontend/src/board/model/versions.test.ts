@@ -266,10 +266,17 @@ describe('renameVersion', () => {
     expect(el(b, 'api').versionName).toBe(versionName);
   });
 
+  it('takes 512 characters in any script, however many bytes or code units', () => {
+    for (const name of ['é'.repeat(512), '😀'.repeat(512)]) {
+      const b = apply(board(), [{ type: 'newVersion', id: 'api' }, { type: 'renameVersion', id: 'api', name }]);
+      expect(el(b, 'api').versionName).toBe(name);
+    }
+  });
+
   const refused: { name: string; to: string }[] = [
     { name: 'no name', to: '  ' },
     { name: "another version's name", to: 'version 1' },
-    { name: 'a name past 512 bytes', to: 'é'.repeat(257) },
+    { name: 'a name past 512 characters', to: 'é'.repeat(513) },
   ];
   it.each(refused)('refuses $name', ({ to }) => {
     const b = apply(board(), [{ type: 'newVersion', id: 'api' }]);
