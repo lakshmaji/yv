@@ -8,6 +8,7 @@ import {
 import { go } from '../../wails';
 import { formatBytes } from '../../lib/utils';
 import { formatReleaseNotes } from '../../lib/releaseNotes';
+import { takeFocus } from '../../lib/takeFocus';
 
 /**
  * One dialog, one screen per status.
@@ -63,7 +64,7 @@ export default function UpdateModal() {
         <div class="modal-box update-modal">
           <div class="kb-header">
             <div class="modal-title">Software Update</div>
-            <button class="kb-close" onClick={close} title="Close">✕</button>
+            <button class="kb-close" ref={takeFocus} onClick={close} title="Close">✕</button>
           </div>
 
           <div class="update-current">

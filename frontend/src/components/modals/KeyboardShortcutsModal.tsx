@@ -2,6 +2,7 @@ import { Show, For, createSignal, createMemo } from 'solid-js';
 import { shortcutsModalOpen, setShortcutsModalOpen } from '../../store';
 import { platform } from '../../lib/platform';
 import { keyRows, shortcutGroups } from './shortcutList';
+import { takeFocus } from '../../lib/takeFocus';
 
 const KB_ROWS = keyRows(platform);
 const GROUPS = shortcutGroups(platform);
@@ -30,7 +31,7 @@ export default function KeyboardShortcutsModal() {
         <div class="modal-box kb-modal">
           <div class="kb-header">
             <div class="modal-title">Keyboard Shortcuts</div>
-            <button class="kb-close" onClick={close} title="Close">✕</button>
+            <button class="kb-close" ref={takeFocus} onClick={close} title="Close">✕</button>
           </div>
 
           <div class="kb-keyboard">
