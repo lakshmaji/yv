@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Running commands against the real store, with only Go and its events faked.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandConfig, Project } from '../types';
+import { GATHER_MS } from './outputLines';
 
 const fake = vi.hoisted(() => {
   const listeners = new Map<string, (arg: unknown) => void>();
@@ -120,6 +121,29 @@ describe('a missing folder', () => {
     await runCommand({ ...serve, workingDir: '/own' }, 'p');
     expect(fake.picks).toBe(0);
     expect(fake.runs).toEqual([{ cmd: 'c1', dir: '/own', project: 'p' }]);
+  });
+});
+
+describe('output', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('shows while the command runs, and not after it is run again', async () => {
+    vi.useFakeTimers();
+    fake.script = [['output', 'first run']];
+    void runCommand(serve, 'p');
+    await vi.advanceTimersByTimeAsync(GATHER_MS * 2);
+    expect(getCmdState('c1').lines).toEqual(['first run']);
+    fake.script = [['output', 'never shown']];
+    void runCommand(serve, 'p');
+    // Delivered, and still waiting to be shown when the run is replaced.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fake.runs).toHaveLength(2);
+    expect(getCmdState('c1').lines).toEqual([]);
+    fake.script = [['output', 'third run'], ['done', { exitCode: 0 }]];
+    const third = runCommand(serve, 'p');
+    await vi.advanceTimersByTimeAsync(GATHER_MS * 2);
+    await third;
+    expect(getCmdState('c1').lines).toEqual(['third run']);
   });
 });
 

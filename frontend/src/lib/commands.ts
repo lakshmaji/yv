@@ -5,12 +5,10 @@ import {
   updateShortcutState,
   projects,
 } from '../store';
+import { appendLines, gatherLines } from './outputLines';
 import { setGroupPath, setProjectDir } from './projectEdits';
 import { runDir } from './runDir';
 import type { CommandConfig, Shortcut, CommandResult } from '../types';
-
-const MAX_LINES = 5000;
-const TRIM_BATCH = 500;
 
 /**
  * Runs one command of a project. The project is named by the caller: the
@@ -41,18 +39,12 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
   const runID = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
   const hasPostHooks = !!(cmd.postCommands && cmd.postCommands.length);
 
-  const offOutput = runtime.EventsOn('output:' + cmd.id + ':' + runID, (line: string) => {
-    updateCmdState(cmd.id, s => {
-      const lines = [...s.lines, line];
-      let trimmedCount = s.trimmedCount;
-      if (lines.length > MAX_LINES + TRIM_BATCH) {
-        const excess = lines.length - MAX_LINES;
-        lines.splice(0, excess);
-        trimmedCount += excess;
-      }
-      return { ...s, lines, trimmedCount };
-    });
-  });
+  const output = gatherLines((fresh) => updateCmdState(cmd.id, s => appendLines(s, fresh)));
+  const offEvent = runtime.EventsOn('output:' + cmd.id + ':' + runID, output.add);
+  const offOutput = () => {
+    offEvent();
+    output.drop();
+  };
 
   let resolveDone: (code: number) => void;
   const donePromise = new Promise<number>(resolve => { resolveDone = resolve; });
@@ -68,6 +60,7 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
   }
 
   function applyFinalResult(result: CommandResult) {
+    output.flush();
     teardownListeners(cmd.id);
     const s = getCmdState(cmd.id);
     const wasStopped = s.stopped;
@@ -121,6 +114,7 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
     // proj.id lets Go apply the project's active environment variables.
     await go.ExecuteCommand(cmd as any, workingDir, runID, proj.id);
   } catch (err) {
+    output.flush();
     updateCmdState(cmd.id, s => ({
       ...s,
       running: false,
