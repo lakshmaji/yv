@@ -10,6 +10,7 @@ import { groupName, protocolName, rollUp } from '../model/relations';
 import { takenIds } from '../model/versions';
 import { pickerValue, relationColor } from '../render/colors';
 import { elementTransforms } from '../transform/resolve';
+import { duplicate } from './boxActions';
 import { useBoard } from './context';
 import DeleteButton from './DeleteButton';
 import Glyph from './Glyph';
@@ -53,7 +54,7 @@ function ElementInspector(p: { id: string }) {
           </div>
           <Show when={p.id} keyed>{(id) => <VersionsSection id={id} />}</Show>
           <label class="field"><span class="field-label">Name</span>
-            <input value={e().name} maxLength={MAX_FIELD} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { name: ev.currentTarget.value } }, key('name'))} />
+            <input data-element-name value={e().name} maxLength={MAX_FIELD} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { name: ev.currentTarget.value } }, key('name'))} />
           </label>
           <label class="field"><span class="field-label">Technology</span>
             <input value={e().technology ?? ''} maxLength={MAX_FIELD} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { technology: ev.currentTarget.value || undefined } }, key('tech'))} />
@@ -117,12 +118,15 @@ function ElementInspector(p: { id: string }) {
             </section>
           </Show>
 
-          {/* Keyed, as the others are below: armed on one thing, a delete must not
-              follow the selection to another. */}
-          <Show when={p.id} keyed>{(id) =>
-            <DeleteButton label={hasChildren(s.hierarchy(), id) ? 'Delete with everything inside' : 'Delete'}
-              onConfirm={() => s.edit({ type: 'deleteElement', id })} />
-          }</Show>
+          <div class="inspector-actions">
+            <button class="text-btn" onClick={() => duplicate(s, p.id)}>Duplicate</button>
+            {/* Keyed, as the others are below: armed on one thing, a delete must
+                not follow the selection to another. */}
+            <Show when={p.id} keyed>{(id) =>
+              <DeleteButton label={hasChildren(s.hierarchy(), id) ? 'Delete with everything inside' : 'Delete'}
+                onConfirm={() => s.edit({ type: 'deleteElement', id })} />
+            }</Show>
+          </div>
         </div>
       )}
     </Show>

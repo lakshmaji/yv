@@ -168,7 +168,7 @@ export function newVersion(b: Board, id: string): Board {
 }
 
 /** A board over one of these limits could no longer be exported. */
-function checkTotals(b: Board) {
+export function checkTotals(b: Board) {
   const { relations, workflows } = everyLink(b);
   const totals: [string, number, number][] = [
     ['elements', everyElement(b.elements).length, MAX_ELEMENTS],

@@ -7,7 +7,7 @@ import { isUnder, type FocusId } from '../model/hierarchy';
 import { newId } from '../model/ids';
 import { takenIds } from '../model/versions';
 import { getEntry } from '../catalog/registry';
-import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera } from '../render/camera';
+import { fitRect, identity, lerpCamera, pan, reveal, screenToWorld, zoomAt, type Camera } from '../render/camera';
 import { chooseRenderMode } from '../render/detect';
 import {
   dragSegment, insertCorner, moveCorner, spanAt, nearestSpan, routeOf,
@@ -409,6 +409,11 @@ export default function BoardCanvas(props: { active: () => boolean }) {
     const spot = clickSpot(host, camera(), size(), scene()?.nodes.map((n) => n.rect) ?? [], levels());
     setCamera(spot.camera);
     return spot.at;
+  });
+
+  s.setReveal((id) => {
+    const node = untrack(scene)?.nodes.find((n) => n.id === id);
+    if (node) setCamera(reveal(camera(), node.rect, size()));
   });
 
   const surface = renderMode === 'html-in-canvas' ? HtmlInCanvasSurface : DomOverlaySurface;

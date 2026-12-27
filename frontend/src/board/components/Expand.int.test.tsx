@@ -93,8 +93,8 @@ const drag = (target: HTMLElement, dx: number, dy: number) => {
 
 describe('the right-click menu', () => {
   const cases: { name: string; id: string; items: string[] }[] = [
-    { name: 'a box with something inside offers to expand it', id: 'shop', items: ['Expand', 'New version'] },
-    { name: 'a box with nothing inside offers a new version', id: 'web', items: ['New version'] },
+    { name: 'a box with something inside offers to expand it', id: 'shop', items: ['Expand', 'New version', 'Duplicate'] },
+    { name: 'a box with nothing inside offers a new version and a copy', id: 'web', items: ['New version', 'Duplicate'] },
   ];
   it.each(cases)('$name', ({ id, items }) => {
     expect(rightClick(id)).toBe(false);

@@ -236,6 +236,12 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const setDropPoint = (f: typeof dropPoint) => {
       dropPoint = f;
     };
+    // Brings a drawn box into view, panning no further than it must.
+    let revealBox: (id: string) => void = () => {};
+    const setReveal = (f: typeof revealBox) => {
+      revealBox = f;
+    };
+    const reveal = (id: string) => revealBox(id);
 
     /** Where a new box goes on a level it was not placed on: right of what is there. */
     const freeSpot = (b: Board, parentId: string | null): Point => {
@@ -627,7 +633,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       folders: filing.folders, folder: filing.folder, openFolder: filing.openFolder, createFolder: filing.createFolder,
       renameFolder: filing.renameFolder, removeFolder: filing.removeFolder, duplicateFolder: filing.duplicateFolder,
       duplicateBoard: filing.duplicateBoard, moveFolder: filing.moveFolder, moveBoard: filing.moveBoard,
-      edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, transformIds,
+      edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, setReveal, reveal, transformIds,
       drill, up, focusTo, arrangeOpenLevel, autoArrange, expanded: openBoxes.open, expandedOrigins: openBoxes.origins,
       toggleExpanded: (id: string) => openBoxes.toggle(id, contentOrigin(hierarchy(), id)),
       runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,

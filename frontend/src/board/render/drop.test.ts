@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildHierarchy } from '../model/hierarchy';
-import { dropAt, type Drop, openSpot } from './drop';
+import type { BoardElement } from '../../types';
+import { copySpot, dropAt, type Drop, openSpot } from './drop';
 import { layoutOpen } from './expand';
 import type { SceneNode } from './scene';
 
@@ -36,6 +37,19 @@ describe('openSpot', () => {
   ];
   it.each(cases)('$name', ({ taken, within = view, want: spot }) => {
     expect(openSpot(want, taken, within)).toEqual(spot);
+  });
+});
+
+describe('copySpot', () => {
+  const box = (id: string, extra: Partial<BoardElement> = {}): BoardElement => ({ id, level: 'context', name: id, ...extra });
+  const cases: { name: string; level: BoardElement[]; want: { x: number; y: number } }[] = [
+    { name: 'below the original', level: [box('a', { x: 100, y: 100 })], want: { x: 100, y: 244 } },
+    { name: 'clear of what is already there', level: [box('a', { x: 0, y: 0 }), box('b', { x: 0, y: 144 })], want: { x: 0, y: -144 } },
+    { name: 'a larger box by its own size', level: [box('a', { x: 0, y: 0, w: 400, h: 300 })], want: { x: 0, y: 348 } },
+    { name: 'beside where an unplaced box is drawn', level: [box('a')], want: { x: 0, y: 144 } },
+  ];
+  it.each(cases)('$name', ({ level, want }) => {
+    expect(copySpot(level, 'a')).toEqual(want);
   });
 });
 

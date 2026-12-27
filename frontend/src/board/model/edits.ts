@@ -6,9 +6,9 @@ import type {
   StrokeStyle, StrokeWidth, Transform, Workflow,
 } from '../../types';
 import { EditError, must } from './editError';
-import { buildHierarchy, isUnder, levelIndex, subtreeIds } from './hierarchy';
+import { buildHierarchy, isUnder, levelIndex, subtreeIds, type Hierarchy } from './hierarchy';
 import { sameScope, type Scope } from './scope';
-import { deleteVersion, everyTransforms, newVersion, pruneStored, renameVersion, switchVersion, takenIds } from './versions';
+import { checkTotals, deleteVersion, everyTransforms, newVersion, pruneStored, renameVersion, switchVersion, takenIds } from './versions';
 
 export { EditError };
 
@@ -35,6 +35,8 @@ export type EditOp =
    */
   | { type: 'setBoxColors'; ids: string[]; fill?: string | null; stroke?: string | null }
   | { type: 'addElement'; element: BoardElement }
+  /** Several boxes and the connections among them at once: a copy of a box. */
+  | { type: 'addElements'; elements: BoardElement[]; relations: BoardRelation[] }
   | { type: 'updateElement'; id: string; patch: ElementPatch }
   | { type: 'moveElement'; id: string; x: number; y: number }
   | { type: 'deleteElement'; id: string }
@@ -164,13 +166,40 @@ function replaceWhere<T extends { id: string }>(list: readonly T[], id: string, 
   return out;
 }
 
-function checkParent(b: Board, el: BoardElement) {
+function checkParent(h: Hierarchy, el: BoardElement) {
   if (!el.parentId) return;
-  const h = buildHierarchy(b.elements);
   const parent = h.byId.get(el.parentId);
   must(parent, `parent ${el.parentId} is not on this board`);
   must(el.parentId !== el.id && !isUnder(h, el.parentId, el.id), `${el.name} cannot sit inside itself`);
   must(levelIndex(el.level) >= levelIndex(parent.level), `a ${el.level} cannot sit inside a ${parent.level}`);
+}
+
+/** Adds boxes and arrows together: each id new, every end and parent there. */
+function addElements(b: Board, elements: BoardElement[], relations: BoardRelation[]): Board {
+  must(elements.length > 0, 'no box to add');
+  const taken = takenIds(b);
+  const claim = (ids: Set<string>, id: string, what: string) => {
+    must(!ids.has(id), `${what} ${id} already exists`);
+    ids.add(id);
+  };
+  const claimTransforms = (list?: Transform[]) => list?.forEach((t) => claim(taken.transforms, t.id, 'transform'));
+  for (const el of elements) {
+    claim(taken.elements, el.id, 'element');
+    must(el.name.trim(), 'an element needs a name');
+    claimTransforms(el.transforms);
+  }
+  const next = { ...b, elements: [...b.elements, ...elements], relations: [...b.relations, ...relations] };
+  const h = buildHierarchy(next.elements);
+  for (const el of elements) checkParent(h, el);
+  for (const r of relations) {
+    claim(taken.relations, r.id, 'relation');
+    must(h.byId.has(r.from) && h.byId.has(r.to), 'both ends of a relation must be on this board');
+    must(r.from !== r.to, 'an element cannot connect to itself');
+    checkLook(r);
+    claimTransforms(r.transforms);
+  }
+  checkTotals(next);
+  return next;
 }
 
 export function applyEdit(b: Board, op: EditOp): Board {
@@ -261,9 +290,12 @@ export function applyEdit(b: Board, op: EditOp): Board {
       const el = op.element;
       must(!takenIds(b).elements.has(el.id), `element ${el.id} already exists`);
       must(el.name.trim(), 'an element needs a name');
-      checkParent(b, el);
+      checkParent(buildHierarchy(b.elements), el);
       return { ...b, elements: [...b.elements, el] };
     }
+
+    case 'addElements':
+      return addElements(b, op.elements, op.relations);
 
     case 'setBoxColors': {
       must(op.ids.length > 0, 'no box to colour');
@@ -277,7 +309,7 @@ export function applyEdit(b: Board, op: EditOp): Board {
       const el = elements.find((e) => e.id === op.id)!;
       for (const c of [el.fill, el.stroke]) must(!c || HEX_COLOR.test(c), `a colour is #rgb or #rrggbb, not ${c}`);
       must(el.name.trim(), 'an element needs a name');
-      checkParent({ ...b, elements: b.elements }, el);
+      checkParent(buildHierarchy(b.elements), el);
       // Children may not end up shallower than their newly-deeper parent, in
       // any version: a stored one is checked (and drawn) like the board.
       const inside = [{ where: '', elements: b.elements }, ...(el.versions ?? []).map((v) => ({ where: `in ${v.name}, `, elements: v.elements ?? [] }))];

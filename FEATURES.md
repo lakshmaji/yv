@@ -35,6 +35,10 @@ breadcrumbs and `Esc` go back up.
   than one version, or a name of its own, wears it as a badge. Versions are
   saved in the board file, which an older yv refuses rather than drop them. For
   a new version of a whole architecture, duplicate its project or folder.
+- **Duplicate a box.** In the inspector, or right-click in the level view. The
+  copy goes beside the original with everything inside it and the connections
+  among them, ready to be named; its versions, the workflows that start in it
+  and its connections to the rest of the board stay with the original.
 - **Prebuilt components.** A palette of AWS services (Route 53, CloudFront, WAF,
   API Gateway, ALB/NLB, EKS, ECS, Lambda, RDS, DynamoDB, ElastiCache, S3, SQS,
   SNS, EventBridge, Kinesis, MSK, Cognito, Step Functions…) and generic ones
