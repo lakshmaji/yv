@@ -180,7 +180,7 @@ No cloud account, no relay server — peer-to-peer on your LAN only.
 
 ### Connect by code
 
-Tap a dinosaur to start sharing. The sending device draws an 8-character code and displays it large. You read it out; the other person types it into their device. Only the hash crosses the wire — typing the code locally is the only way to connect; replaying the hash alone does not open a connection. Requests expire after 2 minutes if unanswered, and are dropped after 5 wrong attempts. If a second device asks while one request is on screen, it waits its turn.
+Tap a dinosaur to start sharing. The sending device draws an 8-character code and displays it large. You read it out; the other person types it into their device. Only the hash crosses the wire — typing the code locally is the only way to connect; replaying the hash alone does not open a connection. Requests expire after 2 minutes if unanswered, and are dropped after 5 wrong attempts. If a second device asks while one request is on screen, it waits its turn. Cancelling on the sending device also closes the prompt on the other.
 
 Connections last 15 minutes, extended automatically while a transfer is in progress.
 

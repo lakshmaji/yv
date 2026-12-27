@@ -197,11 +197,23 @@ func (n *Node) handleConnect(s network.Stream, remote peer.ID, offer models.Shar
 		"fromName":  offer.FromName,
 	})
 
+	// The asker sends nothing more, so a read returns only once they are gone:
+	// they gave up, or their app quit. The deadline and the close that follows
+	// this exchange both end it.
+	_ = s.SetReadDeadline(time.Now().Add(n.decisionWait + offerTimeout))
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		_, _ = io.Copy(io.Discard, s)
+	}()
+
 	var accepted, answered bool
 	select {
 	case accepted = <-req.decision:
 		answered = true
 	case <-time.After(n.decisionWait):
+	case <-gone:
+		// Nobody to answer: the write below fails, and the stream is reset.
 	case <-n.context().Done():
 		return false
 	}
@@ -273,9 +285,9 @@ func (n *Node) DismissConnect(peerID string) {
 // display it — its user has to be told, which is what makes possession of the
 // code evidence that two people actually spoke.
 //
-// Blocks until that user answers. Returns nil once they have typed the code
-// correctly, and ErrDeclined if they refused, ran out of attempts, or never
-// answered.
+// Blocks until that user answers, or CancelConnect withdraws the request.
+// Returns nil once they have typed the code correctly, and ErrDeclined if they
+// refused, ran out of attempts, or never answered.
 func (n *Node) RequestConnect(ctx context.Context, peerID, code string) error {
 	h := n.hostRef()
 	if h == nil {
@@ -288,6 +300,11 @@ func (n *Node) RequestConnect(ctx context.Context, peerID, code string) error {
 	}
 
 	defer n.beginTransfer(id)()
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	n.asking.Store(code, cancel)
+	defer n.asking.Delete(code)
 
 	s, err := h.NewStream(ctx, id, ShareProto)
 	if err != nil {
@@ -304,6 +321,10 @@ func (n *Node) RequestConnect(ctx context.Context, peerID, code string) error {
 		}
 		_ = s.Reset()
 	}()
+	// The reset is what tells the other device the request is withdrawn, and
+	// it ends the wait here.
+	stop := context.AfterFunc(ctx, func() { _ = s.Reset() })
+	defer stop()
 
 	if err := s.SetWriteDeadline(time.Now().Add(offerTimeout)); err != nil {
 		return err
@@ -342,5 +363,17 @@ func (n *Node) RequestConnect(ctx context.Context, peerID, code string) error {
 		return ErrNoAnswer
 	default:
 		return fmt.Errorf("unexpected response %#x", resp[0])
+	}
+}
+
+// CancelConnect withdraws the request waiting on code, so the other device
+// stops asking its user for it. A code with no request waiting is ignored.
+func (n *Node) CancelConnect(code string) {
+	v, ok := n.asking.Load(code)
+	if !ok {
+		return
+	}
+	if cancel, ok := v.(context.CancelFunc); ok {
+		cancel()
 	}
 }

@@ -189,6 +189,10 @@ type Node struct {
 	// several times before it is answered at all.
 	connPending sync.Map // string -> *connReq
 
+	// asking maps the code of each request this device is waiting on to the
+	// func that withdraws it.
+	asking sync.Map // string -> context.CancelFunc
+
 	// onPayload applies a received config payload and returns a human summary.
 	onPayload func(models.SharePayload) string
 

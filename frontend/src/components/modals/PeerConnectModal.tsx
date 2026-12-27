@@ -25,10 +25,13 @@ export default function PeerConnectModal() {
   // Set once the component is torn down, so a connect call that returns after
   // the user has cancelled does not push them into the transfer dialog.
   let dead = false;
+  // The code of the request still waiting for an answer, to withdraw it.
+  let asking = '';
 
   onMount(() => void begin());
   onCleanup(() => {
     dead = true;
+    if (asking) void go.CancelConnect(asking);
   });
   let overlay: HTMLDivElement | undefined;
   onDialogKey(() => overlay, (e) => {
@@ -55,7 +58,9 @@ export default function PeerConnectModal() {
       setWaiting(true);
 
       // Blocks until they type it, decline, or run out of time.
+      asking = fresh;
       const res = await go.ConnectToPeer(target.id, fresh);
+      asking = '';
       if (dead) return;
 
       if (res.startsWith('error:')) {

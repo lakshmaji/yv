@@ -381,6 +381,13 @@ func (a *App) ConnectToPeer(peerID, code string) string {
 	return "ok"
 }
 
+// CancelConnect withdraws the connection request waiting on code, so the other
+// device stops asking its user for it.
+func (a *App) CancelConnect(code string) string {
+	a.share.CancelConnect(code)
+	return "ok"
+}
+
 // AnswerConnectRequest submits a code typed into the connection prompt.
 //
 // Returns "ok", "expired" when the request is no longer waiting, or

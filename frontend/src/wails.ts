@@ -122,6 +122,7 @@ interface GoApp {
   /** Refuses a pending connection request. */
   DeclineConnectRequest(requestID: string): Promise<string>;
   /** Closes a connection accepted earlier, so that device must ask again. */
+  CancelConnect(code: string): Promise<string>;
   DisconnectPeer(peerID: string): Promise<string>;
   /** Offers config to a peer and streams it on acceptance. "ok" or "error: …". */
   InitiateShare(peerID: string, scope: ShareScope, projectID: string): Promise<string>;
