@@ -330,6 +330,20 @@ describe('designs as component pictures', () => {
     expect(document.querySelector('.component-editor')).not.toBeNull();
   });
 
+  // WebKit leaves the focus on a field when a button is clicked, and the field
+  // under the drawing would take the keys meant for it.
+  it('takes the keys from the field behind it, and gives them back', async () => {
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    const field = screen.getByLabelText('Name');
+    field.focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Draw…' }));
+    await Promise.resolve();
+    expect(editor()!.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(editor()).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
   it('deleting a design names the components that use it, which fall back to their badge', async () => {
     await componentFromNewDrawing();
     const ask = () => {

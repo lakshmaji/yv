@@ -15,6 +15,7 @@ import { newId } from '../model/ids';
 import { useBoard } from './context';
 import { shifted, withMod } from '../../lib/platform';
 import { onDialogKey } from '../../lib/dialogs';
+import { takeFocus } from '../../lib/takeFocus';
 
 export type Tool = 'pen' | 'text' | 'select' | 'eraser';
 
@@ -201,7 +202,8 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
 
   return (
     <div class="modal-overlay" ref={overlay} onClick={(e) => e.target === e.currentTarget && close()}>
-      <div class="modal-box design-editor" role="dialog" aria-label="Design editor">
+      {/* Focused so no field behind, the component editor's included, takes its keys. */}
+      <div class="modal-box design-editor" role="dialog" aria-label="Design editor" tabindex="-1" ref={takeFocus}>
         <div class="de-head">
           <input class="de-name" aria-label="Design name" maxLength={64} value={name()} onInput={(e) => setName(e.currentTarget.value)} />
           <div class="seg" role="group" aria-label="Tool">

@@ -251,6 +251,7 @@
 /* The square canvas is bounded by the window's height as well as its width, so
    Save stays in view; the rest of the dialog takes about 170px of it. */
 .modal-box.design-editor { width: min(860px, 94vw); max-height: 92vh; --de-stage: min(512px, calc(92vh - 170px)); }
+.design-editor:focus { outline: none; }
 .de-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 /* .modal-box input is width: 100%; these name their ancestor to outrank it. */
 .design-editor .de-name { flex: 1; min-width: 160px; width: auto; }
