@@ -124,7 +124,7 @@ export default function DashboardPanel() {
         </Show>
 
         <Show when={isPanelVisible(appSettings(), 'memory')}>
-          <MemoryBubbleChart result={resolved()} title="Memory over time" />
+          <MemoryBubbleChart result={resolved()} title="Memory profile" />
         </Show>
 
         <Show when={isPanelVisible(appSettings(), 'frequency')}>

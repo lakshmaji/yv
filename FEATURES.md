@@ -239,7 +239,7 @@ Keyboard navigation: `↑` / `↓` to move, `↵` to reveal the command in its p
 
 ## Dashboard
 
-`⌘D` (`Ctrl+Shift+D` on Windows and Linux) opens a dashboard with peak memory, peak CPU, run counts, memory over time, and an activity heatmap showing which commands you actually run.
+`⌘D` (`Ctrl+Shift+D` on Windows and Linux) opens a dashboard with peak memory, peak CPU, run counts, a memory profile (typical against peak), and an activity heatmap showing which commands you actually run.
 
 Metrics collection is **off by default**. Turn it on in Settings if you want it.
 

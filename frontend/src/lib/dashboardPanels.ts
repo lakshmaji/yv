@@ -16,7 +16,7 @@ export interface PanelDef {
  */
 export const PANELS: PanelDef[] = [
   { id: 'stats', label: 'Summary tiles', description: 'Totals for runs, peak memory, and active days' },
-  { id: 'memory', label: 'Memory chart', description: 'Stacked memory use over time' },
+  { id: 'memory', label: 'Memory chart', description: 'Typical against peak memory, sized by how often it occurred' },
   {
     id: 'frequency',
     label: 'Command usage frequency',
