@@ -15,7 +15,12 @@ import AboutModal from './AboutModal';
 import KeyboardShortcutsModal from './KeyboardShortcutsModal';
 import UpdateModal from './UpdateModal';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setShortcutsModalOpen(false);
+  setAboutModalOpen(false);
+  setUpdateModalOpen(false);
+});
 
 const dialogs = [
   { name: 'the keyboard shortcuts', Dialog: KeyboardShortcutsModal, open: setShortcutsModalOpen },
@@ -33,5 +38,51 @@ describe('a dialog that only tells', () => {
     expect(document.activeElement?.getAttribute('title')).toBe('Close');
     open(false);
     expect(document.activeElement).toBe(behind);
+  });
+
+  // The app draws these in the order Shortcuts, About, update: one opened
+  // second can be the one underneath.
+  const Stack = () => (
+    <>
+      <div class="modal-overlay"><textarea aria-label="behind" /></div>
+      <KeyboardShortcutsModal />
+      <AboutModal />
+      <UpdateModal />
+    </>
+  );
+  const focusedIn = () => document.activeElement?.closest('.modal-overlay')?.querySelector('.kb-title, .modal-title')?.textContent;
+  const orders = [
+    { name: 'the shortcuts under About', first: setAboutModalOpen, then: setShortcutsModalOpen, front: /About/, back: /Keyboard/ },
+    { name: 'About under the update', first: setUpdateModalOpen, then: setAboutModalOpen, front: /[Uu]pdate/, back: /About/ },
+    { name: 'the update over About', first: setAboutModalOpen, then: setUpdateModalOpen, front: /[Uu]pdate/, back: /About/ },
+  ];
+  it.each(orders)('keeps the focus on the one on top, with $name', async ({ first, then, front, back }) => {
+    render(() => <Stack />);
+    screen.getByLabelText('behind').focus();
+    first(true);
+    await Promise.resolve();
+    then(true);
+    await Promise.resolve();
+    expect(focusedIn()).toMatch(front);
+    // Escape closes the front one (appKeys); the focus goes to the other, not
+    // to the field behind both.
+    const [closeFront, closeBack] = first === setUpdateModalOpen || then === setUpdateModalOpen
+      ? [setUpdateModalOpen, setAboutModalOpen]
+      : [setAboutModalOpen, setShortcutsModalOpen];
+    closeFront(false);
+    expect(focusedIn()).toMatch(back);
+    closeBack(false);
+    expect(document.activeElement).toBe(screen.getByLabelText('behind'));
+  });
+
+  it.each(dialogs)('leaves the focus on the search or message over $name', async ({ Dialog, open }) => {
+    render(() => <><Dialog /><div id="spotlight-overlay"><input aria-label="search" /></div></>);
+    const search = screen.getByLabelText('search');
+    search.focus();
+    open(true);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(search);
+    open(false);
+    expect(document.activeElement).toBe(search);
   });
 });

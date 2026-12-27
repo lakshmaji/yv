@@ -15,11 +15,14 @@ export const dialogsInView = (mode: AppMode = appMode()) => inView('.modal-overl
 
 export const dialogShowing = (mode?: AppMode) => dialogsInView(mode).length > 0;
 
-/** Whether `el` is in view with no other dialog, nor the search, drawn over it.
- *  App draws the search and the message last, so the order in the page is
- *  the order on screen. */
-export const isTop = (el: Element | undefined) =>
-  !!el && inView('.modal-overlay, #spotlight-overlay', appMode()).at(-1) === el;
+/** The dialog or search drawn over the others, leaving out the one holding
+ *  `without`. App draws the search and the message last, so the order in the
+ *  page is the order on screen. */
+export const topDialog = (without?: Element): Element | undefined =>
+  inView('.modal-overlay, #spotlight-overlay', appMode()).filter((el) => !without || !el.contains(without)).at(-1);
+
+/** Whether `el` is in view with nothing drawn over it. */
+export const isTop = (el: Element | undefined) => !!el && topDialog() === el;
 
 /**
  * A dialog's keys. They are heard on the window, so they work wherever in it
