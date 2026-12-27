@@ -98,7 +98,9 @@ export default function IncomingShareModal() {
 
   return (
     <div class="modal-overlay">
-      <div class="modal-box share-modal">
+      {/* The box holds the ref: the buttons give way to the result while the
+          prompt is still open, and the focus must not go back behind it. */}
+      <div class="modal-box share-modal" ref={takeFocus}>
         <Show when={incomingResult()}>
           <div class="modal-title">Received from {offer()?.fromName}</div>
           <div class="share-done">✓ {incomingResult()}</div>
@@ -193,7 +195,7 @@ export default function IncomingShareModal() {
             {/* Focused unless something is drawn over the prompt: Return or
                 Space must not import someone else's config. */}
             <button
-              ref={takeFocus}
+              data-first-focus
               class="btn-cancel"
               disabled={incomingBusy()}
               onClick={() => void respond(false)}

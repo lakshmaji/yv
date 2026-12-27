@@ -10,13 +10,17 @@ const cameFrom = new WeakMap<Element, HTMLElement | null>();
  * A ref for a dialog's control: it has the focus while the dialog is on top,
  * and what had it gets it back after. For a dialog opened over whatever was in
  * use, by the menu or on its own, where typing would otherwise go on into it.
+ * The ref's end is taken for the dialog's, so a dialog that swaps its controls
+ * puts it on a part that stays, with `data-first-focus` on the one to start on.
  */
 export function takeFocus(el: HTMLElement): void {
   const back = document.activeElement as HTMLElement | null;
   cameFrom.set(el, back);
   // Under another dialog or the search, what is on top keeps the keys.
   queueMicrotask(() => {
-    if (topDialog()?.contains(el)) el.focus();
+    const first = el.querySelector<HTMLElement>('[data-first-focus]') ?? el;
+    cameFrom.set(first, back);
+    if (topDialog()?.contains(first)) first.focus();
   });
   onCleanup(() => {
     const next = topDialog(el);

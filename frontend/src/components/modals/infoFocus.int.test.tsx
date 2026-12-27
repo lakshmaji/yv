@@ -13,7 +13,7 @@ vi.hoisted(() => {
 
 import {
   incomingConnect, incomingShare, setAboutModalOpen, setIncomingConnect, setIncomingShare, setShortcutsModalOpen,
-  setUpdateModalOpen,
+  setIncomingError, setIncomingResult, setUpdateModalOpen,
 } from '../../store';
 import AboutModal from './AboutModal';
 import IncomingConnectModal from './IncomingConnectModal';
@@ -28,6 +28,8 @@ afterEach(() => {
   setUpdateModalOpen(false);
   setIncomingShare(null);
   setIncomingConnect(null);
+  setIncomingResult(null);
+  setIncomingError(null);
 });
 
 const dialogs = [
@@ -144,5 +146,23 @@ describe('a device\u2019s prompt', () => {
     expect(document.activeElement).toBe(search);
     hide();
     expect(document.activeElement).toBe(search);
+  });
+
+  // The outcome takes the buttons' place with the prompt still open.
+  it.each([
+    { name: 'the result', outcome: () => setIncomingResult('Imported 1 project'), button: 'Done' },
+    { name: 'the error', outcome: () => setIncomingError('connection reset'), button: 'Close' },
+  ])('keeps the focus off the field behind while $name shows', async ({ outcome, button }) => {
+    const [share] = prompts;
+    render(() => <><input aria-label="behind" /><share.Prompt /></>);
+    const behind = screen.getByLabelText('behind');
+    behind.focus();
+    share.show();
+    await Promise.resolve();
+    outcome();
+    expect(screen.getByRole('button', { name: button })).toBeTruthy();
+    expect(document.activeElement).not.toBe(behind);
+    share.hide();
+    expect(document.activeElement).toBe(behind);
   });
 });
