@@ -4,9 +4,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '../types';
 
 // wails.ts reads window.go when it is imported, so it has to exist first.
-vi.hoisted(() => {
-  (window as unknown as { go: unknown }).go = { main: { App: { CheckPath: async () => true, ExecuteCommand: async () => 'ok' } } };
+const stops = vi.hoisted(() => {
+  const stops: string[] = [];
+  const App = {
+    CheckPath: async () => true,
+    ExecuteCommand: async () => 'ok',
+    StopCommand: async (key: string) => {
+      stops.push(key);
+      return 'stopping';
+    },
+  };
+  (window as unknown as { go: unknown }).go = { main: { App } };
   (window as unknown as { runtime: unknown }).runtime = { EventsOn: () => () => {} };
+  return stops;
 });
 
 import CommandRow from './CommandRow';
@@ -55,5 +65,21 @@ describe('running a command', () => {
     print('two');
     expect(scrolled).not.toHaveBeenCalled();
     delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+});
+
+// The running step may sit in a group that is not shown, so the card stops it.
+describe('a running shortcut', () => {
+  it('offers Stop in place of Run, which stops its step', async () => {
+    // Its own project: a run nothing reports done stays running in the store.
+    const own: Project = { ...structuredClone(project), id: 'own' };
+    setProjects([own]);
+    setSelectedId('own');
+    render(() => <ShortcutCard shortcut={own.shortcuts![0]} project={own} onDelete={() => {}} />);
+
+    fireEvent.click(screen.getByText('▶ Run'));
+    expect(screen.queryByText('▶ Run')).toBeNull();
+    fireEvent.click(await screen.findByText('■ Stop'));
+    await vi.waitFor(() => expect(stops).toEqual([runKey('own', 'c')]));
   });
 });

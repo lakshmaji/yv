@@ -16,6 +16,8 @@ const fake = vi.hoisted(() => {
     onRun: (_cmd: string) => {},
     // Events to send for a run instead of a plain success, in order.
     script: null as null | [event: 'output' | 'done' | 'post-done', arg: unknown][],
+    // Go reports a stopped run done, here as one that traps the signal does.
+    stopExits: false,
   };
   const App = {
     ExecuteCommand: async (cmd: CommandConfig, dir: string, runID: string, project: string) => {
@@ -31,6 +33,9 @@ const fake = vi.hoisted(() => {
     CheckPath: async (path: string) => !state.missing.has(path),
     StopCommand: async (key: string) => {
       state.stops.push(key);
+      if (state.stopExits) {
+        for (const [name, cb] of listeners) if (name.startsWith(`done:${key}:`)) cb({ exitCode: 0 });
+      }
       return 'stopping';
     },
     PickFolder: async () => {
@@ -54,7 +59,7 @@ const fake = vi.hoisted(() => {
 });
 
 import { getCmdState, getShortcutState, projects, setProjects, setSelectedGroup, setSelectedId, updateCmdState } from '../store';
-import { runCommand, runShortcut } from './commands';
+import { runCommand, runShortcut, stopShortcut } from './commands';
 import { runKey } from './runKey';
 
 const [c1, c2] = [runKey('p', 'c1'), runKey('p', 'c2')];
@@ -72,7 +77,7 @@ const fixture = (): Project[] => [
 ];
 
 beforeEach(() => {
-  Object.assign(fake, { runs: [], saved: [], stops: [], missing: new Set(), picks: 0, onRun: () => {}, script: null });
+  Object.assign(fake, { runs: [], saved: [], stops: [], missing: new Set(), picks: 0, onRun: () => {}, script: null, stopExits: false });
   setProjects(fixture());
   setSelectedId('p');
   setSelectedGroup('All');
@@ -112,6 +117,18 @@ describe('a shortcut', () => {
     await runShortcut(projects[0].shortcuts![0]);
     expect(fake.runs.map((r) => r.cmd)).toEqual(['c1']);
     expect(getShortcutState(runKey('p', 's'))).toMatchObject({ finalState: 'failed', steps: { 0: 'failed', 1: 'skipped' } });
+  });
+
+  // Its only Stop was on the step's row, which another group may hide.
+  it('stops its running step and goes no further', async () => {
+    Object.assign(fake, { script: [], stopExits: true });
+    const done = runShortcut(projects[0].shortcuts![0]);
+    await vi.waitFor(() => expect(fake.runs).toHaveLength(1));
+    await stopShortcut(projects[0].shortcuts![0], projects[0]);
+    await done;
+    expect(fake.stops).toEqual([c1]);
+    expect(fake.runs.map((r) => r.cmd)).toEqual(['c1']);
+    expect(getShortcutState(runKey('p', 's'))).toMatchObject({ running: false, finalState: 'failed' });
   });
 
   // Its step's listeners were dropped without a word, so it stayed running,

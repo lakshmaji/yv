@@ -3,9 +3,8 @@ import {
   getCmdState, updateCmdState, setEditingCmd, setPreviewingCmd, resourceStats, highlightedCmd,
   maximizedCmd, setMaximizedCmd, selectedProject, rowKey,
 } from '../store';
-import { go } from '../wails';
 import { escHtml, formatBytes } from '../lib/utils';
-import { runCommand } from '../lib/commands';
+import { runCommand, stopRun } from '../lib/commands';
 import { commandName } from '../lib/commandName';
 import Terminal from './Terminal';
 import type { CommandConfig } from '../types';
@@ -84,20 +83,9 @@ export default function CommandRow(props: CommandRowProps) {
     setRevealing(true);
   }
 
-  async function handleStop(e: MouseEvent) {
+  function handleStop(e: MouseEvent) {
     e.stopPropagation();
-    const run = key();
-    updateCmdState(run, s => ({ ...s, stopped: true }));
-    if (props.cmd.interactive) go.SendInput(run, '\x03');
-    const result = await go.StopCommand(run);
-    if (result === 'not running') {
-      updateCmdState(run, s => ({
-        ...s,
-        running: false,
-        collapsed: true,
-        exitCode: -1,
-      }));
-    }
+    void stopRun(key(), props.cmd.interactive);
   }
 
   function handleDismiss(e: MouseEvent) {

@@ -1,6 +1,6 @@
-import { For, createMemo } from 'solid-js';
+import { For, Show, createMemo } from 'solid-js';
 import { getShortcutState, setEditingShortcut } from '../store';
-import { runShortcut } from '../lib/commands';
+import { runShortcut, stopShortcut } from '../lib/commands';
 import { runKey } from '../lib/runKey';
 import { commandName } from '../lib/commandName';
 import { escHtml } from '../lib/utils';
@@ -26,6 +26,11 @@ export default function ShortcutCard(props: ShortcutCardProps) {
   function handleRun(e: MouseEvent) {
     e.stopPropagation();
     runShortcut(props.shortcut);
+  }
+
+  function handleStop(e: MouseEvent) {
+    e.stopPropagation();
+    void stopShortcut(props.shortcut, props.project);
   }
 
   function handleEdit(e: MouseEvent) {
@@ -65,13 +70,12 @@ export default function ShortcutCard(props: ShortcutCardProps) {
         <div class="sc-actions">
           <button class="sc-edit-btn" title="Edit shortcut" onClick={handleEdit}>✎</button>
           <button class="sc-delete-btn" title="Delete shortcut" onClick={handleDelete}>✕</button>
-          <button
-            class="sc-run-btn"
-            disabled={state().running}
-            onClick={handleRun}
+          <Show
+            when={state().running}
+            fallback={<button class="sc-run-btn" onClick={handleRun}>▶ Run</button>}
           >
-            ▶ Run
-          </button>
+            <button class="sc-stop-btn" title="Stop this shortcut" onClick={handleStop}>■ Stop</button>
+          </Show>
         </div>
       </div>
     </div>

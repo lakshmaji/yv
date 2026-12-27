@@ -2,14 +2,14 @@ import { go, runtime } from '../wails';
 import {
   selectedProject,
   getCmdState, updateCmdState, listeners,
-  updateShortcutState,
+  updateShortcutState, getShortcutState,
   projects,
 } from '../store';
 import { appendLines, gatherLines } from './outputLines';
 import { setGroupPath, setProjectDir } from './projectEdits';
 import { runDir } from './runDir';
 import { runKey } from './runKey';
-import type { CommandConfig, Shortcut, CommandResult } from '../types';
+import type { CommandConfig, Project, Shortcut, CommandResult } from '../types';
 
 /**
  * Runs one command of a project. The project is named by the caller: the
@@ -132,6 +132,26 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
   }
 
   return donePromise;
+}
+
+/** Stops a run, as its Stop button does; an interactive one gets ^C first. */
+export async function stopRun(key: string, interactive?: boolean): Promise<void> {
+  updateCmdState(key, s => ({ ...s, stopped: true }));
+  if (interactive) void go.SendInput(key, '\x03');
+  const result = await go.StopCommand(key);
+  // Gone already, so nothing will report it done.
+  if (result === 'not running') {
+    updateCmdState(key, s => ({ ...s, running: false, collapsed: true, exitCode: -1 }));
+  }
+}
+
+/** Ends a running shortcut by stopping the step it is on. */
+export async function stopShortcut(shortcut: Shortcut, proj: Project): Promise<void> {
+  const { steps } = getShortcutState(runKey(proj.id, shortcut.id));
+  await Promise.all(shortcut.commandIds.map((id, i) => {
+    const cmd = steps[i] === 'running' && proj.commands.find(c => c.id === id);
+    return cmd ? stopRun(runKey(proj.id, id), cmd.interactive) : undefined;
+  }));
 }
 
 // stopAllCommands kills every running command process across all projects.

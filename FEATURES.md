@@ -213,7 +213,7 @@ Secrets live in a separate file (`environments.json`, mode 0600) and never appea
 
 A shortcut is a named list of commands that run in order. If any step fails, the rest are skipped.
 
-Each shortcut card shows step pills that update live: running → ok / failed / skipped. Use shortcuts to wire together build, install and launch steps into one button.
+Each shortcut card shows step pills that update live: running → ok / failed / skipped, and while it runs its Run button becomes **Stop**, which stops the current step and skips the rest. Use shortcuts to wire together build, install and launch steps into one button.
 
 ![Shortcuts](./.github/assets/shortcuts.png)
 
