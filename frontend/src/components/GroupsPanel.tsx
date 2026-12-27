@@ -50,6 +50,10 @@ export default function GroupsPanel(props: GroupsPanelProps) {
       setNameError('Enter a group name.');
       return;
     }
+    if (name === 'All') {
+      setNameError('"All" already lists every command.');
+      return;
+    }
     const proj = selectedProject();
     if (proj && (proj.groups || []).includes(name)) {
       setNameError(`A group named "${name}" already exists.`);

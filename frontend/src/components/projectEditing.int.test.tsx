@@ -140,6 +140,25 @@ describe('shortcuts', () => {
 });
 
 describe('groups', () => {
+  // Either way it showed as a second "All" that could not be deleted.
+  it.each<{ name: string; add: () => Promise<void> }>([
+    {
+      name: 'cannot be added as "All"',
+      add: async () => {
+        fireEvent.click(screen.getByText('+ Add Group'));
+        fireEvent.input(screen.getByPlaceholderText('Group name'), { target: { value: 'All' } });
+        fireEvent.click(screen.getByText('Add'));
+        expect(screen.getByText('"All" already lists every command.')).toBeTruthy();
+      },
+    },
+    { name: 'are not doubled by a command in "All"', add: async () => { setProjects(0, 'commands', 0, 'group', 'All'); } },
+  ])('$name', async ({ add }) => {
+    render(() => <GroupsPanel onResize={() => {}} />);
+    await add();
+    expect([...document.querySelectorAll('.group-name')].map((el) => el.textContent)).toEqual(['All', 'api', 'web']);
+    expect(go.saved).toEqual([]);
+  });
+
   it('can be given their own folder', async () => {
     setSelectedGroup('api');
     app();

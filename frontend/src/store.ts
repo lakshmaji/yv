@@ -348,7 +348,8 @@ const visibleGroups = createMemo(() => {
   if (!proj) return [];
   const stored = proj.groups || [];
   const derived = (proj.commands || []).map(c => c.group).filter(Boolean);
-  return [...new Set([...stored, ...derived])].sort();
+  // "All" is the list of every command, not a group of its own.
+  return [...new Set([...stored, ...derived])].filter((g) => g !== 'All').sort();
 });
 
 // Commands shown in the main panel — filtered by the selected group only.
