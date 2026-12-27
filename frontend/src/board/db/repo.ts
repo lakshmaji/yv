@@ -7,6 +7,7 @@
 // twin that can disagree — and undo is just saving an earlier Board.
 import type { PGliteInterface, Transaction } from '@electric-sql/pglite';
 import type { ArrowHead, Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, ComponentVersion, EdgeColors, EdgeStyle, NodeStyle, Packet, StrokeStyle, StrokeWidth, Transform, Workflow } from '../../types';
+import type { RanVersion } from '../replay/ran';
 import type { Trace } from '../sim/trace';
 import { cleanName, sanitizeDoc, type Design } from '../design/doc';
 import { boxesUsing, takenIds } from '../model/versions';
@@ -29,6 +30,8 @@ export interface RunSummary {
   createdAt: string;
   seed: number | null;
   frames: number;
+  /** The component versions it went through, for the runs that recorded any. */
+  ran: RanVersion[];
 }
 
 export async function listBoards(db: Tx): Promise<BoardSummary[]> {
@@ -354,16 +357,18 @@ export async function catalogUsage(db: Tx, catalogId: string): Promise<{ boardId
 
 // ── Runs ───────────────────────────────────────────────────────────────
 
-export async function saveRun(db: Tx, boardId: string, run: { id: string; workflowId: string; seed?: number; trace: Trace }) {
+export async function saveRun(db: Tx, boardId: string, run: { id: string; workflowId: string; seed?: number; trace: Trace; ran?: RanVersion[] }) {
+  // Kept in the trace's JSON: a new column would be a migration, and an older
+  // build sets aside a whole snapshot it cannot open.
   await db.query(
     `INSERT INTO runs (board_id, id, workflow_id, seed, trace) VALUES ($1,$2,$3,$4,$5)`,
-    [boardId, run.id, run.workflowId, run.seed ?? null, JSON.stringify(run.trace)],
+    [boardId, run.id, run.workflowId, run.seed ?? null, JSON.stringify({ ...run.trace, ran: run.ran })],
   );
 }
 
 export async function listRuns(db: Tx, boardId: string, workflowId: string): Promise<RunSummary[]> {
-  const { rows } = await db.query<{ id: string; workflow_id: string; created_at: Date; seed: string | number | null; frames: number }>(
-    `SELECT id, workflow_id, created_at, seed, jsonb_array_length(trace->'frames') AS frames
+  const { rows } = await db.query<{ id: string; workflow_id: string; created_at: Date; seed: string | number | null; frames: number; ran: RanVersion[] | null }>(
+    `SELECT id, workflow_id, created_at, seed, jsonb_array_length(trace->'frames') AS frames, trace->'ran' AS ran
      FROM runs WHERE board_id = $1 AND workflow_id = $2 ORDER BY created_at DESC, id DESC`,
     [boardId, workflowId],
   );
@@ -373,11 +378,12 @@ export async function listRuns(db: Tx, boardId: string, workflowId: string): Pro
     createdAt: new Date(r.created_at).toISOString(),
     seed: r.seed == null ? null : Number(r.seed),
     frames: r.frames,
+    ran: r.ran ?? [],
   }));
 }
 
 export async function loadRun(db: Tx, boardId: string, runId: string): Promise<Trace | null> {
-  const { rows } = await db.query<{ trace: Trace }>(`SELECT trace FROM runs WHERE board_id = $1 AND id = $2`, [boardId, runId]);
+  const { rows } = await db.query<{ trace: Trace }>(`SELECT trace - 'ran' AS trace FROM runs WHERE board_id = $1 AND id = $2`, [boardId, runId]);
   return rows[0]?.trace ?? null;
 }
 

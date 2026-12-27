@@ -187,6 +187,19 @@ describe('a component’s versions', () => {
     expect(store.activeWorkflow()).toBe('w');
   });
 
+  it('past runs name the versions they went through', async () => {
+    const listed = () => [...document.querySelectorAll('.dock-runs option')].slice(1).map((o) => o.textContent);
+    await store.runWorkflow('w');
+    await waitFor(() => expect(listed()).toHaveLength(1));
+    expect(listed()[0]).not.toContain('API');
+    select('api');
+    press('+ New version');
+    await store.runWorkflow('w');
+    await waitFor(() => expect(listed()).toHaveLength(2));
+    expect(listed()[0]).toContain('API: version 2');
+    expect(listed()[1]).not.toContain('API');
+  });
+
   it('a replay stops when the version picked has no such workflow', async () => {
     revise();
     fireEvent.change(picker(), { target: { value: 'version 1' } });

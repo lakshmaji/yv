@@ -33,6 +33,7 @@ import { focusShowing } from './render/scene';
 import type { SimRunner } from './sim/host';
 import type { Trace } from './sim/trace';
 import { inFlight } from './replay/inflight';
+import { versionsRan } from './replay/ran';
 import { initialTimeline, timelineReducer, type TimelineAction } from './replay/timeline';
 
 export interface BoardBridge {
@@ -509,7 +510,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       try {
         const t = await simulateActive();
         if (!t) return fail(`no workflow ${workflowId}`);
-        await repo.saveRun(db, b.id, { id: newId('run'), workflowId, seed: t.seed, trace: t });
+        await repo.saveRun(db, b.id, { id: newId('run'), workflowId, seed: t.seed, trace: t, ran: versionsRan(b.elements, t.frames) });
         persister.schedule();
         // A slow script can outlast the view: the run is kept with its board,
         // not replayed over whatever is shown by now.

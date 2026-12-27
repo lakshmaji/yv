@@ -360,6 +360,20 @@ describe('workflows and the time machine', () => {
     expect(store.trace()).toEqual(original);
   });
 
+  it('a past run says which versions of its components it went through', async () => {
+    await store.createSample();
+    await store.runWorkflow('checkout');
+    expect(store.edit({ type: 'newVersion', id: 'orders' })).toBe(true);
+    await store.runWorkflow('checkout');
+    const [second, first] = store.runs();
+    expect(first.ran).toEqual([]);
+    expect(second.ran).toEqual([{ name: 'Orders service', version: 'version 2' }]);
+    // Reopened, a run is the trace alone, as it was made.
+    const made = structuredClone(store.trace());
+    await store.openRun(second.id);
+    expect(store.trace()).toEqual(made);
+  });
+
   it('a NATS fan-out replays its consumers in parallel, through PGlite and back', async () => {
     // The documented example: one event to a mailer and to one of two billing
     // workers in a queue group. Imported, so the group goes through the repo.

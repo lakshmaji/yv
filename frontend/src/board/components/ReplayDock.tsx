@@ -3,6 +3,7 @@
 import { For, Show } from 'solid-js';
 import { newId } from '../model/ids';
 import { takenIds } from '../model/versions';
+import { ranLabel } from '../replay/ran';
 import { useBoard } from './context';
 import PanelResizer from './PanelResizer';
 import type { PanelSizes } from './panelSizes';
@@ -60,7 +61,11 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
             <select onChange={(e) => e.currentTarget.value && void s.openRun(e.currentTarget.value)}>
               <option value="">{s.runs().length} recorded</option>
               <For each={s.runs()}>
-                {(r) => <option value={r.id}>{new Date(r.createdAt).toLocaleTimeString()} · {r.frames} frames</option>}
+                {(r) => (
+                  <option value={r.id}>
+                    {[new Date(r.createdAt).toLocaleTimeString(), `${r.frames} frames`, ranLabel(r.ran)].filter(Boolean).join(' · ')}
+                  </option>
+                )}
               </For>
             </select>
           </label>

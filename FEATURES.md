@@ -34,8 +34,9 @@ breadcrumbs and `Esc` go back up.
   whichever version is drawn. Name a version after what changed, switch from
   the inspector, and a replay re-runs against the one picked. A box with more
   than one version, or a name of its own, wears it as a badge. Versions are
-  saved in the board file, which an older yv refuses rather than drop them. For
-  a new version of a whole architecture, duplicate its project or folder.
+  saved in the board file, which an older yv refuses rather than drop them.
+  Past runs say which versions they went through. For a new version of a whole
+  architecture, duplicate its project or folder.
 - **Duplicate a box.** In the inspector, or right-click in the level view. The
   copy goes beside the original with everything inside it and the connections
   among them, ready to be named; its versions, the workflows that start in it
