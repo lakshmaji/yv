@@ -18,6 +18,16 @@ describe('the command editor', () => {
   });
 });
 
+describe('the environment list', () => {
+  // Without the "active" badge a name was pushed to the far right.
+  it.each([
+    { property: 'flex', want: '1' },
+    { property: 'text-align', want: 'left' },
+  ])('keeps each name beside its colour ($property)', ({ property, want }) => {
+    expect(cssRule(css, '.env-list-name').get(property)).toBe(want);
+  });
+});
+
 describe('command and shortcut rows', () => {
   const cases: { name: string; selector: string; property: string; want: string }[] = [
     // With a basis of 0 and the preview taking 220px first, names drew 0px wide.

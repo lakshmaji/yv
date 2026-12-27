@@ -2269,8 +2269,7 @@
     .env-list-item {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 4px;
+      gap: 6px;
       background: transparent;
       border: none;
       color: var(--text);
@@ -2284,6 +2283,9 @@
     .env-list-item.selected { background: var(--card); color: var(--accent); }
 
     .env-list-name {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
