@@ -1,0 +1,66 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render } from '@solidjs/testing-library';
+
+vi.hoisted(() => {
+  (window as unknown as { go: unknown }).go = { main: { App: {} } };
+  (window as unknown as { runtime: unknown }).runtime = {};
+});
+
+import { updateCmdState } from '../store';
+import Terminal from './Terminal';
+
+const cmd = { id: 'c1', label: 'Serve', command: 'go run .', group: '' };
+const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`);
+const show = (n: number) => updateCmdState('c1', { lines: lines(n), collapsed: false });
+
+/** The output box, 100px tall, with 20px a line: jsdom lays nothing out. */
+function output(): HTMLDivElement {
+  render(() => <Terminal cmd={cmd} />);
+  const box = document.querySelector<HTMLDivElement>('.terminal-output')!;
+  let top = 0;
+  Object.defineProperties(box, {
+    scrollTop: { get: () => top, set: (v: number) => { top = Math.min(v, Math.max(0, box.scrollHeight - 100)); } },
+    scrollHeight: { get: () => box.querySelectorAll(':scope > div').length * 20 },
+    clientHeight: { get: () => 100 },
+  });
+  return box;
+}
+
+const scrollTo = (box: HTMLDivElement, top: number) => {
+  box.scrollTop = top;
+  fireEvent.scroll(box);
+};
+
+beforeEach(() => updateCmdState('c1', { lines: [], collapsed: false }));
+afterEach(cleanup);
+
+describe('the output of a command', () => {
+  it('follows new lines while its end is in view', () => {
+    const box = output();
+    show(10);
+    expect(box.scrollTop).toBe(100);
+    show(20);
+    expect(box.scrollTop).toBe(300);
+  });
+
+  it('stays where the user scrolled up to, until they scroll back down', () => {
+    const box = output();
+    show(20);
+    scrollTo(box, 40);
+    show(30);
+    expect(box.scrollTop).toBe(40);
+    scrollTo(box, 500);
+    show(40);
+    expect(box.scrollTop).toBe(700);
+  });
+
+  it('follows again when the command is run afresh', () => {
+    const box = output();
+    show(20);
+    scrollTo(box, 40);
+    updateCmdState('c1', { lines: [] });
+    show(30);
+    expect(box.scrollTop).toBe(500);
+  });
+});

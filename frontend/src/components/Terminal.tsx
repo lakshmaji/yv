@@ -1,7 +1,8 @@
-import { For, Show, createEffect, onCleanup } from 'solid-js';
+import { For, Show, createEffect, onCleanup, onMount } from 'solid-js';
 import { getCmdState, updateCmdState } from '../store';
 import { go } from '../wails';
-import { escHtml, lineClass } from '../lib/utils';
+import { lineClass } from '../lib/utils';
+import { createFollow } from '../lib/followEnd';
 import type { CommandConfig } from '../types';
 
 interface TerminalProps {
@@ -10,12 +11,19 @@ interface TerminalProps {
 
 export default function Terminal(props: TerminalProps) {
   let outputRef: HTMLDivElement | undefined;
+  const follow = createFollow(() => outputRef);
 
   createEffect(() => {
-    const s = getCmdState(props.cmd.id);
-    if (outputRef && !s.collapsed && s.lines.length > 0) {
-      outputRef.scrollTop = outputRef.scrollHeight;
-    }
+    if (getCmdState(props.cmd.id).lines.length === 0) follow.restart();
+    else follow.grew();
+  });
+
+  // Maximizing, restoring and opening the row change what the box shows.
+  onMount(() => {
+    if (typeof ResizeObserver !== 'function' || !outputRef) return;
+    const observer = new ResizeObserver(() => follow.resized());
+    observer.observe(outputRef);
+    onCleanup(() => observer.disconnect());
   });
 
   function handleClear() {
@@ -57,7 +65,7 @@ export default function Terminal(props: TerminalProps) {
         </Show>
         <button class="clear-btn" onClick={handleClear}>Clear</button>
       </div>
-      <div class="terminal-output" ref={outputRef}>
+      <div class="terminal-output" ref={outputRef} onScroll={() => follow.scrolled()}>
         <Show when={state().trimmedCount > 0}>
           <div class="trim-notice">
             [{state().trimmedCount.toLocaleString()} earlier lines trimmed]
