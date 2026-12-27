@@ -1,10 +1,12 @@
 package runner
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	"yv/internal/env"
 	"yv/internal/models"
@@ -48,18 +50,38 @@ func defaultShell() string {
 
 func resolveLoginPath() string {
 	loginPathOnce.Do(func() {
-		shell := defaultShell()
-		// stderr goes to /dev/null so the brew CWD warning is never visible.
-		cmd := exec.Command(shell, "-l", "-i", "-c", "echo $PATH")
-		cmd.Stderr = nil
-		if out, err := cmd.Output(); err == nil {
-			loginPathValue = strings.TrimSpace(string(out))
-		}
+		ctx, cancel := context.WithTimeout(context.Background(), loginPathTimeout)
+		defer cancel()
+		loginPathValue = pathFromShell(ctx, defaultShell())
 		if loginPathValue == "" {
 			loginPathValue = os.Getenv("PATH")
 		}
 	})
 	return loginPathValue
+}
+
+// loginPathTimeout bounds asking the shell: every command waits on the answer.
+const loginPathTimeout = 10 * time.Second
+
+// pathMarker separates the PATH from whatever the shell's startup files print.
+const pathMarker = "__yv_path__"
+
+// pathFromShell asks an interactive login shell for its PATH, or returns "" if
+// it does not say. printenv gives the colon-separated form even where the shell
+// keeps $PATH as a list, as fish does.
+func pathFromShell(ctx context.Context, shell string) string {
+	cmd := exec.CommandContext(ctx, shell, "-l", "-i", "-c", "echo "+pathMarker+"; printenv PATH")
+	// Something a startup file leaves running holds stdout open; do not wait
+	// for it once the shell has finished.
+	cmd.WaitDelay = time.Second
+	// stderr goes to /dev/null so the brew CWD warning is never visible.
+	out, _ := cmd.Output()
+	_, after, found := strings.Cut(string(out), pathMarker+"\n")
+	if !found {
+		return ""
+	}
+	path, _, _ := strings.Cut(after, "\n")
+	return strings.TrimSpace(path)
 }
 
 // buildEnv layers the active environment's variables on top of the process
