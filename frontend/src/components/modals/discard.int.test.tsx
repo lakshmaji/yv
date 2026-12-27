@@ -10,10 +10,12 @@ vi.hoisted(() => {
 
 import {
   editingCmd, envModalOpen, projects, setEditingCmd, setEnvModalOpen, setProjectEnvs, setProjects, setSelectedId,
+  setSettingsModalOpen, settingsModalOpen,
 } from '../../store';
 import { appKeydown } from '../../lib/appKeys';
 import EditCommandModal from './EditCommandModal';
 import EnvironmentsModal from './EnvironmentsModal';
+import SettingsModal from './SettingsModal';
 
 beforeEach(() => {
   document.addEventListener('keydown', appKeydown);
@@ -26,6 +28,7 @@ afterEach(() => {
   document.removeEventListener('keydown', appKeydown);
   setEditingCmd(null);
   setEnvModalOpen(false);
+  setSettingsModalOpen(false);
 });
 
 const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
@@ -79,6 +82,25 @@ describe('the command editor', () => {
     type('make up -j8');
     fireEvent.click(screen.getByText('Cancel'));
     expect(editingCmd()).toBeNull();
+  });
+});
+
+describe('settings', () => {
+  const open = () => {
+    setSettingsModalOpen(true);
+    render(() => <SettingsModal />);
+  };
+  it('close on Escape when nothing was changed', () => {
+    open();
+    escape();
+    expect(settingsModalOpen()).toBe(false);
+  });
+  it('ask before a click outside drops a change', () => {
+    open();
+    fireEvent.input(document.querySelector('.settings-username-input')!, { target: { value: 'Sam' } });
+    outside();
+    expect(settingsModalOpen()).toBe(true);
+    expect(asked()).not.toBeNull();
   });
 });
 
