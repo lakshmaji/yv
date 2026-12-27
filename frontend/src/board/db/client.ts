@@ -2,6 +2,7 @@
 // stores. PGlite runs in memory; durability is the snapshot (see
 // internal/board/snapshot.go for why it is not IndexedDB).
 import { PGlite } from '@electric-sql/pglite';
+import { gzip } from './gzip';
 import { migrate } from './migrations';
 
 export type BoardDb = PGlite;
@@ -13,9 +14,13 @@ export async function openBoardDb(snapshot?: Blob): Promise<BoardDb> {
   return db;
 }
 
-/** Dumps the data directory as gzip'd tar. */
+/**
+ * Dumps the data directory as gzip'd tar. PGlite would compress it in one go;
+ * see gzip.ts for why it is done here instead.
+ */
 export async function dumpBoardDb(db: BoardDb): Promise<Blob> {
-  return db.dumpDataDir('gzip');
+  const tar = await db.dumpDataDir('none');
+  return gzip(new Uint8Array(await tar.arrayBuffer()));
 }
 
 export async function blobToBase64(blob: Blob): Promise<string> {
