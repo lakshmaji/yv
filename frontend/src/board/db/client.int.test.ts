@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { base64ToBlob, blobToBase64, dumpBoardDb, openBoardDb, type BoardDb } from './client';
 import { PGlite } from '@electric-sql/pglite';
 import { latestVersion, migrate, migrations } from './migrations';
+import { insertBoard, saveBoard } from './repo';
+import type { Board } from '../../types';
 
 const open: BoardDb[] = [];
 async function fresh(snapshot?: Blob) {
@@ -243,6 +245,34 @@ describe('snapshot', () => {
     const { rows } = await restored.query<{ name: string }>(`SELECT name FROM boards WHERE id = 'b1'`);
     expect(rows).toEqual([{ name: 'Kept' }]);
   });
+
+  it('opens a snapshot written before the database settings', async () => {
+    const old = await PGlite.create();
+    open.push(old);
+    await migrate(old);
+    await old.exec(`INSERT INTO boards (id,name) VALUES ('b1','Kept')`);
+    const restored = await fresh(await old.dumpDataDir('gzip'));
+    const { rows } = await restored.query<{ name: string }>('SELECT name FROM boards');
+    expect(rows).toEqual([{ name: 'Kept' }]);
+  });
+
+  // Saving replaces every row, and PGlite never vacuums by itself.
+  it('does not grow with editing', async () => {
+    const db = await fresh();
+    const board = {
+      schemaVersion: 1, id: 'b', name: 'B', relations: [], workflows: [],
+      elements: Array.from({ length: 100 }, (_, i) => ({ id: `e${i}`, level: 'container', name: `Box ${i}`, description: 'x'.repeat(200) })),
+    } as unknown as Board;
+    await insertBoard(db, board);
+    for (let i = 1; i <= 100; i++) {
+      await saveBoard(db, board);
+      if (i % 10 === 0) await dumpBoardDb(db);
+    }
+    const { rows } = await db.query<{ table: number; log: number }>(
+      `SELECT pg_total_relation_size('elements')::int AS table, (SELECT sum(size)::int FROM pg_ls_waldir()) AS log`);
+    expect(rows[0].table).toBeLessThan(500_000);
+    expect(rows[0].log).toBeLessThan(10_000_000);
+  }, 30_000);
 
   const roundTrips: { name: string; bytes: number[] }[] = [
     { name: 'empty', bytes: [] },

@@ -335,6 +335,12 @@ namespace. A new bound type needs an alias there and a mirror in
   reads but PGlite will not open (a newer build's schema): `bootBoard` starts
   empty and `setAsideFirst` has Go move the file aside before that session's
   first save — an older build must never overwrite a newer one's boards.
+- **The snapshot is the whole data directory**, so whatever Postgres would
+  clean up in the background has to be done by hand: `dumpBoardDb` runs
+  `VACUUM` and `CHECKPOINT` first (without them it doubled in a few hours of
+  editing), and gzips in slices because WebKit compresses on the UI thread.
+  The 1MB WAL segment settings are for new databases only: forced onto a
+  restored 16MB one, PGlite does not open it.
 - **Only `db/` writes SQL** — a board's contents in `repo.ts`, the folders it
   is filed in in `folders.ts` — and migrations in `db/migrations.ts` are
   append-only: an edited migration never runs on a database that already has it.
