@@ -24,6 +24,10 @@ func TestLineWriter(t *testing.T) {
 		{name: "a leading carriage return adds no line", reads: []string{"\r10%\r\n"}, want: []string{"10%"}},
 		{name: "an escape split between reads", reads: []string{"\x1b[3", "2mok\x1b[0m\r\n"}, want: []string{"ok"}},
 		{name: "a window title", reads: []string{"\x1b]0;npm run dev\x07ready\r\n"}, want: []string{"ready"}},
+		{name: "man's bold and underline", reads: []string{"N\bNA\bA _\bfile\r\n"}, want: []string{"NA file"}},
+		{name: "a backspaced spinner", reads: []string{"wait |\b", "/\b-\r\n"}, want: []string{"wait -"}},
+		{name: "a backspace over a wide character", reads: []string{"é\be\r\n"}, want: []string{"e"}},
+		{name: "a backspace with nothing to remove", reads: []string{"\bx\r\n"}, want: []string{"x"}},
 		{name: "a line past the limit is cut", reads: []string{long + "y\n"}, want: []string{long, "y"}},
 	}
 	for _, tc := range tests {

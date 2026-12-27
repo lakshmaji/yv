@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // ansiRe matches ANSI/VT escape sequences emitted by PTY-attached processes:
@@ -51,6 +52,11 @@ func (w *lineWriter) write(p []byte) {
 			w.end()
 		case '\r':
 			w.cr = true
+		case '\b':
+			// Striking over the last character, as man does for bold and
+			// underline, and spinners do to animate.
+			_, size := utf8.DecodeLastRune(w.line)
+			w.line = w.line[:len(w.line)-size]
 		default:
 			if w.cr && len(w.line) > 0 {
 				// Without a newline the line is being rewritten, as a progress
