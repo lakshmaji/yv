@@ -8,6 +8,7 @@ import { newEnvName } from '../../lib/envNames';
 import { revealedAfterRemoving } from '../../lib/reveal';
 import { createDiscardGuard } from '../../lib/discardGuard';
 import DiscardConfirm from './DiscardConfirm';
+import EnvValueField from './EnvValueField';
 import { focusLast } from '../../lib/focusLast';
 import {
   ENV_BG_PRESETS, ENV_TEXT_PRESETS, envChipStyle, swatchStyle,
@@ -271,13 +272,11 @@ export default function EnvironmentsModal() {
                                   vars.map((row, idx) => (idx === i ? { ...row, key: e.currentTarget.value } : row)))
                                 }
                               />
-                              <input
-                                class="env-var-value"
-                                type={isRevealed() ? 'text' : 'password'}
-                                placeholder="value"
+                              <EnvValueField
                                 value={v().value}
-                                onInput={e => updateVars(env().id, vars =>
-                                  vars.map((row, idx) => (idx === i ? { ...row, value: e.currentTarget.value } : row)))
+                                hidden={!isRevealed()}
+                                onInput={value => updateVars(env().id, vars =>
+                                  vars.map((row, idx) => (idx === i ? { ...row, value } : row)))
                                 }
                               />
                               <button

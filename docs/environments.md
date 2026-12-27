@@ -52,7 +52,8 @@ Keys must be valid shell variable names:
 rejected. Duplicate keys within one environment, and duplicate environment names within one
 project, are also rejected.
 
-Values are **literal strings** — they are not shell-expanded when injected. Type them raw:
+Values are **literal strings** — they are not shell-expanded when injected. A value can span
+several lines, a private key say: paste it and the field grows to show its lines. Type them raw:
 
 | Key | Value | Result |
 |---|---|---|

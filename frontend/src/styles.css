@@ -2491,6 +2491,23 @@
       font-size: 11px;
     }
 
+    /* A value of several lines: looks like the input, and grows to a few. */
+    .modal-box textarea.env-var-value {
+      box-sizing: border-box;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      padding: 6px 10px;
+      font-size: 13px;
+      line-height: 1.4;
+      resize: none;
+      max-height: 100px;
+    }
+    .modal-box textarea.env-var-value:focus { outline: none; border-color: var(--accent); }
+    /* A text box has no password type, so a hidden secret is masked this way. */
+    .env-var-value.masked { -webkit-text-security: disc; }
+
     .env-var-btn {
       background: var(--card);
       border: 1px solid var(--border);

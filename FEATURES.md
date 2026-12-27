@@ -210,7 +210,7 @@ Click **Run** on any command. Output streams live into a collapsible inline term
 
 ## Environment variables
 
-Each project can hold named environments — `local`, `staging`, `prod`, or whatever you call them. Each environment is a set of key/value pairs injected into every command run.
+Each project can hold named environments — `local`, `staging`, `prod`, or whatever you call them. Each environment is a set of key/value pairs injected into every command run. A value may span several lines, such as a private key.
 
 Values are masked by default. Switch environments from the project header — the active one is shown with a colour you pick, so a `prod` environment is unmistakable at a glance.
 
