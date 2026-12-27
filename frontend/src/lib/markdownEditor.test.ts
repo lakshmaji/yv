@@ -63,11 +63,11 @@ describe('applyMarkdownOp', () => {
       name: 'italic leaves the underscores of a name it is inside',
       text: 'DB_HOST_NAME',
       start: 3, end: 7, op: 'italic',
-      want: { text: 'DB__HOST__NAME', start: 3, end: 9 },
+      want: { text: 'DB_*HOST*_NAME', start: 3, end: 9 },
     },
     {
       name: 'and takes its own off again',
-      text: 'DB__HOST__NAME',
+      text: 'DB_*HOST*_NAME',
       start: 3, end: 9, op: 'italic',
       want: { text: 'DB_HOST_NAME', start: 3, end: 7 },
     },
@@ -75,7 +75,7 @@ describe('applyMarkdownOp', () => {
       name: 'a selection holding a name’s underscores keeps them',
       text: 'DB_HOST_NAME',
       start: 2, end: 8, op: 'italic',
-      want: { text: 'DB__HOST__NAME', start: 2, end: 10 },
+      want: { text: 'DB*_HOST_*NAME', start: 2, end: 10 },
     },
     {
       name: 'italic comes off a name with underscores of its own',
@@ -94,6 +94,55 @@ describe('applyMarkdownOp', () => {
       text: 'ab__cd',
       start: 3, end: 3, op: 'italic',
       want: { text: 'abcd', start: 2, end: 2 },
+    },
+    // `_` makes no italics inside a word, so `*` is used there.
+    {
+      name: 'italic on the start of a word',
+      text: 'foobar',
+      start: 0, end: 3, op: 'italic',
+      want: { text: '*foo*bar', start: 0, end: 5 },
+    },
+    {
+      name: 'and off it again',
+      text: '*foo*bar',
+      start: 0, end: 5, op: 'italic',
+      want: { text: 'foobar', start: 0, end: 3 },
+    },
+    {
+      name: 'italic on the end of a word',
+      text: 'foobar',
+      start: 3, end: 6, op: 'italic',
+      want: { text: 'foo*bar*', start: 3, end: 8 },
+    },
+    {
+      name: 'italic typed inside a word',
+      text: 'abcd',
+      start: 2, end: 2, op: 'italic',
+      want: { text: 'ab**cd', start: 3, end: 3 },
+    },
+    {
+      name: 'and pressed again there, leaves nothing',
+      text: 'ab**cd',
+      start: 3, end: 3, op: 'italic',
+      want: { text: 'abcd', start: 2, end: 2 },
+    },
+    {
+      name: 'italic comes off bold italic, and leaves the bold',
+      text: '***x***',
+      start: 3, end: 4, op: 'italic',
+      want: { text: '**x**', start: 2, end: 3 },
+    },
+    {
+      name: 'italic goes inside bold, not taking a `*` of it',
+      text: '**x**',
+      start: 2, end: 3, op: 'italic',
+      want: { text: '**_x_**', start: 2, end: 5 },
+    },
+    {
+      name: 'nor from a bold selected whole',
+      text: '**x**',
+      start: 0, end: 5, op: 'italic',
+      want: { text: '_**x**_', start: 0, end: 7 },
     },
     {
       name: 'code wraps a selection',
