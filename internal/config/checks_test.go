@@ -21,6 +21,9 @@ func TestCheckImported(t *testing.T) {
 		{name: "two commands with one id", in: models.Project{ID: "p", Commands: []models.CommandConfig{build, build}}, err: `duplicate command id "c1"`},
 		{name: "a colour that loads an image", in: models.Project{ID: "p", LabelBgColor: "url(https://example.com/x.png)"}, err: "labelBgColor: invalid colour"},
 		{name: "a named text colour", in: models.Project{ID: "p", LabelTxColor: "red"}, err: "labelTxColor: invalid colour"},
+		{name: "two shortcuts", in: models.Project{ID: "p", Shortcuts: []models.Shortcut{{ID: "s1"}, {ID: "s2"}}}},
+		{name: "no shortcut id", in: models.Project{ID: "p", Shortcuts: []models.Shortcut{{Name: "Verify"}}}, err: `shortcut "Verify" has no id`},
+		{name: "two shortcuts with one id", in: models.Project{ID: "p", Shortcuts: []models.Shortcut{{ID: "s1"}, {ID: "s1"}}}, err: `duplicate shortcut id "s1"`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

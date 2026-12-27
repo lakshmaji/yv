@@ -102,7 +102,7 @@ shortcuts:
 | `groups` | list of strings | no | derived from commands | Groups with no commands still appear. Max 50. |
 | `groupPaths` | map of group → path | no | — | Per-group working directory override. |
 | `commands` | list of [Command](#command) | **yes** | — | At least one usable entry. Max 500. |
-| `shortcuts` | list of [Shortcut](#shortcut) | no | — | Runs several commands in order. |
+| `shortcuts` | list of [Shortcut](#shortcut) | no | — | Runs several commands in order. Max 100. |
 | `labelBgColor` | string | no | theme | `#rgb` or `#rrggbb`; anything else rejects the file. |
 | `labelTxColor` | string | no | theme | `#rgb` or `#rrggbb`; anything else rejects the file. |
 
@@ -131,7 +131,7 @@ shortcuts:
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `id` | string | **yes** | — | |
+| `id` | string | **yes** | — | Must be unique within the file. |
 | `name` | string | **yes** | — | |
 | `commandIds` | list of strings | **yes** | — | Run in this order. Unknown ids are skipped. |
 

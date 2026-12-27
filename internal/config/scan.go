@@ -31,11 +31,12 @@ const (
 // them, tight enough that a malformed one cannot exhaust memory or produce a
 // list nobody can scroll.
 const (
-	maxCommandsPerProject = 500
-	maxGroupsPerProject   = 50
-	maxLabelLen           = 200
-	maxCommandLen         = 8 << 10
-	maxDescriptionLen     = 20_000
+	maxCommandsPerProject  = 500
+	maxGroupsPerProject    = 50
+	maxShortcutsPerProject = 100
+	maxLabelLen            = 200
+	maxCommandLen          = 8 << 10
+	maxDescriptionLen      = 20_000
 )
 
 // validID is what a project id may contain. The id becomes a map key and part
@@ -244,6 +245,17 @@ func validateScanned(p *models.Project, dir string) (int, error) {
 	}
 	if len(p.Groups) > maxGroupsPerProject {
 		return 0, fmt.Errorf("%d groups, more than the %d allowed", len(p.Groups), maxGroupsPerProject)
+	}
+	if len(p.Shortcuts) > maxShortcutsPerProject {
+		return 0, fmt.Errorf("%d shortcuts, more than the %d allowed", len(p.Shortcuts), maxShortcutsPerProject)
+	}
+	if err := checkShortcuts(p.Shortcuts); err != nil {
+		return 0, err
+	}
+	for _, s := range p.Shortcuts {
+		if strings.TrimSpace(s.Name) == "" {
+			return 0, fmt.Errorf("shortcut %q has no name", s.ID)
+		}
 	}
 
 	kept := make([]models.CommandConfig, 0, len(p.Commands))

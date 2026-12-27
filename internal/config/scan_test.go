@@ -316,6 +316,21 @@ func TestValidateScanned(t *testing.T) {
 			wantErr: "duplicate command id",
 		},
 		{
+			name:    "duplicate shortcut ids",
+			yaml:    "id: p\ncommands:\n  - id: c1\n    command: make\nshortcuts:\n  - id: s\n    name: A\n    commandIds: [c1]\n  - id: s\n    name: B\n    commandIds: [c1]\n",
+			wantErr: `duplicate shortcut id "s"`,
+		},
+		{
+			name:    "a shortcut with no id",
+			yaml:    "id: p\ncommands:\n  - id: c1\n    command: make\nshortcuts:\n  - name: Verify\n    commandIds: [c1]\n",
+			wantErr: `shortcut "Verify" has no id`,
+		},
+		{
+			name:    "a shortcut with no name",
+			yaml:    "id: p\ncommands:\n  - id: c1\n    command: make\nshortcuts:\n  - id: s\n    commandIds: [c1]\n",
+			wantErr: `shortcut "s" has no name`,
+		},
+		{
 			name:    "no usable commands",
 			yaml:    "id: p\ncommands: []\n",
 			wantErr: "no usable commands",
@@ -507,6 +522,15 @@ func TestValidateScannedBounds(t *testing.T) {
 					t.Errorf("description: got %q, want %q", got, tt.want)
 				}
 			})
+		}
+	})
+	t.Run("too many shortcuts", func(t *testing.T) {
+		p := build(1)
+		for i := 0; i <= maxShortcutsPerProject; i++ {
+			p.Shortcuts = append(p.Shortcuts, models.Shortcut{ID: fmt.Sprintf("s%d", i), Name: "n"})
+		}
+		if _, err := validateScanned(&p, "/tmp"); err == nil {
+			t.Error("expected a rejection")
 		}
 	})
 	t.Run("too many groups", func(t *testing.T) {

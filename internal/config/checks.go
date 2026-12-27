@@ -26,7 +26,26 @@ func checkImported(p models.Project) error {
 		}
 		seen[c.ID] = true
 	}
+	if err := checkShortcuts(p.Shortcuts); err != nil {
+		return err
+	}
 	return checkLabelColors(p)
+}
+
+// checkShortcuts refuses shortcuts that would share one run state, and be
+// edited and deleted as one, as two with one id, or with none, do.
+func checkShortcuts(shortcuts []models.Shortcut) error {
+	seen := make(map[string]bool, len(shortcuts))
+	for _, s := range shortcuts {
+		if s.ID == "" {
+			return fmt.Errorf("shortcut %q has no id", s.Name)
+		}
+		if seen[s.ID] {
+			return fmt.Errorf("duplicate shortcut id %q", s.ID)
+		}
+		seen[s.ID] = true
+	}
+	return nil
 }
 
 // checkLabelColors holds a project's sidebar colours to #rgb or #rrggbb, as the
