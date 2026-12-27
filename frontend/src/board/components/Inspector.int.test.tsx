@@ -6,6 +6,7 @@ import { openBoardDb, type BoardDb } from '../db/client';
 import { createPersister } from '../db/persist';
 import { simulate } from '../sim/engine';
 import { functionEvaluator } from '../sim/evaluator';
+import type { EditOp } from '../model/edits';
 import { createBoardStore, type BoardStore } from '../store';
 import BoardWorkspace from './BoardWorkspace';
 
@@ -164,6 +165,44 @@ describe('a JSON box', () => {
     box('Properties (JSON)').focus();
     leave();
     expect(store.history()!.past.length).toBe(steps);
+  });
+
+  // What would not parse is only in the box: an edit beside it must not
+  // bring the stored value back over it. Found by class, as the error is
+  // inside the label and changes its name.
+  const draft = () => document.querySelector<HTMLTextAreaElement>('.json-field')!;
+  const complaints = () => document.querySelectorAll('.field-error').length;
+
+  const edits: { name: string; op: EditOp; shown: string; errors: number }[] = [
+    { name: 'a rename', op: { type: 'updateElement', id: 'customer', patch: { name: 'Shopper' } }, shown: '{"tier": ', errors: 1 },
+    { name: 'a move', op: { type: 'moveElement', id: 'customer', x: 1, y: 2 }, shown: '{"tier": ', errors: 1 },
+    { name: 'a new value from elsewhere', op: { type: 'updateElement', id: 'customer', patch: { props: { tier: 2 } } }, shown: '{\n  "tier": 2\n}', errors: 0 },
+  ];
+  it.each(edits)('with an unfinished draft, $name shows the right text', async ({ op, shown, errors }) => {
+    store.setSelection({ kind: 'element', id: 'customer' });
+    await type('Properties (JSON)', '{"tier": ');
+    leave();
+    expect(complaints()).toBe(1);
+    store.edit(op);
+    expect(draft().value).toBe(shown);
+    expect(complaints()).toBe(errors);
+  });
+
+  // Two ops of one kind start with the same example arguments.
+  it('a removed op takes its unfinished args with it', async () => {
+    store.setSelection({ kind: 'element', id: 'customer' });
+    const inspector = await waitFor(() => document.querySelector('.inspector') as HTMLElement);
+    fireEvent.click(within(inspector).getByRole('button', { name: '+ Add' }));
+    for (let i = 0; i < 2; i++) fireEvent.click(within(inspector).getByRole('button', { name: '+ op' }));
+    // The transform's ops are setHeader, log, log; the box of the first log.
+    const logArgs = () => inspector.querySelectorAll<HTMLTextAreaElement>('.transform .json-field')[1];
+    logArgs().focus();
+    fireEvent.input(logArgs(), { target: { value: '{"message": ' } });
+    leave();
+    expect(complaints()).toBe(1);
+    fireEvent.click(within(inspector).getAllByTitle('Remove op')[1]);
+    expect(logArgs().value).toBe('{\n  "message": "hello"\n}');
+    expect(complaints()).toBe(0);
   });
 });
 

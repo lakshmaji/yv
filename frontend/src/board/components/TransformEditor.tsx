@@ -31,6 +31,10 @@ export const OP_EXAMPLES: Record<OpName, Record<string, unknown> | undefined> = 
   log: { message: 'hello' },
 };
 
+/** An op with its own copy of the example: JsonField tells ops apart by their arguments. */
+const exampleOp = (op: OpName): TransformOp =>
+  (OP_EXAMPLES[op] ? { op, args: structuredClone(OP_EXAMPLES[op]) } : { op });
+
 export default function TransformEditor(p: { scope: Scope; title?: string }) {
   const s = useBoard();
   const list = () => (s.board() ? transformsAt(s.board()!, p.scope) : []);
@@ -68,7 +72,7 @@ export function TransformList(p: {
   const updateOps = (i: number, ops: TransformOp[]) => update(i, { ops: ops.length ? ops : undefined });
 
   const add = () => {
-    save([...list(), { id: p.newId(), name: 'new transform', ops: [{ op: 'setHeader', args: OP_EXAMPLES.setHeader }] }]);
+    save([...list(), { id: p.newId(), name: 'new transform', ops: [exampleOp('setHeader')] }]);
   };
   const move = (i: number, d: -1 | 1) => {
     const next = [...list()];
@@ -124,9 +128,8 @@ export function TransformList(p: {
                   <select
                     value={op().op}
                     onChange={(e) => {
-                      const name = e.currentTarget.value as OpName;
                       const ops = [...(t().ops ?? [])];
-                      ops[oi] = OP_EXAMPLES[name] ? { op: name, args: OP_EXAMPLES[name] } : { op: name };
+                      ops[oi] = exampleOp(e.currentTarget.value as OpName);
                       updateOps(i, ops);
                     }}
                   >
@@ -155,7 +158,7 @@ export function TransformList(p: {
             <Show when={!t().ops?.length && !t().script}>
               <p class="muted small transform-empty">Add an op or a script: a board file cannot hold an empty transform.</p>
             </Show>
-            <button class="text-btn" onClick={() => updateOps(i, [...(t().ops ?? []), { op: 'log', args: OP_EXAMPLES.log }])}>
+            <button class="text-btn" onClick={() => updateOps(i, [...(t().ops ?? []), exampleOp('log')])}>
               + op
             </button>
             <details class="script" open={!!t().script}>
