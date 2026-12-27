@@ -4,6 +4,7 @@
 // endpoints collapse into the same box disappear into it.
 import type { BoardRelation } from '../../types';
 import { externalRepresentative, representativeOpen, type FocusId, type Hierarchy } from './hierarchy';
+import { MAX_PROTOCOL } from './limits';
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -77,4 +78,12 @@ export function edgeLabel(e: VisibleEdge): string {
 export function groupName(raw: string): string | undefined {
   const v = raw.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 64);
   return v || undefined;
+}
+
+/**
+ * A typed protocol made into one Go accepts: lowercase letters, digits, '+'
+ * and '-', at most 16, so "HTTP/2" is "http2". Empty means none.
+ */
+export function protocolName(raw: string): string | undefined {
+  return raw.toLowerCase().replace(/[^a-z0-9+-]+/g, '').slice(0, MAX_PROTOCOL) || undefined;
 }

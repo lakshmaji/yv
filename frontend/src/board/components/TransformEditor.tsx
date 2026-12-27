@@ -4,6 +4,7 @@
 import { Index, Show } from 'solid-js';
 import type { OpName, Transform, TransformOp } from '../../types';
 import { newId } from '../model/ids';
+import { MAX_FIELD, MAX_SCRIPT } from '../model/limits';
 import { scopeKey, type Scope } from '../model/scope';
 import { OP_NAMES } from '../transform/names';
 import { transformsAt } from '../transform/resolve';
@@ -99,6 +100,7 @@ export function TransformList(p: {
               <input
                 class="transform-name"
                 value={t().name ?? ''}
+                maxLength={MAX_FIELD}
                 placeholder={t().id}
                 onInput={(e) => update(i, { name: e.currentTarget.value || undefined }, key(t().id, 'name'))}
               />
@@ -111,6 +113,7 @@ export function TransformList(p: {
               <input
                 class="mono"
                 value={t().when ?? ''}
+                maxLength={MAX_FIELD}
                 placeholder="always"
                 onInput={(e) => update(i, { when: e.currentTarget.value || undefined }, key(t().id, 'when'))}
               />
@@ -158,6 +161,7 @@ export function TransformList(p: {
                 class="mono"
                 rows={5}
                 spellcheck={false}
+                maxLength={MAX_SCRIPT}
                 placeholder={'// (packet, ctx) => packet\npacket.headers["x-custom"] = "1";\nreturn packet;'}
                 value={t().script ?? ''}
                 onInput={(e) => update(i, { script: e.currentTarget.value || undefined }, key(t().id, 'script'))}

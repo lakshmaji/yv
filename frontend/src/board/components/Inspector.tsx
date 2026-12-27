@@ -5,7 +5,8 @@ import type { C4Level, Workflow } from '../../types';
 import { getEntry } from '../catalog/registry';
 import { hasChildren, LEVELS, pathTo } from '../model/hierarchy';
 import { newId } from '../model/ids';
-import { groupName, rollUp } from '../model/relations';
+import { MAX_DESCRIPTION, MAX_FIELD, MAX_PROTOCOL } from '../model/limits';
+import { groupName, protocolName, rollUp } from '../model/relations';
 import { takenIds } from '../model/versions';
 import { pickerValue, relationColor } from '../render/colors';
 import { elementTransforms } from '../transform/resolve';
@@ -52,13 +53,13 @@ function ElementInspector(p: { id: string }) {
           </div>
           <Show when={p.id} keyed>{(id) => <VersionsSection id={id} />}</Show>
           <label class="field"><span class="field-label">Name</span>
-            <input value={e().name} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { name: ev.currentTarget.value } }, key('name'))} />
+            <input value={e().name} maxLength={MAX_FIELD} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { name: ev.currentTarget.value } }, key('name'))} />
           </label>
           <label class="field"><span class="field-label">Technology</span>
-            <input value={e().technology ?? ''} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { technology: ev.currentTarget.value || undefined } }, key('tech'))} />
+            <input value={e().technology ?? ''} maxLength={MAX_FIELD} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { technology: ev.currentTarget.value || undefined } }, key('tech'))} />
           </label>
           <label class="field"><span class="field-label">Description</span>
-            <textarea rows={3} value={e().description ?? ''} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { description: ev.currentTarget.value || undefined } }, key('desc'))} />
+            <textarea rows={3} value={e().description ?? ''} maxLength={MAX_DESCRIPTION} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { description: ev.currentTarget.value || undefined } }, key('desc'))} />
           </label>
           <label class="field"><span class="field-label">C4 level</span>
             <select value={e().level} onChange={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { level: ev.currentTarget.value as C4Level } })}>
@@ -149,8 +150,8 @@ function RelationInspector(p: { id: string }) {
             <button class="link" onClick={() => s.setSelection({ kind: 'element', id: rel().to })}>{name(rel().to)}</button>
           </div>
           <label class="field"><span class="field-label">Protocol</span>
-            <input value={rel().protocol ?? ''} placeholder="http, grpc, sql, kafka…"
-              onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { protocol: e.currentTarget.value.toLowerCase() || undefined } }, key('proto'))} />
+            <input value={rel().protocol ?? ''} placeholder="http, grpc, sql, kafka…" maxLength={MAX_PROTOCOL}
+              onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { protocol: protocolName(e.currentTarget.value) } }, key('proto'))} />
           </label>
           <label class="field"><span class="field-label">Mode</span>
             <select value={rel().mode ?? ''} onChange={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { mode: (e.currentTarget.value || undefined) as '' | 'async' | undefined } })}>
@@ -159,7 +160,7 @@ function RelationInspector(p: { id: string }) {
             </select>
           </label>
           <label class="field"><span class="field-label">Label</span>
-            <input value={rel().label ?? ''} onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { label: e.currentTarget.value || undefined } }, key('label'))} />
+            <input value={rel().label ?? ''} maxLength={MAX_FIELD} onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { label: e.currentTarget.value || undefined } }, key('label'))} />
           </label>
           <div class="field"><span class="field-label">Colour</span>
             <div class="color-field">
@@ -222,7 +223,7 @@ function WorkflowInspector(p: { id: string }) {
       {(wf) => (
         <div class="inspector-body">
           <label class="field"><span class="field-label">Name</span>
-            <input value={wf().name} onInput={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { name: e.currentTarget.value } }, key('name'))} />
+            <input value={wf().name} maxLength={MAX_FIELD} onInput={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { name: e.currentTarget.value } }, key('name'))} />
           </label>
           <label class="field"><span class="field-label">Enters at</span>
             <select value={wf().entry} onChange={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { entry: e.currentTarget.value } })}>
@@ -256,7 +257,7 @@ function BoardInspector() {
       {(b) => (
         <div class="inspector-body">
           <label class="field"><span class="field-label">Board name</span>
-            <input value={b().name} onInput={(e) => s.edit({ type: 'renameBoard', name: e.currentTarget.value }, 'board:name')} />
+            <input value={b().name} maxLength={MAX_FIELD} onInput={(e) => s.edit({ type: 'renameBoard', name: e.currentTarget.value }, 'board:name')} />
           </label>
           <label class="field"><span class="field-label">Description</span>
             <textarea rows={3} value={b().description ?? ''}

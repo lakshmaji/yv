@@ -145,3 +145,50 @@ describe('a press on the canvas', () => {
     expect(document.activeElement).not.toBe(label);
   });
 });
+
+// What a board file may hold (internal/board/validate.go): past it, the board
+// was kept here and then refused at export.
+describe('a field holds what a board file can', () => {
+  const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
+  const protocol = () => store.board()!.relations.find((r) => r.id === 'r-customer-dns')!.protocol;
+
+  it.each([
+    { typed: 'HTTP/2', want: 'http2' },
+    { typed: 'web socket', want: 'websocket' },
+    // Nothing the file takes was added, so the field has to be put back.
+    { typed: 'https/', want: 'https' },
+  ])('takes the protocol $typed as $want', async ({ typed, want }) => {
+    store.setSelection({ kind: 'relation', id: 'r-customer-dns' });
+    await waitFor(() => field('Protocol'));
+    fireEvent.input(field('Protocol'), { target: { value: typed } });
+    fireEvent.change(field('Protocol'));
+    expect(protocol()).toBe(want);
+    expect(field('Protocol').value).toBe(want);
+  });
+
+  it.each([
+    { what: "a box's name", kind: 'element' as const, id: 'customer', name: 'Name', max: 512 },
+    { what: "a box's technology", kind: 'element' as const, id: 'customer', name: 'Technology', max: 512 },
+    { what: "a box's description", kind: 'element' as const, id: 'customer', name: 'Description', max: 2048 },
+    { what: "a version's name", kind: 'element' as const, id: 'customer', name: 'Version name', max: 512 },
+    { what: "an arrow's protocol", kind: 'relation' as const, id: 'r-customer-dns', name: 'Protocol', max: 16 },
+    { what: "an arrow's label", kind: 'relation' as const, id: 'r-customer-dns', name: 'Label', max: 512 },
+    { what: "a workflow's name", kind: 'workflow' as const, id: 'checkout', name: 'Name', max: 512 },
+  ])('$what stops at $max', async ({ kind, id, name, max }) => {
+    store.setSelection({ kind, id });
+    await waitFor(() => field(name));
+    expect(field(name).maxLength).toBe(max);
+  });
+
+  it("the board's name stops at 512, and a transform's fields at theirs", async () => {
+    store.setSelection(null);
+    await waitFor(() => field('Board name'));
+    expect(field('Board name').maxLength).toBe(512);
+    fireEvent.click(screen.getByText('+ Add'));
+    const transform = () => document.querySelector('.inspector .transform')!;
+    await waitFor(() => expect(transform()).not.toBeNull());
+    expect(transform().querySelector<HTMLInputElement>('.transform-name')!.maxLength).toBe(512);
+    expect(transform().querySelector<HTMLInputElement>('input.mono')!.maxLength).toBe(512);
+    expect(transform().querySelector<HTMLTextAreaElement>('textarea.mono')!.maxLength).toBe(16384);
+  });
+});
