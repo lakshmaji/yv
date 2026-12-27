@@ -8,6 +8,7 @@ import {
 } from '../store';
 import { go } from '../wails';
 import { deleteGroup } from '../lib/projectEdits';
+import { notify } from '../lib/notify';
 import ResizeHandle from './ResizeHandle';
 import { groupsWidth, setGroupsWidth, groupsCollapsed, setGroupsCollapsed } from '../store';
 
@@ -30,7 +31,7 @@ export default function GroupsPanel(props: GroupsPanelProps) {
     setProjects(projIdx, 'groups', (groups: string[]) => [...(groups || []), name]);
     const result = await go.SaveProjects(projects as Project[]);
     if (result !== 'ok') {
-      alert('Save failed: ' + result);
+      notify('Save failed: ' + result);
       setProjects(projIdx, 'groups', (groups: string[]) => groups.filter(g => g !== name));
       return false;
     }

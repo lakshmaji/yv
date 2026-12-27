@@ -9,6 +9,7 @@ import {
   spotlightOpen, updateModalOpen,
 } from '../store';
 import { stopAllCommands } from './commands';
+import { dismissNotice, notice } from './notify';
 
 /**
  * Whether anything is stacked over the app. Two callers ask: Escape, deciding
@@ -57,6 +58,11 @@ export function appKeydown(e: KeyboardEvent): void {
     return;
   }
   if (e.key === 'Escape') {
+    // A message is on top of everything, so Escape closes only it.
+    if (notice()) {
+      dismissNotice();
+      return;
+    }
     // The search closes itself, and only itself.
     if (e.defaultPrevented || spotlightOpen()) return;
     // A maximized terminal is below any modal, so it only yields to Esc

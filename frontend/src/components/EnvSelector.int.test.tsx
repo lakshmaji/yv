@@ -13,6 +13,7 @@ const stored = vi.hoisted(() => {
 });
 
 import { activeEnv, setProjectEnvs, setSelectedId } from '../store';
+import { notice } from '../lib/notify';
 import EnvSelector from './EnvSelector';
 
 afterEach(() => {
@@ -24,13 +25,12 @@ describe('switching environment', () => {
   // Commands run with what Go has saved, so showing the new one would name the
   // wrong environment on the next run.
   it('goes back to the saved environment when the switch is not saved', async () => {
-    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     setSelectedId('shop');
     setProjectEnvs(structuredClone(stored));
     render(() => <EnvSelector />);
     fireEvent.click(screen.getByTitle('Active environment'));
     fireEvent.click(screen.getByText('prod'));
-    await vi.waitFor(() => expect(alert).toHaveBeenCalled());
+    await vi.waitFor(() => expect(notice()).toContain('Save failed'));
     await vi.waitFor(() => expect(activeEnv()?.name).toBe('local'));
   });
 });

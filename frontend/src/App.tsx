@@ -40,6 +40,7 @@ import IncomingShareModal from './components/modals/IncomingShareModal';
 import IncomingConnectModal from './components/modals/IncomingConnectModal';
 import DashboardPanel from './components/DashboardPanel';
 import DiscoveryPanel from './components/DiscoveryPanel';
+import Notice from './components/Notice';
 import AppTabs from './components/AppTabs';
 
 // Lazy so the command runner never downloads PGlite's WASM unless the Board
@@ -349,6 +350,7 @@ export default function App() {
       <Show when={spotlightOpen()}>
         <Spotlight />
       </Show>
+      <Notice />
       {/* Last, so it covers everything. It is fixed-position, so it takes no
           column in the body grid — boot carries on underneath it. */}
       <Show when={!splashDone()}>

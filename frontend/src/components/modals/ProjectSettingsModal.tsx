@@ -4,6 +4,7 @@ import {
   selectedId, setSelectedId, setSelectedGroup, projectRunningCount,
 } from '../../store';
 import { deleteProject } from '../../lib/projectEdits';
+import { notify } from '../../lib/notify';
 import { go } from '../../wails';
 import { ENV_BG_PRESETS, ENV_TEXT_PRESETS } from '../../lib/envColors';
 
@@ -47,7 +48,7 @@ export default function ProjectSettingsModal() {
     const d = dir().trim();
     if (!n) return;
     const result = await go.UpdateProject(id, n, d, labelBgColor(), labelTxColor());
-    if (result !== 'ok') { alert('Save failed: ' + result); return; }
+    if (result !== 'ok') { notify('Save failed: ' + result); return; }
     setProjects(await go.LoadProjects() as any);
     close();
   }
@@ -72,8 +73,8 @@ export default function ProjectSettingsModal() {
     if (!id) return;
     try {
       const path = await go.ExportProject(id);
-      if (path) alert('Exported to ' + path);
-    } catch (err) { alert('Export failed: ' + err); }
+      if (path) notify('Exported to ' + path);
+    } catch (err) { notify('Export failed: ' + err); }
   }
 
   const previewStyle = () => {

@@ -12,6 +12,7 @@ import {
 } from '../store';
 import { go } from '../wails';
 import { uid } from '../lib/utils';
+import { notify } from '../lib/notify';
 import ResizeHandle from './ResizeHandle';
 import { sidebarWidth, setSidebarWidth } from '../store';
 
@@ -66,7 +67,7 @@ export default function Sidebar(props: SidebarProps) {
 
     const result = await go.SaveProjects(projects as Project[]);
     if (result !== 'ok') {
-      alert('Save failed: ' + result);
+      notify('Save failed: ' + result);
       setProjects(projects.filter((p: Project) => p.id !== proj.id));
       return;
     }
@@ -88,9 +89,9 @@ export default function Sidebar(props: SidebarProps) {
   async function handleExport(): Promise<void> {
     try {
       const path = await go.ExportProjects();
-      if (path) alert(`Exported to ${path}`);
+      if (path) notify(`Exported to ${path}`);
     } catch (err) {
-      alert('Export failed: ' + err);
+      notify('Export failed: ' + err);
     }
   }
 
@@ -99,9 +100,9 @@ export default function Sidebar(props: SidebarProps) {
       const msg = await go.ImportProjects();
       if (!msg) return;
       setProjects(await go.LoadProjects());
-      alert(msg);
+      notify(msg);
     } catch (err) {
-      alert('Import failed: ' + err);
+      notify('Import failed: ' + err);
     }
   }
 
@@ -110,9 +111,9 @@ export default function Sidebar(props: SidebarProps) {
       const msg = await go.ImportProject();
       if (!msg) return;
       setProjects(await go.LoadProjects());
-      alert(msg);
+      notify(msg);
     } catch (err) {
-      alert('Import failed: ' + err);
+      notify('Import failed: ' + err);
     }
   }
 

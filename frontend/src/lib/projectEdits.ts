@@ -4,6 +4,7 @@
 import { produce, reconcile } from 'solid-js/store';
 import { cmdState, projects, setProjects } from '../store';
 import { go } from '../wails';
+import { notify } from './notify';
 import type { CommandConfig, Project, Shortcut } from '../types';
 
 /**
@@ -18,7 +19,7 @@ async function editProject(id: string, edit: (draft: Project) => void): Promise<
   const result = await go.SaveProjects(projects as Project[]);
   if (result === 'ok') return true;
   setProjects(i, reconcile(before));
-  alert('Save failed: ' + result);
+  notify('Save failed: ' + result);
   return false;
 }
 
@@ -88,13 +89,13 @@ export async function deleteProject(projectId: string): Promise<boolean> {
   const rest = projects.filter((p) => p.id !== projectId);
   const result = await go.SaveProjects(rest);
   if (result !== 'ok') {
-    alert('Save failed: ' + result);
+    notify('Save failed: ' + result);
     return false;
   }
   setProjects(rest);
   await stopRemoved();
   const envs = await go.DeleteEnvironments(projectId);
-  if (envs !== 'ok') alert('Could not delete its environments: ' + envs);
+  if (envs !== 'ok') notify('Could not delete its environments: ' + envs);
   return true;
 }
 

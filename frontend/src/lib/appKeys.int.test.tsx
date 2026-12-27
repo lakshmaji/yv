@@ -11,6 +11,7 @@ import {
   setSearchQuery, setSidebarCollapsed, setSpotlightOpen, sidebarCollapsed, spotlightOpen, searchQuery,
 } from '../store';
 import { appKeydown } from './appKeys';
+import { dismissNotice, notice, notify } from './notify';
 
 function press(key: string, mods: KeyboardEventInit = { metaKey: true }) {
   const e = new KeyboardEvent('keydown', { key, cancelable: true, ...mods });
@@ -19,6 +20,7 @@ function press(key: string, mods: KeyboardEventInit = { metaKey: true }) {
 }
 
 beforeEach(() => {
+  while (notice()) dismissNotice();
   setAppMode('commands');
   setEditingCmd(null);
   setMaximizedCmd(null);
@@ -34,6 +36,10 @@ const cases: { name: string; before?: () => void; dom?: string; key: string; mod
   { name: '⌘K does not open the search over a dialog', dom: dialog, key: 'k', want: spotlightOpen, is: false },
   { name: '⌘K ignores a dialog left open on the hidden board', dom: onTheBoard, key: 'k', want: spotlightOpen, is: true },
   { name: '⌘K does not open over a dialog on the board', before: () => setAppMode('board'), dom: onTheBoard, key: 'k', want: spotlightOpen, is: false },
+  {
+    name: 'Escape closes a message first', before: () => { setEditingCmd('c1'); notify('saved'); },
+    key: 'Escape', mods: {}, want: () => [notice(), editingCmd()].join(), is: ',c1',
+  },
   {
     name: 'Escape in the search leaves what is under it', before: () => { setSpotlightOpen(true); setEditingCmd('c1'); },
     key: 'Escape', mods: {}, want: editingCmd, is: 'c1',

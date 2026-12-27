@@ -2,6 +2,7 @@ import { Show, For, createSignal, createEffect, on } from 'solid-js';
 import { selectedProject, editingShortcut, setEditingShortcut } from '../../store';
 import { saveShortcut } from '../../lib/projectEdits';
 import { uid } from '../../lib/utils';
+import { notify } from '../../lib/notify';
 import { moveItem, slotAt } from '../../lib/reorder';
 import type { Shortcut, CommandConfig } from '../../types';
 
@@ -74,7 +75,7 @@ export default function ShortcutModal() {
       .filter(item => item.checked)
       .map(item => item.cmd.id);
     if (commandIds.length === 0) {
-      alert('Select at least one command.');
+      notify('Select at least one command.');
       return;
     }
 

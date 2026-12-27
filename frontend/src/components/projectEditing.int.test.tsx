@@ -42,6 +42,7 @@ import {
   projects, selectedId, setEditingCmd, setProjects, setScanHits, setScanModalOpen, setSelectedGroup,
   setSelectedId, setSettingsProjectId, updateCmdState,
 } from '../store';
+import { dismissNotice, notice } from '../lib/notify';
 import GroupsPanel from './GroupsPanel';
 import MainPanel from './MainPanel';
 import EditCommandModal from './modals/EditCommandModal';
@@ -62,6 +63,7 @@ const fixture = (): Project[] => [
 ];
 
 beforeEach(() => {
+  while (notice()) dismissNotice();
   go.result = 'ok';
   go.saved.length = 0;
   go.stopped.length = 0;
@@ -130,10 +132,9 @@ describe('shortcuts', () => {
 
   it('stay as they were when the save fails', async () => {
     go.result = 'error: disk full';
-    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     app();
     fireEvent.click(screen.getByTitle('Delete shortcut'));
-    await vi.waitFor(() => expect(alert).toHaveBeenCalledWith('Save failed: error: disk full'));
+    await vi.waitFor(() => expect(notice()).toBe('Save failed: error: disk full'));
     expect(shortcutNames()).toEqual(['Everything']);
   });
 });
@@ -191,12 +192,11 @@ describe('removing what is running', () => {
 
   it('keeps a project and its secrets when it cannot be deleted', async () => {
     go.result = 'error: disk full';
-    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     app();
     setSettingsProjectId('q');
     fireEvent.click(screen.getByText('Delete Project'));
     fireEvent.click(screen.getByText('Yes, delete'));
-    await vi.waitFor(() => expect(alert).toHaveBeenCalledWith('Save failed: error: disk full'));
+    await vi.waitFor(() => expect(notice()).toBe('Save failed: error: disk full'));
     expect(go.envsDeleted).toEqual([]);
     expect(projects.map((p) => p.id)).toEqual(['p', 'q']);
   });
@@ -216,13 +216,12 @@ describe('removing what is running', () => {
 describe('editing a command', () => {
   it('keeps the command as it was, and the form as typed, when the save fails', async () => {
     go.result = 'error: disk full';
-    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     app();
     setEditingCmd('c1');
     const label = () => document.querySelector<HTMLInputElement>('.edit-command-box input')!;
     fireEvent.input(label(), { target: { value: 'Serve it' } });
     fireEvent.click(screen.getByText('Save'));
-    await vi.waitFor(() => expect(alert).toHaveBeenCalled());
+    await vi.waitFor(() => expect(notice()).toContain('Save failed'));
     expect(projects[0].commands[0].label).toBe('Serve');
     expect(label().value).toBe('Serve it');
 

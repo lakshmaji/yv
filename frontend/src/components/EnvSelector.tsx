@@ -5,6 +5,7 @@ import {
 } from '../store';
 import { go } from '../wails';
 import { envChipStyle } from '../lib/envColors';
+import { notify } from '../lib/notify';
 
 /**
  * Top-right environment switcher. Picking an environment persists the choice
@@ -27,7 +28,7 @@ export default function EnvSelector() {
     setOpen(false);
     const result = await go.SaveEnvironments(projectId, next);
     if (result === 'ok') return;
-    alert('Save failed: ' + result);
+    notify('Save failed: ' + result);
     // Commands run with what was saved, so show that, unless another project is
     // showing by now.
     if (selectedId() === projectId) await loadProjectEnvs(projectId, go.GetEnvironments);

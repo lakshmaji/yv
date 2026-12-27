@@ -6,6 +6,7 @@ import {
 import { go } from '../wails';
 import { uid } from '../lib/utils';
 import { setGroupPath } from '../lib/projectEdits';
+import { notify } from '../lib/notify';
 import CommandRow from './CommandRow';
 import ShortcutsSection from './ShortcutsSection';
 import EnvSelector from './EnvSelector';
@@ -49,7 +50,7 @@ export default function MainPanel() {
     setProjects(projIdx, 'commands', (cmds: any[]) => [...cmds, newCmd]);
     const result = await go.SaveProjects(projects as any);
     if (result !== 'ok') {
-      alert('Save failed: ' + result);
+      notify('Save failed: ' + result);
       setProjects(projIdx, 'commands', (cmds: any[]) => cmds.filter((c: any) => c.id !== newCmd.id));
       return;
     }

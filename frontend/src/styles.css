@@ -1188,6 +1188,16 @@
       z-index: 100;
     }
 
+    /* The app's own messages, above the dialogs and the search. */
+    .notice-overlay { z-index: 300; }
+    .modal-box.notice-box { width: 420px; }
+    .notice-text {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+
     .modal-box {
       background: var(--surface);
       border: 1px solid var(--border);

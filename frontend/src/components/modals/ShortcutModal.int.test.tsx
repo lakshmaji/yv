@@ -15,12 +15,14 @@ const go = vi.hoisted(() => {
 });
 
 import { projects, setEditingShortcut, setProjects, setSelectedId } from '../../store';
+import { dismissNotice, notice } from '../../lib/notify';
 import ShortcutModal from './ShortcutModal';
 
 const command = (id: string) => ({ id, label: id.toUpperCase(), command: `run ${id}`, group: '' });
 
 // jsdom lays nothing out: each row is 30px tall, in the order it is in the list.
 beforeEach(() => {
+  while (notice()) dismissNotice();
   go.saved = [];
   go.result = 'ok';
   setProjects([{ id: 'p', name: 'shop', workingDir: '/shop', groups: [], commands: ['a', 'b', 'c', 'd'].map(command) }]);
@@ -63,14 +65,13 @@ describe('ordering the steps of a shortcut', () => {
 
   it('keeps what was chosen when the save fails', async () => {
     go.result = 'error: disk full';
-    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     setProjects(0, 'shortcuts', [{ id: 's', name: 'ship', commandIds: ['a'] }]);
     setEditingShortcut('s');
     render(() => <ShortcutModal />);
     fireEvent.click(document.querySelector('[data-cmdid="c"] input')!);
     fireEvent.input(screen.getByPlaceholderText(/Shortcut name/), { target: { value: 'ship all' } });
     fireEvent.click(screen.getByText('Save'));
-    await vi.waitFor(() => expect(alert).toHaveBeenCalled());
+    await vi.waitFor(() => expect(notice()).toContain('Save failed'));
     expect(projects[0].shortcuts![0].name).toBe('ship');
     expect(screen.getByPlaceholderText<HTMLInputElement>(/Shortcut name/).value).toBe('ship all');
     expect(document.querySelector<HTMLInputElement>('[data-cmdid="c"] input')!.checked).toBe(true);
