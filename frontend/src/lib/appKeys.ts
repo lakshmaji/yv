@@ -11,6 +11,7 @@ import {
 import { stopAllCommands } from './commands';
 import { escapeCloses } from './discardGuard';
 import { dismissNotice, notice } from './notify';
+import { pressSave } from './saveDialog';
 
 /**
  * Whether anything is stacked over the app. Two callers ask: Escape, deciding
@@ -24,11 +25,20 @@ export function anyModalOpen(): boolean {
     updateModalOpen() || scanModalOpen() || spotlightOpen()) || dialogShowing();
 }
 
-/** A dialog in view. The board stays mounted while hidden, so its dialogs
+/** The dialogs in view. The board stays mounted while hidden, so its dialogs
  *  count only while the board is showing. */
-function dialogShowing(): boolean {
+function dialogsInView(): Element[] {
   return [...document.querySelectorAll('.modal-overlay')]
-    .some((el) => appMode() === 'board' || !el.closest('.board-view'));
+    .filter((el) => appMode() === 'board' || !el.closest('.board-view'));
+}
+
+const dialogShowing = () => dialogsInView().length > 0;
+
+/** The dialog the keys are in, else the one drawn last. */
+function frontDialog(): Element | undefined {
+  const dialogs = dialogsInView();
+  const focused = document.activeElement?.closest('.modal-overlay');
+  return focused && dialogs.includes(focused) ? focused : dialogs.at(-1);
 }
 
 export function appKeydown(e: KeyboardEvent): void {
@@ -58,6 +68,11 @@ export function appKeydown(e: KeyboardEvent): void {
   if ((e.metaKey || e.ctrlKey) && e.key === '.') {
     e.preventDefault();
     void stopAllCommands();
+    return;
+  }
+  // ⌘↵ and ⌘S save the editor in front; under a device's prompt, nothing.
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.repeat && (e.key === 'Enter' || e.key.toLowerCase() === 's')) {
+    if (!incomingShare() && !incomingConnect() && pressSave(frontDialog())) e.preventDefault();
     return;
   }
   if (e.key === 'Escape') {

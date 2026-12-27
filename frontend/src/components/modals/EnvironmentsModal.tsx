@@ -327,7 +327,7 @@ export default function EnvironmentsModal() {
 
           <div class="modal-footer">
             <button class="btn-cancel" type="button" onClick={close}>Cancel</button>
-            <button class="btn-primary" type="button" onClick={handleSave}>Save</button>
+            <button class="btn-primary" type="button" data-save onClick={handleSave}>Save</button>
           </div>
         </div>
       </div>

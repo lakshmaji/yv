@@ -105,6 +105,8 @@ export function shortcutGroups(p: Platform): { title: string; items: Shortcut[] 
         dashboard,
         settings,
         shortcuts,
+        withMod('Save the Open Editor', 'S', 's'),
+        withMod('Save the Open Editor', '↵', 'return'),
         { label: 'Close / Cancel', combo: ['esc'], keys: ['esc'] },
       ],
     },

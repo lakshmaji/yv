@@ -253,7 +253,7 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
             <button class="btn-danger" onClick={() => void askDelete()}>Delete…</button>
           </Show>
           <button class="btn-cancel" onClick={p.onClose}>Cancel</button>
-          <button class="btn-primary" disabled={busy() || !c().label.trim()} onClick={() => void save()}>
+          <button class="btn-primary" data-save disabled={busy() || !c().label.trim()} onClick={() => void save()}>
             {isNew ? 'Add to palette' : 'Save'}
           </button>
         </div>

@@ -290,6 +290,7 @@ Environments are always excluded from exports, so a config you share carries no 
 | `⌘D` (`Ctrl+Shift+D` on Windows and Linux) | Open Dashboard |
 | `⌘,` | Open Settings |
 | `⌘/` | Show keyboard shortcuts |
+| `⌘↵` or `⌘S` | Save the open editor: a command, a shortcut, settings, environments, a component or a design |
 | `Esc` | Close any modal or Spotlight |
 
 ---

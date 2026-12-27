@@ -1,7 +1,7 @@
 // The design editor and panel end to end under jsdom: real PGlite, the real
 // store and repo, real pointer events; only Go is faked.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { CustomComponent } from '../../types';
 import { setCustomComponents, setDesignIcons } from '../catalog/custom';
 import { openBoardDb, type BoardDb } from '../db/client';
@@ -12,6 +12,14 @@ import { simulate } from '../sim/engine';
 import { functionEvaluator } from '../sim/evaluator';
 import { createBoardStore, type BoardStore, type ComponentBridge } from '../store';
 import BoardWorkspace from './BoardWorkspace';
+import { appKeydown } from '../../lib/appKeys';
+import { setAppMode } from '../../store';
+
+// appKeys reaches wails.ts, which reads window.go as it loads.
+vi.hoisted(() => {
+  (window as unknown as { go: unknown }).go = { main: { App: {} } };
+  (window as unknown as { runtime: unknown }).runtime = {};
+});
 
 let db: BoardDb;
 let store: BoardStore;
@@ -89,6 +97,27 @@ describe('drawing', () => {
     expect(s.points.slice(-2)).toEqual([64, 64]);
     const tile = screen.getByRole('button', { name: 'Logo' });
     expect(tile.querySelector('img')!.getAttribute('src')).toMatch(/^data:image\/svg\+xml/);
+  });
+
+  // The app's keys reach a dialog on the board only while the board shows.
+  it('is saved by ⌘S as by Save design, with the text still being typed', async () => {
+    setAppMode('board');
+    document.addEventListener('keydown', appKeydown);
+    onTestFinished(() => {
+      document.removeEventListener('keydown', appKeydown);
+      setAppMode('commands');
+    });
+    openNew();
+    fireEvent.input(screen.getByLabelText('Design name'), { target: { value: 'Typed' } });
+    tool(/Text/);
+    pointer('pointerDown', 12, 90);
+    const input = await screen.findByLabelText('Text to place');
+    input.focus();
+    fireEvent.input(input, { target: { value: 'yv' } });
+    fireEvent.keyDown(input, { key: 's', metaKey: true });
+    await waitFor(() => expect(editor()).toBeNull());
+    const [d] = await listDesigns(db);
+    expect([d.name, (d.doc.items[0] as DesignText).text]).toEqual(['Typed', 'yv']);
   });
 
   it('text is placed where clicked, in the chosen colour, size and weight', async () => {

@@ -362,7 +362,7 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
 
         <div class="modal-footer">
           <button class="btn-cancel" onClick={close}>Cancel</button>
-          <button class="btn-primary" disabled={saving()} onClick={() => void save()}>Save design</button>
+          <button class="btn-primary" data-save disabled={saving()} onClick={() => void save()}>Save design</button>
         </div>
       </div>
     </div>

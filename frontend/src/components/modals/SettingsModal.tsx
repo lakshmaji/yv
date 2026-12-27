@@ -750,7 +750,7 @@ export default function SettingsModal() {
             <button class="btn-cancel" type="button" onClick={close}>
               Cancel
             </button>
-            <button class="btn-primary" type="button" onClick={handleSave}>
+            <button class="btn-primary" type="button" data-save onClick={handleSave}>
               Save
             </button>
           </div>

@@ -168,7 +168,7 @@ export default function ShortcutModal() {
           <DiscardConfirm guard={guard} onDiscard={close} />
           <div class="modal-footer">
             <button class="btn-cancel" onClick={close}>Cancel</button>
-            <button class="btn-primary" onClick={handleSave}>Save</button>
+            <button class="btn-primary" data-save onClick={handleSave}>Save</button>
           </div>
         </div>
       </div>
