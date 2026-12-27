@@ -268,6 +268,9 @@ Each command can have:
 - **Live resource badge** — CPU and memory usage updated every 3 seconds
 - **Exit status and duration** — once it ends, its output says how it went and how long it took
 
+**Duplicate** in a command's editor adds what the form shows as a new command
+after it, and opens the copy with its name selected. The original stays as it was.
+
 ---
 
 ## Export and import

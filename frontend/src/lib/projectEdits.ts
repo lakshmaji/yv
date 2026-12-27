@@ -87,6 +87,13 @@ export function saveCommand(projectId: string, command: CommandConfig): Promise<
   });
 }
 
+/** Adds the command after the one with id `after`. */
+export function insertCommand(projectId: string, after: string, command: CommandConfig): Promise<boolean> {
+  return editProject(projectId, (p) => {
+    p.commands.splice(p.commands.findIndex((c) => c.id === after) + 1, 0, command);
+  });
+}
+
 /** Deletes a command, and it from every shortcut; stops it if it is running. */
 export async function deleteCommand(projectId: string, commandId: string): Promise<boolean> {
   const saved = await editProject(projectId, (p) => {

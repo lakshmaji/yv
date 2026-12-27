@@ -1,6 +1,8 @@
 import { Show, Index, createSignal, createEffect, on } from 'solid-js';
 import { selectedProject, editingCmd, setEditingCmd, getCmdState, rowKey } from '../../store';
-import { deleteCommand, saveCommand } from '../../lib/projectEdits';
+import { deleteCommand, insertCommand, saveCommand } from '../../lib/projectEdits';
+import { copyLabel } from '../../lib/commandCopy';
+import { uid } from '../../lib/utils';
 import { fitHeight } from '../../lib/fitHeight';
 import { go } from '../../wails';
 import { applyMarkdownOp, type MarkdownOp } from '../../lib/markdownEditor';
@@ -26,6 +28,8 @@ export default function EditCommandModal() {
   const [description, setDescription] = createSignal('');
   const [interactive, setInteractive] = createSignal(false);
   let descriptionRef: HTMLTextAreaElement | undefined;
+  let labelRef: HTMLInputElement | undefined;
+  let duplicating = false;
   let box: HTMLDivElement | undefined;
   const [preHooks, setPreHooks] = createSignal<string[]>([]);
   const [postHooks, setPostHooks] = createSignal<{ command: string; timeout: string }[]>([]);
@@ -75,17 +79,16 @@ export default function EditCommandModal() {
     if (e.target === e.currentTarget && guard.mayClose()) close();
   }
 
-  async function handleSave() {
-    const c = cmd();
-    const proj = selectedProject();
-    if (!c || !proj) return;
+  /** `c` as the form has it, or null with what is wrong said. */
+  function edited(c: CommandConfig): CommandConfig | null {
     const l = label().trim();
     const co = command().trim();
-    if (!co) return setProblem('Enter the shell command.');
-    // A yv.yaml command may have no label, and may stay that way.
-    if (!l && c.label) return setProblem('Enter a label.');
-
-    const saved = await saveCommand(proj.id, {
+    const wrong = !co ? 'Enter the shell command.'
+      // A yv.yaml command may have no label, and may stay that way.
+      : !l && c.label ? 'Enter a label.' : '';
+    setProblem(wrong);
+    if (wrong) return null;
+    return {
       id: c.id,
       label: l,
       group: group().trim(),
@@ -100,8 +103,34 @@ export default function EditCommandModal() {
           command: h.command.trim(),
           timeout: h.timeout ? parseInt(h.timeout, 10) || 0 : 0,
         })),
-    });
-    if (saved) close();
+    };
+  }
+
+  async function handleSave() {
+    const c = cmd();
+    const proj = selectedProject();
+    if (!c || !proj) return;
+    const next = edited(c);
+    if (next && (await saveCommand(proj.id, next))) close();
+  }
+
+  // What the form shows becomes a new command; the original stays as it was.
+  async function handleDuplicate() {
+    const c = cmd();
+    const proj = selectedProject();
+    // A second click while the first is saving would add another.
+    if (!c || !proj || duplicating) return;
+    const next = edited(c);
+    if (!next) return;
+    const taken = new Set(proj.commands.map((x) => x.label));
+    const copy = { ...next, id: uid(), label: copyLabel(next.label, c.label, taken) };
+    duplicating = true;
+    const added = await insertCommand(proj.id, c.id, copy);
+    duplicating = false;
+    if (!added) return;
+    setConfirmingDelete(false);
+    setEditingCmd(copy.id);
+    queueMicrotask(() => { labelRef?.focus(); labelRef?.select(); });
   }
 
   async function handleDelete() {
@@ -155,7 +184,7 @@ export default function EditCommandModal() {
       <div class="modal-overlay" onClick={handleOverlayClick}>
         <div class="modal-box edit-command-box" ref={box}>
           <div class="modal-title">Edit Command</div>
-          <input placeholder="Label" value={label()} onInput={e => setLabel(e.currentTarget.value)} />
+          <input ref={labelRef} placeholder="Label" value={label()} onInput={e => setLabel(e.currentTarget.value)} />
           <input placeholder="Group" value={group()} onInput={e => setGroup(e.currentTarget.value)} />
           {/* A textarea, here and for the hooks: a command may be several lines,
               which a one-line box runs together as soon as it is typed in. */}
@@ -289,6 +318,7 @@ export default function EditCommandModal() {
           </Show>
           <DiscardConfirm guard={guard} onDiscard={close} />
           <div class="modal-footer">
+            <button class="btn-cancel" title="Add what is shown as a new command" onClick={handleDuplicate}>Duplicate</button>
             <button class="btn-cancel" onClick={close}>Cancel</button>
             <button class="btn-primary" data-save onClick={handleSave}>Save</button>
           </div>

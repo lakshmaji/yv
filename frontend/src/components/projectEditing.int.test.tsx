@@ -393,6 +393,53 @@ describe('editing a command', () => {
   });
 });
 
+describe('duplicating a command', () => {
+  const label = () => document.querySelector<HTMLInputElement>('.edit-command-box input')!;
+  const script = () => document.querySelector<HTMLTextAreaElement>('.edit-command-box textarea')!;
+  const commands = () => projects[0].commands.map((c) => [c.label, c.command, c.group]);
+  const duplicate = () => fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+
+  it('adds what the form shows after the original, and opens the copy to be named', async () => {
+    app();
+    setEditingCmd('c1');
+    fireEvent.input(script(), { target: { value: 'go run . -v' } });
+    duplicate();
+    await vi.waitFor(() => expect(label().value).toBe('Serve (copy)'));
+    expect(commands()).toEqual([['Serve', 'go run .', 'api'], ['Serve (copy)', 'go run . -v', 'api'], ['Site', 'bun dev', 'web']]);
+    expect(projects[0].commands[1].id).not.toBe('c1');
+    await vi.waitFor(() => expect(document.activeElement).toBe(label()));
+    // The editor is on the copy now: what is saved from here changes it alone.
+    fireEvent.input(label(), { target: { value: 'Serve verbose' } });
+    fireEvent.click(screen.getByText('Save'));
+    await saves(2);
+    expect(commands()).toEqual([['Serve', 'go run .', 'api'], ['Serve verbose', 'go run . -v', 'api'], ['Site', 'bun dev', 'web']]);
+  });
+
+  const refusals: { name: string; fail: boolean; script: string; says: () => unknown; want: string }[] = [
+    { name: 'with no command', fail: false, script: ' ', says: () => screen.getByRole('alert').textContent, want: 'Enter the shell command.' },
+    { name: 'when the save fails', fail: true, script: 'go run . -v', says: notice, want: 'Save failed: error: disk full' },
+  ];
+  it.each(refusals)('adds nothing $name, and stays on the original', async ({ fail, script: typed, says, want }) => {
+    if (fail) go.result = 'error: disk full';
+    app();
+    setEditingCmd('c1');
+    fireEvent.input(script(), { target: { value: typed } });
+    duplicate();
+    await vi.waitFor(() => expect(says()).toBe(want));
+    expect(commands()).toEqual([['Serve', 'go run .', 'api'], ['Site', 'bun dev', 'web']]);
+    expect(label().value).toBe('Serve');
+  });
+
+  it('makes one copy of a double click', async () => {
+    app();
+    setEditingCmd('c1');
+    duplicate();
+    duplicate();
+    await vi.waitFor(() => expect(label().value).toBe('Serve (copy)'));
+    expect(projects[0].commands).toHaveLength(3);
+  });
+});
+
 // A yv.yaml command may be several lines. A one-line box drops every line break
 // as soon as it is typed in, so the lines ran together and were saved so.
 describe('a command of several lines', () => {
