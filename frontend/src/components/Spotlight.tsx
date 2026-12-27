@@ -57,7 +57,7 @@ export default function Spotlight() {
     const hit = results()[index];
     if (!hit) return;
     reveal(hit.projectId, hit.cmd);
-    if (run) runCommand(hit.cmd);
+    if (run) void runCommand(hit.cmd, hit.projectId);
   }
 
   function handleKeyDown(e: KeyboardEvent) {

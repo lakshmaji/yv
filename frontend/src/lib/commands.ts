@@ -1,17 +1,24 @@
 import { go, runtime } from '../wails';
 import {
-  selectedGroup, selectedProject,
+  selectedProject,
   getCmdState, updateCmdState, listeners,
   updateShortcutState,
-  projects, setProjects,
+  projects,
 } from '../store';
+import { setGroupPath, setProjectDir } from './projectEdits';
+import { runDir } from './runDir';
 import type { CommandConfig, Shortcut, CommandResult } from '../types';
 
 const MAX_LINES = 5000;
 const TRIM_BATCH = 500;
 
-export async function runCommand(cmd: CommandConfig): Promise<number> {
-  const proj = selectedProject();
+/**
+ * Runs one command of a project. The project is named by the caller: the
+ * selection can change while a shortcut is between steps, and each step must
+ * keep its own project's folder and environment.
+ */
+export async function runCommand(cmd: CommandConfig, projectId: string): Promise<number> {
+  const proj = projects.find(p => p.id === projectId);
   if (!proj) return -1;
 
   const existing = getCmdState(cmd.id);
@@ -83,14 +90,10 @@ export async function runCommand(cmd: CommandConfig): Promise<number> {
   listeners.set(cmd.id, { offOutput, offDone, offPostDone });
 
   try {
-    const group = selectedGroup();
-    const effectiveGroup = group !== 'All' ? group : cmd.group;
-    let workingDir = (effectiveGroup && proj.groupPaths?.[effectiveGroup])
-      ? proj.groupPaths[effectiveGroup]
-      : proj.workingDir;
-
-    const pathOk = await go.CheckPath(workingDir);
-    if (!pathOk) {
+    let workingDir = runDir(proj, cmd);
+    // A command with its own folder runs there; there is no project folder to
+    // ask about.
+    if (!cmd.workingDir && !(await go.CheckPath(workingDir))) {
       const picked = await go.PickFolder();
       if (!picked) {
         teardownListeners(cmd.id);
@@ -100,17 +103,8 @@ export async function runCommand(cmd: CommandConfig): Promise<number> {
       }
       workingDir = picked;
       // Persist the chosen path so future runs use it automatically.
-      const all = JSON.parse(JSON.stringify([...projects]));
-      const idx = all.findIndex((p: any) => p.id === proj.id);
-      if (idx !== -1) {
-        if (effectiveGroup) {
-          all[idx].groupPaths = { ...(all[idx].groupPaths || {}), [effectiveGroup]: picked };
-        } else {
-          all[idx].workingDir = picked;
-        }
-        setProjects(all);
-        go.SaveProjects(all);
-      }
+      if (cmd.group) await setGroupPath(proj.id, cmd.group, picked);
+      else await setProjectDir(proj.id, picked);
     }
 
     // proj.id lets Go apply the project's active environment variables.
@@ -161,7 +155,7 @@ export async function runShortcut(shortcut: Shortcut): Promise<void> {
       steps: { ...s.steps, [i]: 'running' as const },
     }));
 
-    const exitCode = await runCommand(cmd);
+    const exitCode = await runCommand(cmd, proj.id);
 
     if (exitCode !== 0) {
       updateShortcutState(shortcut.id, s => {

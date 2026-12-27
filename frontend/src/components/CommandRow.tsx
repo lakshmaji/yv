@@ -1,7 +1,7 @@
 import { Show, createMemo, createEffect } from 'solid-js';
 import {
   getCmdState, updateCmdState, setEditingCmd, setPreviewingCmd, resourceStats, highlightedCmd,
-  maximizedCmd, setMaximizedCmd,
+  maximizedCmd, setMaximizedCmd, selectedProject,
 } from '../store';
 import { go } from '../wails';
 import { escHtml, formatBytes } from '../lib/utils';
@@ -58,7 +58,8 @@ export default function CommandRow(props: CommandRowProps) {
 
   function handleRun(e: MouseEvent) {
     e.stopPropagation();
-    runCommand(props.cmd);
+    const project = selectedProject();
+    if (project) void runCommand(props.cmd, project.id);
   }
 
   async function handleStop(e: MouseEvent) {

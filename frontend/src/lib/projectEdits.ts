@@ -45,6 +45,12 @@ export function setGroupPath(projectId: string, group: string, path: string): Pr
   });
 }
 
+export function setProjectDir(projectId: string, dir: string): Promise<boolean> {
+  return editProject(projectId, (p) => {
+    p.workingDir = dir;
+  });
+}
+
 /** Removes a group; its commands stay, ungrouped, and its folder is forgotten. */
 export function deleteGroup(projectId: string, group: string): Promise<boolean> {
   return editProject(projectId, (p) => {
