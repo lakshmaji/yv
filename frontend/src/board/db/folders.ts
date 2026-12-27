@@ -35,6 +35,12 @@ export async function renameFolder(db: Tx, id: string, name: string): Promise<bo
   return (affectedRows ?? 0) > 0;
 }
 
+/** Files a folder in another; null makes it a project. The caller rules out a
+ *  folder's own subtree, which would cut the two loose from every project. */
+export async function moveFolder(db: Tx, id: string, parentId: string | null): Promise<void> {
+  await db.query(`UPDATE folders SET parent_id = $2, updated_at = now() WHERE id = $1`, [id, parentId]);
+}
+
 /** Deletes a folder with every folder and board inside it. */
 export async function deleteFolder(db: Tx, id: string): Promise<void> {
   await db.query(`DELETE FROM folders WHERE id = $1`, [id]);

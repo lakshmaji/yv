@@ -45,7 +45,7 @@ function Actions(p: { name: string; onRename: () => void; onDuplicate: () => voi
   );
 }
 
-export function FolderCard(p: CardProps & { folder: Folder }) {
+export function FolderCard(p: CardProps & { folder: Folder; onMove: () => void }) {
   const s = useBoard();
   const inside = () => new Set(subtree(s.folders(), p.folder.id).map((f) => f.id));
   // Its picture is its most recently edited board's; the list is in that order.
@@ -72,7 +72,7 @@ export function FolderCard(p: CardProps & { folder: Folder }) {
         </Show>
         <span class="card-meta">{meta()}</span>
       </div>
-      <Actions name={p.folder.name} onRename={p.onRename} onDuplicate={p.onDuplicate} onDelete={p.onDelete} />
+      <Actions name={p.folder.name} onRename={p.onRename} onDuplicate={p.onDuplicate} onMove={p.onMove} onDelete={p.onDelete} />
     </li>
   );
 }

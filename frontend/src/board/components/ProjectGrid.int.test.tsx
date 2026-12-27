@@ -197,6 +197,30 @@ describe('card actions', () => {
     expect(card('checkout').querySelector('.card-meta')?.textContent).toBe('1 board');
   });
 
+  // A whole architecture's next version: a copy of its project, kept inside it.
+  it('keeps a duplicated project as a folder of the original, and lets it out again', async () => {
+    await payments();
+    crumb('Projects');
+    await waitFor(() => expect(cards()).toEqual(['Payments']));
+    clickCard('Payments', 'Duplicate Payments');
+    const input = await screen.findByLabelText<HTMLInputElement>('New folder name');
+    fireEvent.input(input, { target: { value: 'v2' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(cards()).toEqual(['Payments', 'v2']));
+
+    clickCard('v2', 'Move v2');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Payments' }));
+    await waitFor(() => expect(cards()).toEqual(['Payments']));
+    fireEvent.click(within(card('Payments')).getByRole('button', { name: 'Open Payments' }));
+    await waitFor(() => expect(cards()).toEqual(['checkout', 'v2', 'Shop on AWS']));
+
+    clickCard('v2', 'Move v2');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Projects (as its own project)' }));
+    await waitFor(() => expect(cards()).toEqual(['checkout', 'Shop on AWS']));
+    crumb('Projects');
+    await waitFor(() => expect(cards()).toEqual(['Payments', 'v2']));
+  });
+
   const deletes: { name: string; card: string; says: string; left: string[] }[] = [
     { name: 'a board', card: 'Shop on AWS', says: 'Its boxes, connections, workflows and replay runs go with it.', left: ['checkout'] },
     { name: 'an empty folder', card: 'checkout', says: 'It is empty.', left: ['Shop on AWS'] },

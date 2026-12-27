@@ -8,7 +8,7 @@ import * as sql from '../db/folders';
 import type { Persister } from '../db/persist';
 import type { BoardSummary } from '../db/repo';
 import { newId } from '../model/ids';
-import { boardsIn, folderNames, freeName, planFolderCopy, subtree } from './tree';
+import { boardsIn, folderDestinations, folderNames, freeName, planFolderCopy, subtree } from './tree';
 
 export interface FolderLibraryDeps {
   db: PGliteInterface;
@@ -114,6 +114,13 @@ export function createFolderLibrary({ db, persister, boards, refreshBoards, boar
     return copy;
   };
 
+  /** Moves a folder, with everything in it, into another; null makes it a project. */
+  const moveFolder = async (id: string, parentId: string | null) => {
+    if (!folderDestinations(folders(), id).some((d) => d.id === parentId)) return fail('that folder cannot be moved there');
+    await sql.moveFolder(db, id, parentId);
+    await changed();
+  };
+
   const moveBoard = async (boardId: string, folderId: string) => {
     if (!folders().some((f) => f.id === folderId)) return fail('that folder no longer exists');
     if (!(await sql.moveBoard(db, boardId, folderId))) return fail(`board ${boardId} no longer exists`);
@@ -123,6 +130,6 @@ export function createFolderLibrary({ db, persister, boards, refreshBoards, boar
 
   return {
     folders, folder, refresh, folderFor, followBoard,
-    openFolder, createFolder, renameFolder, removeFolder, duplicateFolder, duplicateBoard, moveBoard,
+    openFolder, createFolder, renameFolder, removeFolder, duplicateFolder, duplicateBoard, moveFolder, moveBoard,
   };
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Folder } from '../db/folders';
 import {
-  boardsIn, childFolders, contentsLabel, contentsOf, destinations, folderPath, freeName, planFolderCopy, subtree, type Filed,
+  boardsIn, childFolders, contentsLabel, contentsOf, destinations, folderDestinations, folderPath, freeName, planFolderCopy,
+  subtree, type Filed,
 } from './tree';
 
 // pay ─┬─ checkout ── retries
@@ -93,6 +94,18 @@ describe('destinations', () => {
   ];
   it.each(cases)('$name', ({ from, want }) => {
     expect(destinations(folders, from).map((d) => d.label)).toEqual(want);
+  });
+});
+
+describe('folderDestinations', () => {
+  const cases: { name: string; id: string; want: (string | null)[] }[] = [
+    { name: 'a folder can go home, or into any folder outside it but its own', id: 'checkout', want: [null, 'refunds', 'shop'] },
+    { name: 'the innermost can also go up past its folder', id: 'retries', want: [null, 'pay', 'refunds', 'shop'] },
+    { name: 'a project can go into another, not into itself', id: 'pay', want: ['shop'] },
+    { name: 'a folder that is gone goes nowhere', id: 'nope', want: [] },
+  ];
+  it.each(cases)('$name', ({ id, want }) => {
+    expect(folderDestinations(folders, id).map((d) => d.id)).toEqual(want);
   });
 });
 

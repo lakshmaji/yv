@@ -1,5 +1,5 @@
 // What the project grid asks before it acts: whether to delete, and where to
-// move a board.
+// move a folder or board.
 import { For, Show, type JSX } from 'solid-js';
 
 function Dialog(p: { title: string; onCancel: () => void; children: JSX.Element }) {
@@ -34,8 +34,8 @@ export function DeleteDialog(p: { name: string; detail: string; onConfirm: () =>
 
 export function MoveDialog(p: {
   name: string;
-  destinations: { id: string; label: string }[];
-  onMove: (folderId: string) => void;
+  destinations: { id: string | null; label: string }[];
+  onMove: (folderId: string | null) => void;
   onCancel: () => void;
 }) {
   return (

@@ -16,10 +16,12 @@ breadcrumbs and `Esc` go back up.
   and inside one its folders and boards, each with a small picture of its top
   level. The left panel lists the open project the same way, and the
   breadcrumbs run from **Projects** down to the level you are on. Rename,
-  duplicate, move a board and delete (it asks first, and says what goes with
-  it) from the cards. Duplicating a project or folder copies everything in it,
-  and asks what to call the copy — which is how to start a new version of a
-  whole architecture. An empty folder
+  duplicate, move and delete (it asks first, and says what goes with it) from
+  the cards; a folder moves with everything in it, into another folder or out
+  as a project of its own. Duplicating a project or folder copies everything
+  in it and asks what to call the copy — which is how to start a new version of
+  a whole architecture: keep it as a project, or move it into the original. An
+  empty folder
   offers a blank board and the two samples. Boards you already had are in a
   project called **My boards**. These projects belong to the Board; the ones on
   the Commands tab are separate.

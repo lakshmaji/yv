@@ -616,7 +616,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       ...library, refresh,
       folders: filing.folders, folder: filing.folder, openFolder: filing.openFolder, createFolder: filing.createFolder,
       renameFolder: filing.renameFolder, removeFolder: filing.removeFolder, duplicateFolder: filing.duplicateFolder,
-      duplicateBoard: filing.duplicateBoard, moveBoard: filing.moveBoard,
+      duplicateBoard: filing.duplicateBoard, moveFolder: filing.moveFolder, moveBoard: filing.moveBoard,
       edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, transformIds,
       drill, up, focusTo, arrangeOpenLevel, autoArrange, expanded: openBoxes.open, expandedOrigins: openBoxes.origins,
       toggleExpanded: (id: string) => openBoxes.toggle(id, contentOrigin(hierarchy(), id)),

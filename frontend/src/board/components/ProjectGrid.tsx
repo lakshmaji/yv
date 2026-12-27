@@ -1,8 +1,7 @@
 // The centre column with no board open: the projects at home, or a folder's
 // sub-folders and boards. An empty folder offers the samples.
 import { createSignal, For, Show } from 'solid-js';
-import type { BoardSummary } from '../db/repo';
-import { boardsIn, childFolders, contentsLabel, contentsOf, destinations } from '../library/tree';
+import { boardsIn, childFolders, contentsLabel, contentsOf, destinations, folderDestinations } from '../library/tree';
 import { useBoard } from './context';
 import NameForm from './NameForm';
 import { BoardCard, FolderCard, SampleCard } from './ProjectCards';
@@ -19,7 +18,7 @@ export default function ProjectGrid() {
   const [naming, setNaming] = createSignal<'folder' | 'board' | null>(null);
   const [renaming, setRenaming] = createSignal<string | null>(null);
   const [deleting, setDeleting] = createSignal<Asked | null>(null);
-  const [moving, setMoving] = createSignal<BoardSummary | null>(null);
+  const [moving, setMoving] = createSignal<Asked | null>(null);
 
   const name = (text: string) => {
     const kind = naming();
@@ -47,6 +46,16 @@ export default function ProjectGrid() {
   const confirmed = (a: Asked) => {
     setDeleting(null);
     void (a.kind === 'folder' ? s.removeFolder(a.id) : s.remove(a.id));
+  };
+
+  const targets = (a: Asked) =>
+    a.kind === 'folder'
+      ? folderDestinations(s.folders(), a.id)
+      : destinations(s.folders(), s.boards().find((b) => b.id === a.id)?.folderId ?? null);
+  const moved = (a: Asked, to: string | null) => {
+    setMoving(null);
+    if (a.kind === 'folder') void s.moveFolder(a.id, to);
+    else if (to !== null) void s.moveBoard(a.id, to);
   };
 
   const nameForm = () => (
@@ -114,6 +123,7 @@ export default function ProjectGrid() {
                     onRename={() => setRenaming(id)}
                     onRenamed={(next) => renamed('folder', id, next)}
                     onDuplicate={() => void duplicate('folder', id)}
+                    onMove={() => setMoving({ kind: 'folder', id, name: f().name })}
                     onDelete={() => setDeleting({ kind: 'folder', id, name: f().name })}
                   />
                 )}
@@ -130,7 +140,7 @@ export default function ProjectGrid() {
                     onRename={() => setRenaming(id)}
                     onRenamed={(next) => renamed('board', id, next)}
                     onDuplicate={() => void duplicate('board', id)}
-                    onMove={() => setMoving(b())}
+                    onMove={() => setMoving({ kind: 'board', id, name: b().name })}
                     onDelete={() => setDeleting({ kind: 'board', id, name: b().name })}
                   />
                 )}
@@ -159,14 +169,7 @@ export default function ProjectGrid() {
         {(a) => <DeleteDialog name={a.name} detail={detail(a)} onConfirm={() => confirmed(a)} onCancel={() => setDeleting(null)} />}
       </Show>
       <Show when={moving()} keyed>
-        {(b) => (
-          <MoveDialog
-            name={b.name}
-            destinations={destinations(s.folders(), b.folderId)}
-            onMove={(to) => { setMoving(null); void s.moveBoard(b.id, to); }}
-            onCancel={() => setMoving(null)}
-          />
-        )}
+        {(a) => <MoveDialog name={a.name} destinations={targets(a)} onMove={(to) => moved(a, to)} onCancel={() => setMoving(null)} />}
       </Show>
     </div>
   );

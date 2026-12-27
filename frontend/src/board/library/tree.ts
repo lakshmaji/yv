@@ -67,6 +67,18 @@ export function destinations(folders: readonly Folder[], from: string | null): {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+/**
+ * Where folder id could move: any folder that is neither inside it nor already
+ * holding it, and for a folder in another, home (null) as a project of its own.
+ */
+export function folderDestinations(folders: readonly Folder[], id: string): { id: string | null; label: string }[] {
+  const self = folders.find((f) => f.id === id);
+  if (!self) return [];
+  const inside = new Set(subtree(folders, id).map((f) => f.id));
+  const others = destinations(folders.filter((f) => !inside.has(f.id)), self.parentId);
+  return self.parentId === null ? others : [{ id: null, label: 'Projects (as its own project)' }, ...others];
+}
+
 /** name, or name numbered from 2 until it is not taken. */
 export function freeName(name: string, taken: ReadonlySet<string>): string {
   let next = name;

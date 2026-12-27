@@ -167,6 +167,32 @@ describe('copying and moving', () => {
     expect(store.folder()).toBe(folderId('Archive'));
   });
 
+  it('a moved folder takes what it holds with it, and can become a project again', async () => {
+    await store.createFolder('Payments');
+    await store.createFolder('v2');
+    await store.openFolder(null);
+    await store.createFolder('Shop');
+    await store.openFolder(folderId('v2'));
+    await store.createSample('aws');
+
+    await store.moveFolder(folderId('Shop'), folderId('Payments'));
+    await store.moveFolder(folderId('v2'), folderId('Shop'));
+    expect(tree()).toEqual(['Payments', 'Payments/Shop', 'Shop/v2']);
+    expect(filed()).toEqual(['v2/Shop on AWS']);
+
+    await store.moveFolder(folderId('v2'), null);
+    expect(tree()).toEqual(['Payments', 'Payments/Shop', 'v2']);
+  });
+
+  // It and everything inside would belong to no project, and be seen nowhere.
+  it('refuses to move a folder inside itself', async () => {
+    await store.createFolder('Payments');
+    await store.createFolder('checkout');
+    await store.moveFolder(folderId('Payments'), folderId('checkout'));
+    expect(tree()).toEqual(['Payments', 'Payments/checkout']);
+    expect(store.notice()?.text).toBe('that folder cannot be moved there');
+  });
+
   it('refuses a move into a folder that is gone', async () => {
     const b = (await store.create('Flow'))!;
     await store.moveBoard(b.id, 'nope');
