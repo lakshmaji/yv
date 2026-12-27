@@ -1741,7 +1741,8 @@
       flex-wrap: wrap;
     }
 
-    #add-cmd-form input {
+    #add-cmd-form input,
+    #add-cmd-form textarea {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
@@ -1749,11 +1750,12 @@
       padding: 6px 10px;
       font-size: 13px;
     }
-    #add-cmd-form input:focus { outline: none; border-color: var(--accent); }
+    #add-cmd-form input:focus,
+    #add-cmd-form textarea:focus { outline: none; border-color: var(--accent); }
 
     #add-cmd-label   { width: 140px; }
     #add-cmd-group   { width: 110px; }
-    #add-cmd-command { flex: 1; min-width: 200px; font-family: var(--mono); font-size: 12px; }
+    #add-cmd-command { flex: 1; min-width: 200px; max-height: 30vh; resize: none; font-family: var(--mono); font-size: 12px; }
 
     .add-cmd-dir-row {
       width: 100%;

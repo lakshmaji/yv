@@ -8,6 +8,7 @@ import { uid } from '../lib/utils';
 import { setGroupPath } from '../lib/projectEdits';
 import { notify } from '../lib/notify';
 import { trackListHeight } from '../lib/listHeight';
+import { fit } from '../lib/fitHeight';
 import CommandRow from './CommandRow';
 import ShortcutsSection from './ShortcutsSection';
 import EnvSelector from './EnvSelector';
@@ -40,7 +41,8 @@ export default function MainPanel() {
 
   let labelRef: HTMLInputElement | undefined;
   let groupRef: HTMLInputElement | undefined;
-  let commandRef: HTMLInputElement | undefined;
+  let commandRef: HTMLTextAreaElement | undefined;
+  let addRef: HTMLButtonElement | undefined;
 
   async function handleAddCommand(e: Event) {
     e.preventDefault();
@@ -62,6 +64,15 @@ export default function MainPanel() {
     }
     labelRef!.value = '';
     commandRef!.value = '';
+    fit(commandRef!);
+  }
+
+  // Enter adds, as in the other boxes of the form; Shift+Enter starts a line.
+  function addOnEnter(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.shiftKey) return;
+    e.preventDefault();
+    // The button, so that the form checks its fields first.
+    addRef!.click();
   }
 
   return (
@@ -106,8 +117,19 @@ export default function MainPanel() {
             placeholder="Group"
             value={isAllGroups() ? '' : selectedGroup()}
           />
-          <input ref={commandRef} id="add-cmd-command" placeholder="shell command…" required />
-          <button id="add-cmd-submit" type="submit">+ Add Command</button>
+          {/* A textarea: a one-line box joins a pasted script into one line. */}
+          <textarea
+            ref={commandRef}
+            id="add-cmd-command"
+            rows={1}
+            placeholder="shell command…"
+            title="Shift+Enter starts a new line"
+            spellcheck={false}
+            required
+            onKeyDown={addOnEnter}
+            onInput={(e) => fit(e.currentTarget)}
+          />
+          <button ref={addRef} id="add-cmd-submit" type="submit">+ Add Command</button>
         </form>
       </Show>
     </main>

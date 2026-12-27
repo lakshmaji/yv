@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 
-vi.hoisted(() => {
-  (window as unknown as { go: unknown }).go = { main: { App: {} } };
+const saved = vi.hoisted(() => {
+  const saves: unknown[] = [];
+  const App = { SaveProjects: async (p: unknown) => { saves.push(JSON.parse(JSON.stringify(p))); return 'ok'; } };
+  (window as unknown as { go: unknown }).go = { main: { App } };
   (window as unknown as { runtime: unknown }).runtime = {};
+  return saves;
 });
 
 import { setProjects, setSelectedGroup, setSelectedId } from '../store';
@@ -41,5 +44,39 @@ describe('a project with nothing to show', () => {
     setSelectedGroup(group);
     render(() => <MainPanel />);
     expect(document.querySelector('.commands-empty')?.textContent).toBe(says);
+  });
+});
+
+// The quick-add box holds a script too: a one-line box joined a pasted one with
+// spaces, so "npm install⏎npm start" installed packages called npm and start.
+describe('adding a command', () => {
+  const box = () => document.getElementById('add-cmd-command') as HTMLTextAreaElement;
+  const added = () => (saved.at(-1) as Project[])[0].commands.map((c) => c.command);
+
+  const open = () => {
+    saved.length = 0;
+    setProjects([{ ...shop, commands: [] }]);
+    setSelectedId(shop.id);
+    setSelectedGroup('All');
+    render(() => <MainPanel />);
+    fireEvent.input(document.getElementById('add-cmd-label')!, { target: { value: 'Start' } });
+    fireEvent.input(box(), { target: { value: 'npm install\nnpm start' } });
+  };
+
+  it.each<{ how: string; send: () => unknown }>([
+    { how: 'its button', send: () => fireEvent.click(document.getElementById('add-cmd-submit')!) },
+    { how: 'Enter', send: () => fireEvent.keyDown(box(), { key: 'Enter' }) },
+  ])('keeps every line, added with $how', async ({ send }) => {
+    open();
+    send();
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(added()).toEqual(['npm install\nnpm start']);
+    await vi.waitFor(() => expect(box().value).toBe(''));
+  });
+
+  it('leaves Shift+Enter to start a new line', () => {
+    open();
+    expect(fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true })).toBe(true);
+    expect(saved).toHaveLength(0);
   });
 });
