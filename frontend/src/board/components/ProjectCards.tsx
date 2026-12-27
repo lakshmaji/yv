@@ -28,6 +28,7 @@ interface CardProps {
   renaming: boolean;
   onRename: () => void;
   onRenamed: (next: string | null) => void;
+  onDuplicate: () => void;
   onDelete: () => void;
 }
 
@@ -71,7 +72,7 @@ export function FolderCard(p: CardProps & { folder: Folder }) {
         </Show>
         <span class="card-meta">{meta()}</span>
       </div>
-      <Actions name={p.folder.name} onRename={p.onRename} onDuplicate={() => void s.duplicateFolder(p.folder.id)} onDelete={p.onDelete} />
+      <Actions name={p.folder.name} onRename={p.onRename} onDuplicate={p.onDuplicate} onDelete={p.onDelete} />
     </li>
   );
 }
@@ -91,10 +92,7 @@ export function BoardCard(p: CardProps & { board: BoardSummary; onMove: () => vo
         </Show>
         <span class="card-meta">{p.board.elementCount} element{p.board.elementCount === 1 ? '' : 's'}</span>
       </div>
-      <Actions
-        name={p.board.name} onRename={p.onRename} onDuplicate={() => void s.duplicateBoard(p.board.id)}
-        onMove={p.onMove} onDelete={p.onDelete}
-      />
+      <Actions name={p.board.name} onRename={p.onRename} onDuplicate={p.onDuplicate} onMove={p.onMove} onDelete={p.onDelete} />
     </li>
   );
 }

@@ -170,13 +170,20 @@ describe('card actions', () => {
     expect(treeRows()).toContain(to);
   });
 
-  const copies: { name: string; card: string; want: string[] }[] = [
-    { name: 'a board', card: 'Shop on AWS', want: ['checkout', 'Shop on AWS', 'Shop on AWS (copy)'] },
-    { name: 'a folder', card: 'checkout', want: ['checkout', 'checkout (copy)', 'Shop on AWS'] },
+  // A copy is how a new version of an architecture starts, so it is named there
+  // and then rather than left as "(copy)".
+  const copies: { name: string; card: string; field: string; copy: string; want: string[] }[] = [
+    { name: 'a board', card: 'Shop on AWS', field: 'New board name', copy: 'Shop on AWS (copy)', want: ['checkout', 'Shop on AWS', 'v2'] },
+    { name: 'a folder', card: 'checkout', field: 'New folder name', copy: 'checkout (copy)', want: ['checkout', 'Shop on AWS', 'v2'] },
   ];
-  it.each(copies)('duplicates $name', async ({ card: from, want }) => {
+  it.each(copies)('duplicates $name and asks what to call the copy', async ({ card: from, field, copy, want }) => {
     await payments();
     clickCard(from, `Duplicate ${from}`);
+    const input = await screen.findByLabelText<HTMLInputElement>(field);
+    expect(input.value).toBe(copy);
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    fireEvent.input(input, { target: { value: 'v2' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect([...cards()].sort()).toEqual([...want].sort()));
   });
 

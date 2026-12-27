@@ -18,7 +18,8 @@ breadcrumbs and `Esc` go back up.
   breadcrumbs run from **Projects** down to the level you are on. Rename,
   duplicate, move a board and delete (it asks first, and says what goes with
   it) from the cards. Duplicating a project or folder copies everything in it,
-  which is how to start a new version of a whole architecture. An empty folder
+  and asks what to call the copy — which is how to start a new version of a
+  whole architecture. An empty folder
   offers a blank board and the two samples. Boards you already had are in a
   project called **My boards**. These projects belong to the Board; the ones on
   the Commands tab are separate.

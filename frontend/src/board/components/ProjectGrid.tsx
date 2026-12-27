@@ -27,6 +27,12 @@ export default function ProjectGrid() {
     void (kind === 'board' ? s.create(text) : s.createFolder(text));
   };
 
+  // A copy is usually the start of a new version, so it asks for its name.
+  const duplicate = async (kind: Asked['kind'], id: string) => {
+    const copy = await (kind === 'folder' ? s.duplicateFolder(id) : s.duplicateBoard(id));
+    if (copy) setRenaming(copy);
+  };
+
   const renamed = (kind: Asked['kind'], id: string, next: string | null) => {
     setRenaming(null);
     if (next) void (kind === 'folder' ? s.renameFolder(id, next) : s.rename(id, next));
@@ -107,6 +113,7 @@ export default function ProjectGrid() {
                     renaming={renaming() === id}
                     onRename={() => setRenaming(id)}
                     onRenamed={(next) => renamed('folder', id, next)}
+                    onDuplicate={() => void duplicate('folder', id)}
                     onDelete={() => setDeleting({ kind: 'folder', id, name: f().name })}
                   />
                 )}
@@ -122,6 +129,7 @@ export default function ProjectGrid() {
                     renaming={renaming() === id}
                     onRename={() => setRenaming(id)}
                     onRenamed={(next) => renamed('board', id, next)}
+                    onDuplicate={() => void duplicate('board', id)}
                     onMove={() => setMoving(b())}
                     onDelete={() => setDeleting({ kind: 'board', id, name: b().name })}
                   />
