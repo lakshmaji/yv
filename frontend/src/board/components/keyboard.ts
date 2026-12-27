@@ -20,9 +20,9 @@ function spaceActivates(t: EventTarget | null) {
 export function boardKeydown(s: BoardStore, e: KeyboardEvent, panels?: PanelControl): boolean {
   // Taken already, by a dialog that has closed itself on it, say.
   if (e.defaultPrevented || isTyping(e.target)) return false;
-  // A dialog owns the keyboard: Escape closes it rather than leaving a level,
-  // and ⌘Z must not undo an edit on the board hidden behind it.
-  if (typeof document !== 'undefined' && dialogShowing('board')) return false;
+  // A dialog or the search owns the keyboard: Escape closes it rather than
+  // leaving a level, and ⌘Z or Delete must not change the board behind it.
+  if (typeof document !== 'undefined' && (dialogShowing('board') || document.getElementById('spotlight-overlay'))) return false;
   const mod = e.metaKey || e.ctrlKey;
   const hasTrace = !!s.trace();
   if (mod && e.key.toLowerCase() === 'z') {

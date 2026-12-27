@@ -233,6 +233,17 @@ describe('keyboard', () => {
     expect(boardKeydown(store, new KeyboardEvent('keydown', key))).toBe(handled);
   });
 
+  // The search can be open over the board, its field without the focus.
+  it('leaves the board alone while the search is open over it', async () => {
+    await openSample();
+    store.setMode('edit');
+    fireEvent.click(card('Email service'));
+    document.body.insertAdjacentHTML('beforeend', '<div id="spotlight-overlay"></div>');
+    onTestFinished(() => document.getElementById('spotlight-overlay')?.remove());
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    expect(store.board()?.elements.some((el) => el.name === 'Email service')).toBe(true);
+  });
+
   it('⌘B folds the boards and components away, and back', async () => {
     await openSample();
     const view = () => document.querySelector('.board-view')!.classList.contains('collapse-left');
