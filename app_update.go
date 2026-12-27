@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -14,8 +13,8 @@ import (
 )
 
 // The Wails-bound half of the updater: the same thin-wrapper role app.go plays
-// for every other internal package, plus the small amount of state that has to
-// outlive a single call.
+// for every other internal package. What outlives a single call is in
+// app_update_session.go.
 
 // updateEvent carries every state change to the frontend. Registered in App.tsx
 // rather than in the dialog, so a state arriving while the dialog is shut is not
@@ -27,33 +26,6 @@ const updateEvent = "update:state"
 // launch, short enough that someone who opens About immediately sees a settled
 // answer rather than a spinner.
 const startupCheckDelay = 4 * time.Second
-
-// updateSession is the part of an update that spans calls.
-type updateSession struct {
-	mu sync.Mutex
-
-	// state is the last thing published. Kept so a dialog opening late can be
-	// handed the current position rather than starting blank and waiting for
-	// the next event.
-	state models.UpdateState
-
-	// pending is a downloaded, verified artifact waiting on a restart. Held in
-	// memory only: after a quit, the file is still on disk but there is no
-	// longer anything asserting it was verified, and re-verifying it would mean
-	// re-fetching the sidecars anyway.
-	pending        string
-	pendingVersion string
-
-	// busy stops a second check or download from starting on top of the first.
-	// The UI disables its buttons, but a menu item and a keyboard shortcut reach
-	// the same calls, and two downloads writing one .part file is not something
-	// to leave to the UI.
-	busy bool
-
-	// applying blocks quit. Exiting between "old bundle moved aside" and "new
-	// one renamed into place" is how an install ends up with no application.
-	applying bool
-}
 
 // GetUpdateState returns the current position, for a dialog that has just opened.
 func (a *App) GetUpdateState() models.UpdateState {
@@ -378,51 +350,6 @@ func (a *App) publishUpdate(state models.UpdateState) {
 	if ctx := a.getCtx(); ctx != nil {
 		wailsRuntime.EventsEmit(ctx, updateEvent, state)
 	}
-}
-
-// ── plumbing ────────────────────────────────────────────────────────────
-
-// appUpdater is the updater plus the session state the App holds around it.
-type appUpdater struct {
-	*updater.Updater
-	session *updateSession
-	// install and quit are fields so a test can restart without replacing the
-	// test binary.
-	install installer
-	quit    func(context.Context)
-}
-
-// installer is the part of the updater that replaces this install.
-type installer interface {
-	Apply(ctx context.Context, artifact string) error
-	Relaunch() error
-}
-
-func newAppUpdater(version string) *appUpdater {
-	u := updater.New(version)
-	return &appUpdater{
-		Updater: u,
-		session: &updateSession{state: models.UpdateState{Status: models.UpdateIdle, Current: version}},
-		install: u,
-		quit:    wailsRuntime.Quit,
-	}
-}
-
-// begin claims the updater, or reports that something else already has it.
-func (u *appUpdater) begin() bool {
-	u.session.mu.Lock()
-	defer u.session.mu.Unlock()
-	if u.session.busy {
-		return false
-	}
-	u.session.busy = true
-	return true
-}
-
-func (u *appUpdater) end() {
-	u.session.mu.Lock()
-	u.session.busy = false
-	u.session.mu.Unlock()
 }
 
 // startUpdateWatch sweeps what a previous update left behind and then checks
