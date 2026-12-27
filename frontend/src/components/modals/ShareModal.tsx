@@ -15,6 +15,7 @@ import {
 } from '../../store';
 import { go } from '../../wails';
 import { onDialogKey } from '../../lib/dialogs';
+import { friendlyShareError } from '../../lib/shareError';
 import { formatBytes, countOf } from '../../lib/utils';
 import type { ShareScope } from '../../types';
 
@@ -123,7 +124,7 @@ export default function ShareModal() {
           : await go.InitiateShare(target.id, scope(), projectId());
 
       if (res.startsWith('error:')) {
-        setShareError(friendlyError(res.slice(6).trim()));
+        setShareError(friendlyShareError(res.slice(6).trim()));
         return;
       }
       // Go only returns ok once the receiver confirmed it applied the payload,
@@ -133,7 +134,7 @@ export default function ShareModal() {
       // never see.
       setShareDone(doneMessage(target.name));
     } catch (e) {
-      setShareError(friendlyError(String(e)));
+      setShareError(friendlyShareError(String(e)));
     } finally {
       setShareBusy(false);
     }
@@ -337,29 +338,4 @@ function percent(bytes: number, total: number): number {
 function baseName(path: string): string {
   const parts = path.split(/[\\/]/);
   return parts[parts.length - 1] || path;
-}
-
-/**
- * Go returns transport errors verbatim, which are accurate but unreadable
- * ("stream reset", "context deadline exceeded"). Map the ones a user can
- * actually act on and pass anything else through rather than swallowing it.
- */
-function friendlyError(raw: string): string {
-  const lower = raw.toLowerCase();
-  if (lower.includes('older version')) {
-    return 'That device is running an older version of yv.';
-  }
-  // The connection lapsed between connecting and sending — the fix is to start
-  // again, which is a different instruction from "they said no".
-  if (lower.includes('not connected')) {
-    return 'The connection expired. Close this and connect again.';
-  }
-  if (lower.includes('declined')) return 'They declined the transfer.';
-  if (lower.includes('did not answer') || lower.includes('deadline') || lower.includes('timeout')) {
-    return 'They did not respond in time.';
-  }
-  if (lower.includes('reset') || lower.includes('connect') || lower.includes('eof')) {
-    return 'Connection lost — that device may have gone offline.';
-  }
-  return raw;
 }

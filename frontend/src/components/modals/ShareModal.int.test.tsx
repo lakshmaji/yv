@@ -35,6 +35,19 @@ describe('the share dialog', () => {
     expect(sharePeer()).toBeNull();
   });
 
+  // "connect" in the name turned this into "Connection lost".
+  it('says which file cannot be sent, whatever it is called', async () => {
+    openShareWith({ id: 'x', name: 'Bob', pinRequired: true });
+    pinAccepted('ABCD2345');
+    render(() => <ShareModal />);
+    fireEvent.click(screen.getByText('Files'));
+    fireEvent.click(screen.getByText('+ Add files…'));
+    await screen.findByText('build.zip');
+    fireEvent.click(screen.getByText('Send'));
+    fake.finish('error: connect-demo.mp4 is 600.0 MB — 500.0 MB at most per file');
+    expect(await screen.findByText('connect-demo.mp4 is 600.0 MB — 500.0 MB at most per file')).toBeTruthy();
+  });
+
   it('a second try does not show how far the first one got', async () => {
     openShareWith({ id: 'x', name: 'Bob', pinRequired: true });
     pinAccepted('ABCD2345');
