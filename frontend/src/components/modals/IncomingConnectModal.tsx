@@ -30,7 +30,7 @@ export default function IncomingConnectModal() {
     inputRef?.focus();
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy()) {
+      if (e.key === 'Escape' && !e.defaultPrevented && !busy()) {
         e.preventDefault();
         void decline();
       }

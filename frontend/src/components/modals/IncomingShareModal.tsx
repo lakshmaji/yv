@@ -35,7 +35,7 @@ export default function IncomingShareModal() {
     declineRef?.focus();
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || incomingBusy()) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || incomingBusy()) return;
       e.preventDefault();
       // Once there is a result, Escape dismisses rather than declines — there is
       // nothing left to refuse, and the transfer has already happened.

@@ -9,6 +9,7 @@ vi.hoisted(() => {
 import {
   appMode, editingCmd, maximizedCmd, setAppMode, setEditingCmd, setMaximizedCmd,
   setSearchQuery, setSidebarCollapsed, setSpotlightOpen, sidebarCollapsed, spotlightOpen, searchQuery,
+  setIncomingShare,
 } from '../store';
 import { appKeydown } from './appKeys';
 import { dismissNotice, notice, notify } from './notify';
@@ -27,6 +28,7 @@ beforeEach(() => {
   setSidebarCollapsed(false);
   setSpotlightOpen(false);
   setSearchQuery('');
+  setIncomingShare(null);
 });
 
 const dialog = '<div class="modal-overlay"></div>';
@@ -47,6 +49,13 @@ const cases: { name: string; before?: () => void; dom?: string; key: string; mod
   {
     name: 'Escape in the search leaves a maximized terminal', before: () => { setSpotlightOpen(true); setMaximizedCmd('c1'); },
     key: 'Escape', mods: {}, want: maximizedCmd, is: 'c1',
+  },
+  {
+    name: 'Escape on a device\'s offer keeps the form behind it', before: () => {
+      setEditingCmd('c1');
+      setIncomingShare({ transferId: 't', fromName: 'Bob', scope: 'app', projectCount: 1 });
+    },
+    key: 'Escape', mods: {}, want: editingCmd, is: 'c1',
   },
   { name: '⌘2 opens the board', key: '2', want: appMode, is: 'board' },
   { name: '⌘1 returns to the commands', before: () => setAppMode('board'), key: '1', want: appMode, is: 'commands' },

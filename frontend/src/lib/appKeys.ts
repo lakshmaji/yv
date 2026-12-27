@@ -6,7 +6,7 @@ import {
   setMaximizedCmd, setPreviewingCmd, setScanModalOpen, setSearchQuery, setSettingsModalOpen,
   setSettingsProjectId, setShortcutsModalOpen, setSidebarCollapsed, setSpotlightOpen,
   setUpdateModalOpen, settingsModalOpen, settingsProjectId, shortcutsModalOpen, sidebarCollapsed,
-  spotlightOpen, updateModalOpen,
+  spotlightOpen, updateModalOpen, incomingConnect, incomingShare,
 } from '../store';
 import { stopAllCommands } from './commands';
 import { dismissNotice, notice } from './notify';
@@ -60,11 +60,13 @@ export function appKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') {
     // A message is on top of everything, so Escape closes only it.
     if (notice()) {
+      e.preventDefault();
       dismissNotice();
       return;
     }
-    // The search closes itself, and only itself.
-    if (e.defaultPrevented || spotlightOpen()) return;
+    // The search closes itself, and only itself. A device's prompt answers its
+    // own Escape, and the form it arrived over is left as it was.
+    if (e.defaultPrevented || spotlightOpen() || incomingShare() || incomingConnect()) return;
     // A maximized terminal is below any modal, so it only yields to Esc
     // once nothing is stacked on top of it.
     if (maximizedCmd() && !anyModalOpen()) {
