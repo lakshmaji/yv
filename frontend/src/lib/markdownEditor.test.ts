@@ -138,6 +138,25 @@ describe('applyMarkdownOp', () => {
       start: 2, end: 3, op: 'italic',
       want: { text: '**_x_**', start: 2, end: 5 },
     },
+    // Inside a word a `_` makes no italics, bold markers between or not.
+    {
+      name: 'italic inside bold that ends a word',
+      text: 'foo**bar**',
+      start: 5, end: 8, op: 'italic',
+      want: { text: 'foo***bar***', start: 5, end: 10 },
+    },
+    {
+      name: 'and pressed again comes off',
+      text: 'foo***bar***',
+      start: 5, end: 10, op: 'italic',
+      want: { text: 'foo**bar**', start: 5, end: 8 },
+    },
+    {
+      name: 'italic inside bold that starts a word',
+      text: '**foo**bar',
+      start: 2, end: 5, op: 'italic',
+      want: { text: '***foo***bar', start: 2, end: 7 },
+    },
     {
       name: 'nor from a bold selected whole',
       text: '**x**',

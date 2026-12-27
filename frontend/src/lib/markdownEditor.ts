@@ -30,8 +30,9 @@ export function shortcutOp(e: Keys, p: Platform): MarkdownOp | null {
 const inWord = (before: string, after: string) => /[\p{L}\p{N}]$/u.test(before) || /^[\p{L}\p{N}]/u.test(after);
 const withoutWordJoins = (s: string) => s.replace(/([\p{L}\p{N}])_+(?=[\p{L}\p{N}])/gu, '$1');
 /** Whether a `_` put on either side would make no italics in Markdown: it would
- *  touch a letter, a digit or another `_`. A `*` does there. */
-const needsStar = (before: string, after: string) => /[\p{L}\p{N}_]$/u.test(before) || /^[\p{L}\p{N}_]/u.test(after);
+ *  touch a letter, a digit or another `_`, if only past bold's `*`s. A `*` does
+ *  there. */
+const needsStar = (before: string, after: string) => /[\p{L}\p{N}_]\**$/u.test(before) || /^\**[\p{L}\p{N}_]/u.test(after);
 /** One `*` on each side is italics, two are bold, three are both. */
 const italicStars = (before: string, after: string) =>
   Math.min(before.length - before.replace(/\*+$/, '').length, after.length - after.replace(/^\*+/, '').length) % 2 === 1;
