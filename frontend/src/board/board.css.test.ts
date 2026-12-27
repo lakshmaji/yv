@@ -49,7 +49,7 @@ describe('board styles', () => {
     { name: 'a card\'s actions are faded, not hidden', selector: '.card-actions', property: 'opacity', want: '0' },
     { name: 'its actions show with focus inside', selector: '.card:hover .card-actions, .card:focus-within .card-actions', property: 'opacity', want: '1' },
     // The app tabs float over the middle of the first row.
-    { name: 'the crumbs stop short of the app tabs', selector: '.header-trail', property: 'max-width', want: 'calc(50vw - 96px)' },
+    { name: 'the crumbs stop short of the app tabs', selector: '.header-trail', property: 'max-width', want: 'calc(50vw - 92px)' },
     // .icon-btn is muted, and would win over a single class.
     { name: 'a shown panel\'s toggle is not muted', selector: '.icon-btn.panel-toggle', property: 'color', want: 'var(--text)' },
   ];
