@@ -26,6 +26,7 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
     await go.StopCommand(cmd.id);
   }
 
+  listeners.get(cmd.id)?.replaced();
   teardownListeners(cmd.id);
 
   updateCmdState(cmd.id, {
@@ -95,7 +96,9 @@ export async function runCommand(cmd: CommandConfig, projectId: string): Promise
     });
   }
 
-  listeners.set(cmd.id, { offOutput, offDone, offPostDone });
+  // A replaced run counts as stopped, so a shortcut does not wait on it for ever.
+  const replaced = () => resolveDone!(-1);
+  listeners.set(cmd.id, { offOutput, offDone, offPostDone, replaced });
 
   try {
     let workingDir = runDir(proj, cmd);

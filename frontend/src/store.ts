@@ -315,8 +315,14 @@ const [cmdState, setCmdState] = createSignal<Map<string, CmdState>>(new Map(), {
 // Per-shortcut execution state
 const [shortcutState, setShortcutState] = createSignal<Map<string, ShortcutState>>(new Map(), { equals: false });
 
-// Wails event listener unsubscribers
-const listeners = new Map<string, { offOutput: () => void; offDone: () => void; offPostDone: (() => void) | null }>();
+// Wails event listener unsubscribers, and how to answer whoever awaits a run
+// that a new one replaces before it could report back.
+const listeners = new Map<string, {
+  offOutput: () => void;
+  offDone: () => void;
+  offPostDone: (() => void) | null;
+  replaced: () => void;
+}>();
 
 // Layout
 const [sidebarWidth, setSidebarWidth] = createSignal(220);

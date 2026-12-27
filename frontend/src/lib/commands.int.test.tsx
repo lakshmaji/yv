@@ -47,7 +47,7 @@ const fake = vi.hoisted(() => {
   return state;
 });
 
-import { getCmdState, projects, setProjects, setSelectedGroup, setSelectedId } from '../store';
+import { getCmdState, getShortcutState, projects, setProjects, setSelectedGroup, setSelectedId } from '../store';
 import { runCommand, runShortcut } from './commands';
 
 const serve: CommandConfig = { id: 'c1', label: 'Serve', command: 'go run .', group: 'api' };
@@ -92,6 +92,18 @@ describe('a shortcut', () => {
     };
     await runShortcut(projects[0].shortcuts![0]);
     expect(fake.runs).toEqual(bothSteps);
+  });
+
+  // Its step's listeners were dropped without a word, so it stayed running,
+  // its Run button disabled, until the app was restarted.
+  it('ends, as stopped, when its step is run again from elsewhere', async () => {
+    fake.script = [];
+    void runShortcut(projects[0].shortcuts![0]);
+    await vi.waitFor(() => expect(fake.runs).toHaveLength(1));
+    void runCommand(serve, 'p');
+    await vi.waitFor(() => expect(getShortcutState('s').running).toBe(false));
+    expect(getShortcutState('s')).toMatchObject({ finalState: 'failed', steps: { 0: 'failed', 1: 'skipped' } });
+    expect(getCmdState('c1').running).toBe(true);
   });
 });
 
