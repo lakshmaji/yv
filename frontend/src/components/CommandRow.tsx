@@ -6,6 +6,7 @@ import {
 import { formatBytes } from '../lib/utils';
 import { runCommand, stopRun } from '../lib/commands';
 import { commandName } from '../lib/commandName';
+import { secondClick } from '../lib/secondClick';
 import Terminal from './Terminal';
 import type { CommandConfig } from '../types';
 
@@ -78,13 +79,14 @@ export default function CommandRow(props: CommandRowProps) {
   function handleRun(e: MouseEvent) {
     e.stopPropagation();
     const project = selectedProject();
-    if (!project) return;
+    if (!project || secondClick(e)) return;
     void runCommand(props.cmd, project.id);
     setRevealing(true);
   }
 
   function handleStop(e: MouseEvent) {
     e.stopPropagation();
+    if (secondClick(e)) return;
     void stopRun(key(), props.cmd.interactive);
   }
 

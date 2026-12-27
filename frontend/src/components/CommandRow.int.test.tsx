@@ -30,7 +30,10 @@ const project: Project = {
   shortcuts: [{ id: 's', name: 'Bring up everything', commandIds: ['c'] }],
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  stops.length = 0;
+});
 
 describe('names that a narrow window cuts short', () => {
   it('can be read in full from a command row', () => {
@@ -65,6 +68,31 @@ describe('running a command', () => {
     print('two');
     expect(scrolled).not.toHaveBeenCalled();
     delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+});
+
+// Run and Stop share a spot, so the second half of a double-click on one landed
+// on the other. Mouse clicks count up in `detail`; keyboard ones are 0.
+describe('a double-click', () => {
+  it.each([
+    { name: 'on a command', card: false },
+    { name: 'on a shortcut', card: true },
+  ])('$name runs it without stopping it again', async ({ name, card }) => {
+    const own: Project = { ...structuredClone(project), id: name };
+    setProjects([own]);
+    setSelectedId(own.id);
+    render(() => card
+      ? <ShortcutCard shortcut={own.shortcuts![0]} project={own} onDelete={() => {}} />
+      : <CommandRow cmd={own.commands[0]} />);
+
+    fireEvent.click(screen.getByText('▶ Run'), { detail: 1 });
+    fireEvent.click(await screen.findByText('■ Stop'), { detail: 2 });
+    await Promise.resolve();
+    expect(stops).toEqual([]);
+
+    // A click of its own stops it, from the keyboard too.
+    fireEvent.click(screen.getByText('■ Stop'), { detail: 0 });
+    await vi.waitFor(() => expect(stops).toEqual([runKey(name, 'c')]));
   });
 });
 

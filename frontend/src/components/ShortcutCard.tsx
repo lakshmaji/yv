@@ -3,6 +3,7 @@ import { getShortcutState, setEditingShortcut } from '../store';
 import { runShortcut, stopShortcut } from '../lib/commands';
 import { runKey } from '../lib/runKey';
 import { commandName } from '../lib/commandName';
+import { secondClick } from '../lib/secondClick';
 import InlineConfirm from './InlineConfirm';
 import type { Shortcut, Project } from '../types';
 
@@ -30,11 +31,13 @@ export default function ShortcutCard(props: ShortcutCardProps) {
 
   function handleRun(e: MouseEvent) {
     e.stopPropagation();
+    if (secondClick(e)) return;
     runShortcut(props.shortcut);
   }
 
   function handleStop(e: MouseEvent) {
     e.stopPropagation();
+    if (secondClick(e)) return;
     void stopShortcut(props.shortcut, props.project);
   }
 
