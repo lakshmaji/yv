@@ -20,7 +20,6 @@ import { edgeAt } from '../render/hit';
 import { applyHighlight, highlightFor } from '../render/highlight';
 import { anchorBirdsEye } from '../render/anchor';
 import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
-import { frameInterval } from '../replay/timeline';
 import { useBoard } from './context';
 import { createReducedMotion } from './motion';
 import Legend from './Legend';
@@ -31,6 +30,7 @@ import ToolStrip from './ToolStrip';
 import NodeCard from './NodeCard';
 import NodeMenu, { createNodeMenu } from './NodeMenu';
 import { createOpenEcho } from './openEcho';
+import { createPlayback } from './playback';
 import { clickSpot } from './clickPlacement';
 import { boxMenu } from './boxActions';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
@@ -46,7 +46,7 @@ export default function BoardCanvas(props: { active: () => boolean }) {
   let host!: HTMLDivElement;
   const [size, setSize] = createSignal({ w: 0, h: 0 });
   const [camera, setCamera] = createSignal<Camera>(identity);
-  const [progress, setProgress] = createSignal(1);
+  const progress = createPlayback(s, reduced);
   const [connect, setConnect] = createSignal<{ from: string; to: Point } | null>(null);
   let userMoved = false;
 
@@ -152,30 +152,6 @@ export default function BoardCanvas(props: { active: () => boolean }) {
       fit();
     }
   }));
-
-  // ── playback ──────────────────────────────────────────────────────────
-  createEffect(() => {
-    if (!s.timeline().playing || typeof requestAnimationFrame !== 'function') {
-      setProgress(1);
-      return;
-    }
-    let start = performance.now();
-    let id = 0;
-    const loop = (now: number) => {
-      const t = (now - start) / frameInterval(untrack(s.timeline).speed);
-      if (t >= 1) {
-        start = now;
-        s.replay({ type: 'tick' });
-        setProgress(reduced() ? 1 : 0);
-      } else {
-        setProgress(reduced() ? 1 : t);
-      }
-      id = requestAnimationFrame(loop);
-    };
-    setProgress(reduced() ? 1 : 0);
-    id = requestAnimationFrame(loop);
-    onCleanup(() => cancelAnimationFrame(id));
-  });
 
   // ── pointer: pan, select edges ────────────────────────────────────────
   /**
