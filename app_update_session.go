@@ -26,8 +26,10 @@ type updateSession struct {
 	// memory only: after a quit, the file is still on disk but there is no
 	// longer anything asserting it was verified, and re-verifying it would mean
 	// re-fetching the sidecars anyway.
-	pending        string
-	pendingVersion string
+	pending string
+	// ready is what was published when it landed, to be shown again after a
+	// check.
+	ready models.UpdateState
 
 	// busy stops a second check or download from starting on top of the first.
 	// The UI disables its buttons, but a menu item and a keyboard shortcut reach
@@ -64,6 +66,13 @@ func newAppUpdater(version string) *appUpdater {
 		install: u,
 		quit:    wailsRuntime.Quit,
 	}
+}
+
+// downloaded returns the state of the download waiting on a restart, if one is.
+func (u *appUpdater) downloaded() (models.UpdateState, bool) {
+	u.session.mu.Lock()
+	defer u.session.mu.Unlock()
+	return u.session.ready, u.session.pending != ""
 }
 
 // begin claims the updater, or reports that something else already has it.

@@ -222,6 +222,37 @@ func TestDownloadWithoutACheckIsRefused(t *testing.T) {
 	}
 }
 
+// Help → Check for Updates is the way back to the dialog after "Later", and it
+// swapped the downloaded update for an offer to download it again.
+func TestACheckKeepsWhatIsDownloaded(t *testing.T) {
+	tests := []struct {
+		name    string
+		rel     *updater.Release
+		err     error
+		status  models.UpdateStatus
+		version string
+	}{
+		{name: "the same release again", rel: &updater.Release{Version: "0.2.0"}, status: models.UpdateReady, version: "0.2.0"},
+		{name: "GitHub out of reach", err: errors.New("no route"), status: models.UpdateReady, version: "0.2.0"},
+		{name: "a newer release still uploading", err: updater.ErrNoAsset, status: models.UpdateReady, version: "0.2.0"},
+		// This install state cannot replace itself, hence "manual".
+		{name: "a newer release", rel: &updater.Release{Version: "0.3.0"}, status: models.UpdateManual, version: "0.3.0"},
+		{name: "the downloaded one withdrawn", err: updater.ErrUpToDate, status: models.UpdateCurrent},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := restartable(t, &fakeInstaller{})
+
+			a.checked(false, updater.InstallState{}, tc.rel, tc.err)
+
+			got := a.GetUpdateState()
+			if got.Status != tc.status || got.Version != tc.version {
+				t.Errorf("after the check: %q %q, want %q %q", got.Status, got.Version, tc.status, tc.version)
+			}
+		})
+	}
+}
+
 // fakeInstaller stands in for replacing the app on disk.
 type fakeInstaller struct {
 	mu          sync.Mutex
@@ -250,7 +281,8 @@ func restartable(t *testing.T, install *fakeInstaller) (a *App, quits func() []b
 	t.Helper()
 	isolateAppHome(t)
 	a = NewApp("0.1.0")
-	a.upd.session.pending, a.upd.session.pendingVersion = "/nowhere/yv.dmg", "0.2.0"
+	a.upd.session.pending = "/nowhere/yv.dmg"
+	a.upd.session.ready = models.UpdateState{Status: models.UpdateReady, Version: "0.2.0"}
 	a.upd.install = install
 	var refused []bool
 	a.upd.quit = func(context.Context) { refused = append(refused, a.UpdateInProgress()) }

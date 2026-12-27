@@ -77,7 +77,7 @@ func (a *App) RestartToUpdate() string {
 
 	s := a.upd.session
 	s.mu.Lock()
-	artifact, version := s.pending, s.pendingVersion
+	artifact, version := s.pending, s.ready.Version
 	if artifact == "" {
 		s.mu.Unlock()
 		return "error: no update has been downloaded"
@@ -176,6 +176,18 @@ func (a *App) runCheck(silent bool) {
 	defer cancel()
 
 	rel, err := a.upd.Check(ctx)
+	a.checked(silent, install, rel, err)
+}
+
+// checked publishes what a check found.
+func (a *App) checked(silent bool, install updater.InstallState, rel *updater.Release, err error) {
+	// A download waiting to be installed outlasts a check, which is the way back
+	// to it after "Later". Only a newer release, or this one being withdrawn,
+	// takes its place.
+	if ready, ok := a.upd.downloaded(); ok && !errors.Is(err, updater.ErrUpToDate) && (err != nil || rel.Version == ready.Version) {
+		a.publishUpdate(ready)
+		return
+	}
 	switch {
 	case errors.Is(err, updater.ErrUpToDate):
 		if !silent {
@@ -302,19 +314,20 @@ func (a *App) runDownload() {
 		return
 	}
 
-	s := a.upd.session
-	s.mu.Lock()
-	s.pending, s.pendingVersion = path, rel.Version
-	s.mu.Unlock()
-
-	a.publishUpdate(models.UpdateState{
+	ready := models.UpdateState{
 		Status:        models.UpdateReady,
 		Version:       rel.Version,
 		Notes:         rel.Notes,
 		Downloaded:    rel.AssetSize,
 		Total:         rel.AssetSize,
 		CanSelfUpdate: true,
-	})
+	}
+	s := a.upd.session
+	s.mu.Lock()
+	s.pending, s.ready = path, ready
+	s.mu.Unlock()
+
+	a.publishUpdate(ready)
 }
 
 // downloadFailureMessage distinguishes "the network gave up" from "these are not
