@@ -5,7 +5,7 @@
 // here needs HTML-in-Canvas or the clipboard. Every change is an edit through
 // design/edits.ts, so undo and redo come for free; nothing is stored until
 // Save, and the store writes it to PGlite.
-import { batch, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { batch, createMemo, createSignal, For, Show } from 'solid-js';
 import { isColor, MAX_ITEMS, MAX_POINTS, MAX_TEXT, SIZE, type Design, type DesignItem } from '../design/doc';
 import { commitDesign, hitItem, redoDesign, startDesignHistory, undoDesign, type DesignEdit } from '../design/edits';
 import { simplify } from '../design/simplify';
@@ -14,7 +14,7 @@ import { designDataUrl, FONT_STACK, strokePath } from '../design/svg';
 import { newId } from '../model/ids';
 import { useBoard } from './context';
 import { shifted, withMod } from '../../lib/platform';
-import { appMode } from '../../store';
+import { onDialogKey } from '../../lib/dialogs';
 
 export type Tool = 'pen' | 'text' | 'select' | 'eraser';
 
@@ -175,38 +175,32 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
     }
   };
 
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Behind another tab the keys are that tab's: none of them edit this.
-      if (appMode() !== 'board') return;
-      const typingInField = (e.target as HTMLElement | null)?.closest?.('input, textarea, select');
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === 'z' && !typingInField) {
-        e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
-        return;
-      }
-      if (typingInField) return;
-      // Taken already, by a dialog over this one.
-      if (e.key === 'Escape' && !e.defaultPrevented) {
-        e.preventDefault();
-        if (confirmClose()) setConfirmClose(false);
-        else if (selected()) setSelected(null);
-        else close();
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && removeSelected()) {
-        e.preventDefault();
-      } else if (!mod) {
-        const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
-        if (t) setTool(t.id);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => window.removeEventListener('keydown', onKey));
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    const typingInField = (e.target as HTMLElement | null)?.closest?.('input, textarea, select');
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z' && !typingInField) {
+      e.preventDefault();
+      if (e.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (typingInField) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (confirmClose()) setConfirmClose(false);
+      else if (selected()) setSelected(null);
+      else close();
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && removeSelected()) {
+      e.preventDefault();
+    } else if (!mod) {
+      const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
+      if (t) setTool(t.id);
+    }
   });
 
   return (
-    <div class="modal-overlay" onClick={(e) => e.target === e.currentTarget && close()}>
+    <div class="modal-overlay" ref={overlay} onClick={(e) => e.target === e.currentTarget && close()}>
       <div class="modal-box design-editor" role="dialog" aria-label="Design editor">
         <div class="de-head">
           <input class="de-name" aria-label="Design name" maxLength={64} value={name()} onInput={(e) => setName(e.currentTarget.value)} />

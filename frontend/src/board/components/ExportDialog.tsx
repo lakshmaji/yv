@@ -3,28 +3,25 @@
 // person who opens the file sees plain boxes where those icons were. Saying
 // so before the file leaves is the point: finding out from a colleague is
 // worse. Uploading the images somewhere a recipient can reach is future work.
-import { For, onCleanup, onMount } from 'solid-js';
+import { For } from 'solid-js';
+import { onDialogKey } from '../../lib/dialogs';
 
 export default function ExportDialog(p: {
   components: { id: string; label: string }[];
   onExport: () => void;
   onCancel: () => void;
 }) {
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Not one a dialog over this one has taken.
-      if (e.key === 'Escape' && !e.defaultPrevented) {
-        e.preventDefault();
-        p.onCancel();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => window.removeEventListener('keydown', onKey));
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    p.onCancel();
   });
 
   return (
     <div
       class="modal-overlay"
+      ref={overlay}
       onClick={(e) => {
         if (e.target === e.currentTarget) p.onCancel();
       }}

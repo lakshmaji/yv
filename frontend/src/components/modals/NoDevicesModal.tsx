@@ -1,4 +1,4 @@
-import { createMemo, onCleanup, onMount, For, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import {
   appSettings,
   droneVariant,
@@ -10,6 +10,7 @@ import {
 import { DRONE_VARIANTS, dronePatrol, droneExtent, type DroneVariant } from '../../lib/drone';
 import { go } from '../../wails';
 import DroneGlyph from '../discovery/DroneGlyph';
+import { onDialogKey } from '../../lib/dialogs';
 import { logWarn } from '../../lib/logger';
 
 /**
@@ -28,15 +29,11 @@ import { logWarn } from '../../lib/logger';
 const PREVIEW_SIZE = 26;
 
 export default function NoDevicesModal() {
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setNoDevicesOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => window.removeEventListener('keydown', onKey));
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    setNoDevicesOpen(false);
   });
 
   /**
@@ -85,6 +82,7 @@ export default function NoDevicesModal() {
   return (
     <div
       class="modal-overlay"
+      ref={overlay}
       onClick={(e) => {
         if (e.target === e.currentTarget) setNoDevicesOpen(false);
       }}

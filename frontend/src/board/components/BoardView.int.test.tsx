@@ -10,9 +10,17 @@ import { functionEvaluator } from '../sim/evaluator';
 import type { CustomComponent } from '../../types';
 import { setCustomComponents } from '../catalog/custom';
 import { createBoardStore, type BoardStore, type ComponentBridge } from '../store';
-import { setAppMode } from '../../store';
+import { setAppMode, setSettingsModalOpen, settingsModalOpen } from '../../store';
+import { appKeydown } from '../../lib/appKeys';
+import { Show } from 'solid-js';
 import BoardWorkspace from './BoardWorkspace';
 import { boardKeydown } from './keyboard';
+
+// The app's keys reach Go; nothing here calls it.
+vi.hoisted(() => {
+  (window as unknown as { go: unknown }).go = { main: { App: {} } };
+  (window as unknown as { runtime: unknown }).runtime = {};
+});
 
 let db: BoardDb;
 let store: BoardStore;
@@ -528,6 +536,28 @@ describe("the user's own components", () => {
     expect(document.querySelector('.component-editor')).toBeNull();
     expect(list).toEqual([]);
     setAppMode('commands');
+  });
+
+  // Each Escape asked about the editor underneath, out of sight, and the
+  // dialog on top stayed.
+  it('lets Escape close an app dialog drawn over the editor', async () => {
+    setAppMode('board');
+    document.addEventListener('keydown', appKeydown);
+    onTestFinished(() => {
+      document.removeEventListener('keydown', appKeydown);
+      setSettingsModalOpen(false);
+      setAppMode('commands');
+    });
+    await openSample();
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    fireEvent.input(field('Name'), { target: { value: 'Ledger DB' } });
+    setSettingsModalOpen(true);
+    // Drawn after the board, as Settings is.
+    render(() => <Show when={settingsModalOpen()}><div class="modal-overlay" /></Show>);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(settingsModalOpen()).toBe(false);
+    expect(screen.queryByRole('alertdialog', { name: 'Discard changes?' })).toBeNull();
+    expect(field('Name').value).toBe('Ledger DB');
   });
 
   // The board stays mounted behind the Commands tab, and so do its dialogs.

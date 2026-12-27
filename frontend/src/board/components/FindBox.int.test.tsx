@@ -178,6 +178,18 @@ describe('finding a component', () => {
     expect(dialog()).toBeTruthy();
   });
 
+  // A device's prompt arrives over the find box and answers its own Escape.
+  it('leaves Escape to a dialog drawn over it, wherever the focus is', async () => {
+    await openSample();
+    press('f');
+    const over = document.body.appendChild(document.createElement('div'));
+    onTestFinished(() => over.remove());
+    over.className = 'modal-overlay';
+    (box() as HTMLElement).blur();
+    expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(true);
+    expect(dialog()).toBeTruthy();
+  });
+
   // Hidden with the board it loses the focus, and would be back without it.
   it('is closed by leaving the board', async () => {
     await openSample();

@@ -252,23 +252,34 @@ describe('closing', () => {
     expect(editor()).not.toBeNull();
   });
 
-  // The board stays mounted behind the Commands tab, and so does this.
-  it.each([
-    { name: 'Escape', press: { key: 'Escape' } },
-    { name: 'Delete', press: { key: 'Delete' } },
-    { name: 'Backspace', press: { key: 'Backspace' } },
-    { name: '⌘Z', press: { key: 'z', metaKey: true } },
-  ])('leaves $name alone while another tab hides the board', ({ press }) => {
-    openNew();
-    stroke([10, 10], [20, 20]);
-    tool(/Select/);
-    pointer('pointerDown', 10, 10);
-    pointer('pointerUp', 10, 10);
-    setAppMode('commands');
-    expect(fireEvent.keyDown(document.body, press)).toBe(true);
-    expect(editor()).not.toBeNull();
-    expect(items()).toEqual(['path']);
-    expect(screen.queryByRole('alert')).toBeNull();
+  // The board stays mounted behind the Commands tab, and the app draws dialogs
+  // such as About over it.
+  const covers = [
+    { by: 'another tab', cover: () => setAppMode('commands') },
+    { by: 'a dialog drawn over it', cover: () => {
+      const over = document.body.appendChild(document.createElement('div'));
+      over.className = 'modal-overlay';
+      onTestFinished(() => over.remove());
+    } },
+  ];
+  describe.each(covers)('under $by', ({ cover }) => {
+    it.each([
+      { name: 'Escape', press: { key: 'Escape' } },
+      { name: 'Delete', press: { key: 'Delete' } },
+      { name: 'Backspace', press: { key: 'Backspace' } },
+      { name: '⌘Z', press: { key: 'z', metaKey: true } },
+    ])('leaves $name alone', ({ press }) => {
+      openNew();
+      stroke([10, 10], [20, 20]);
+      tool(/Select/);
+      pointer('pointerDown', 10, 10);
+      pointer('pointerUp', 10, 10);
+      cover();
+      expect(fireEvent.keyDown(document.body, press)).toBe(true);
+      expect(editor()).not.toBeNull();
+      expect(items()).toEqual(['path']);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
   });
 
   it('Escape in the editor does not move the board behind it', async () => {

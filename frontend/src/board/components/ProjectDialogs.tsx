@@ -1,20 +1,17 @@
 // What the board's lists ask before they act: whether to delete, and where to
 // move a folder or board.
-import { For, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { For, Show, type JSX } from 'solid-js';
+import { onDialogKey } from '../../lib/dialogs';
 
 function Dialog(p: { title: string; onCancel: () => void; children: JSX.Element }) {
-  // On the window, so Escape works wherever in the dialog focus went.
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      e.preventDefault();
-      p.onCancel();
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => window.removeEventListener('keydown', onKey));
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    p.onCancel();
   });
   return (
-    <div class="modal-overlay" onClick={(e) => e.target === e.currentTarget && p.onCancel()}>
+    <div class="modal-overlay" ref={overlay} onClick={(e) => e.target === e.currentTarget && p.onCancel()}>
       <div class="modal-box" role="dialog" aria-label={p.title}>
         <div class="modal-title">{p.title}</div>
         {p.children}

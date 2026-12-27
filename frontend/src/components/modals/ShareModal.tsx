@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onCleanup, onMount, Show, For } from 'solid-js';
+import { createMemo, createSignal, Show, For } from 'solid-js';
 import {
   projects,
   selectedId,
@@ -13,6 +13,7 @@ import {
   resetShareState,
 } from '../../store';
 import { go } from '../../wails';
+import { onDialogKey } from '../../lib/dialogs';
 import { formatBytes, countOf } from '../../lib/utils';
 import type { ShareScope } from '../../types';
 
@@ -65,17 +66,13 @@ export default function ShareModal() {
     return true;
   };
 
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        // As on the overlay: a send carries on, and its outcome would turn up
-        // in whichever share dialog was opened next.
-        if (!shareBusy()) close();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => window.removeEventListener('keydown', onKey));
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    // As on the overlay: a send carries on, and its outcome would turn up
+    // in whichever share dialog was opened next.
+    if (!shareBusy()) close();
   });
 
   function close(): void {
@@ -160,7 +157,7 @@ export default function ShareModal() {
   }
 
   return (
-    <div class="modal-overlay" onClick={onOverlayClick}>
+    <div class="modal-overlay" ref={overlay} onClick={onOverlayClick}>
       <div class="modal-box share-modal">
         <div class="modal-title">Share with {peer()?.name}</div>
 

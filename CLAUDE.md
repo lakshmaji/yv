@@ -297,6 +297,11 @@ namespace. A new bound type needs an alias there and a mirror in
 - **A dialog holding typed work asks before dropping it**:
   `createDiscardGuard` (`lib/discardGuard.ts`) stops Escape (through
   `appKeys`) and outside clicks; Cancel closes without asking.
+- **A key reaches every dialog's window listener**, whether another dialog is
+  drawn over it or the other tab is hiding it (hidden, not unmounted). A
+  dialog listens through `onDialogKey` (`lib/dialogs.ts`), which hears only
+  while it is on top, and `appKeys` answers (`preventDefault`) an Escape that
+  closes something, so nothing behind acts on it too.
 - **`window.alert` and `confirm` show nothing on macOS**: Wails implements no
   dialog panel for its webview, so alert returns at once and confirm returns
   false. Messages go through `notify()` (`lib/notify.ts`).

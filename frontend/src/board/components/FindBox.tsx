@@ -2,7 +2,8 @@
 // takes the view to it (store.goTo).
 //
 // ↑ / ↓ move · ↵ go to the box · Esc close
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, on, onMount, Show } from 'solid-js';
+import { onDialogKey } from '../../lib/dialogs';
 import { createListCursor } from '../../lib/listCursor';
 import { getEntry } from '../catalog/registry';
 import { findElements } from '../model/find';
@@ -12,24 +13,18 @@ import Glyph from './Glyph';
 export default function FindBox(p: { onClose: () => void }) {
   const s = useBoard();
   const [query, setQuery] = createSignal('');
+  let overlay: HTMLDivElement | undefined;
   let input: HTMLInputElement | undefined;
   let results: HTMLDivElement | undefined;
   const hits = createMemo(() => findElements(s.hierarchy(), query(), (el) => getEntry(el.catalogId)?.label));
   const list = createListCursor(() => hits().length, () => results);
   createEffect(on(query, list.reset));
-  onMount(() => {
-    input?.focus();
-    // On the window, so Escape works wherever the focus went.
-    const onEscape = (e: KeyboardEvent) => {
-      // One that ends an input method's composition stays there, and a dialog
-      // that has taken the focus from this one keeps its own.
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
-      if (document.activeElement?.closest('.modal-overlay:not(.find-overlay)')) return;
-      e.preventDefault();
-      p.onClose();
-    };
-    window.addEventListener('keydown', onEscape);
-    onCleanup(() => window.removeEventListener('keydown', onEscape));
+  onMount(() => input?.focus());
+  onDialogKey(() => overlay, (e) => {
+    // One that ends an input method's composition stays there.
+    if (e.key !== 'Escape' || e.isComposing) return;
+    e.preventDefault();
+    p.onClose();
   });
 
   const choose = (index: number) => {
@@ -47,7 +42,7 @@ export default function FindBox(p: { onClose: () => void }) {
   };
 
   return (
-    <div class="modal-overlay find-overlay" onMouseMove={list.track} onClick={(e) => e.target === e.currentTarget && p.onClose()}>
+    <div class="modal-overlay find-overlay" ref={overlay} onMouseMove={list.track} onClick={(e) => e.target === e.currentTarget && p.onClose()}>
       {/* A click on the hints or the icon keeps the typing, and ↑ ↓ ↵, in the field. */}
       <div class="find-panel" role="dialog" aria-label="Find a component" onClick={() => input?.focus()}>
         <div class="spotlight-search">

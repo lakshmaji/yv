@@ -7,6 +7,7 @@ import { createPersister } from '../db/persist';
 import { simulate } from '../sim/engine';
 import { functionEvaluator } from '../sim/evaluator';
 import { createBoardStore, type BoardStore } from '../store';
+import { setAppMode } from '../../store';
 import BoardWorkspace from './BoardWorkspace';
 
 let db: BoardDb;
@@ -24,10 +25,13 @@ beforeEach(async () => {
     rerunDelayMs: 1,
   });
   await store.refresh();
+  // As in the app: the board's dialogs answer only while it is showing.
+  setAppMode('board');
   render(() => <BoardWorkspace store={store} active={() => true} />);
 });
 afterEach(async () => {
   cleanup();
+  setAppMode('commands');
   vi.restoreAllMocks();
   store.dispose();
   await db.close();

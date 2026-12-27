@@ -1,6 +1,6 @@
-import { For, Show, createEffect, createMemo, on, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createMemo, on, onMount } from 'solid-js';
 import {
-  projects, spotlightOpen, setSpotlightOpen,
+  projects, setSpotlightOpen,
   searchQuery, setSearchQuery,
   setSelectedId, setSelectedGroup, setHighlightedCmd,
   maximizedCmd, setMaximizedCmd, setActiveView, setAppMode,
@@ -12,6 +12,7 @@ import { commandName } from '../lib/commandName';
 import { createListCursor } from '../lib/listCursor';
 import type { CommandConfig } from '../types';
 import { platform } from '../lib/platform';
+import { onDialogKey } from '../lib/dialogs';
 
 /**
  * macOS Spotlight-style global command palette. Searches every command of every
@@ -77,14 +78,15 @@ export default function Spotlight() {
   }
 
   // Escape must work even when focus has left the input (e.g. after a click).
-  function handleWindowKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && spotlightOpen()) close();
-  }
-  window.addEventListener('keydown', handleWindowKey);
-  onCleanup(() => window.removeEventListener('keydown', handleWindowKey));
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    close();
+  });
 
   return (
-    <div id="spotlight-overlay" onClick={handleOverlayClick} onMouseMove={list.track}>
+    <div id="spotlight-overlay" ref={overlay} onClick={handleOverlayClick} onMouseMove={list.track}>
       <div id="spotlight-panel">
         <div class="spotlight-search">
           <span class="spotlight-icon">⌕</span>

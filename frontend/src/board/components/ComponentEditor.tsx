@@ -5,7 +5,7 @@
 // Changing a component changes what the next placed box gets. Boxes already
 // on a board keep the transforms they were given — they were copied, so the
 // board file says everything it does.
-import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import type { C4Level, CustomComponent, Transform } from '../../types';
 import { customComponents, defaultBadge, slugFor } from '../catalog/custom';
 import { COMPONENT_KINDS } from '../catalog/types';
@@ -15,6 +15,7 @@ import { TransformList } from './TransformEditor';
 import DesignEditor from './DesignEditor';
 import NumberInput from './NumberInput';
 import DiscardConfirm from '../../components/modals/DiscardConfirm';
+import { isTop, onDialogKey } from '../../lib/dialogs';
 import { createDiscardGuard } from '../../lib/discardGuard';
 import { appMode } from '../../store';
 import type { Design } from '../design/doc';
@@ -46,27 +47,18 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
 
   const form = () => JSON.stringify([c(), protocols()]);
   const loaded = form();
-  // Hidden behind the Commands tab, or under the drawing dialog, it is not what
-  // Escape is for.
-  const guard = createDiscardGuard(() => appMode() === 'board' && !drawing(), () => form() !== loaded);
+  let overlay: HTMLDivElement | undefined;
+  // Hidden behind the Commands tab, or under the drawing or another dialog, it
+  // is not what Escape is for.
+  const guard = createDiscardGuard(() => appMode() === 'board' && !drawing() && isTop(overlay), () => form() !== loaded);
   const close = () => {
     if (guard.mayClose()) p.onClose();
   };
 
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Behind another tab the keys are that tab's, and with nothing to ask
-      // about an Escape would drop what was typed here. The drawing dialog on
-      // top of this one owns the keyboard while it is open; an Escape already
-      // taken (the app's, asking) is not handled twice.
-      if (appMode() !== 'board' || drawing() || e.defaultPrevented) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        close();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => window.removeEventListener('keydown', onKey));
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    close();
   });
 
   const pickIcon = async () => {
@@ -117,6 +109,7 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
   return (
     <div
       class="modal-overlay"
+      ref={overlay}
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
       }}
