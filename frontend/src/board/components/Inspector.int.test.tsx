@@ -42,6 +42,24 @@ afterEach(async () => {
   await db.close();
 });
 
+// Armed on one thing, the button stayed armed for the next selected, whose
+// confirm it then was.
+describe('a delete armed on one thing', () => {
+  const cases: { kind: 'element' | 'relation' | 'workflow'; first: string; then: string; label: string }[] = [
+    { kind: 'element', first: 'customer', then: 'email', label: 'Delete' },
+    { kind: 'relation', first: 'r-customer-dns', then: 'r-dns-cdn', label: 'Delete connection' },
+    { kind: 'workflow', first: 'checkout', then: 'blocked', label: 'Delete workflow' },
+  ];
+  it.each(cases)('does not follow to another $kind', async ({ kind, first, then, label }) => {
+    store.setSelection({ kind, id: first });
+    fireEvent.click(await screen.findByRole('button', { name: label }));
+    expect(screen.getByRole('button', { name: 'Yes, delete' })).toBeTruthy();
+    store.setSelection({ kind, id: then });
+    expect(screen.queryByRole('button', { name: 'Yes, delete' })).toBeNull();
+    expect(screen.getByRole('button', { name: label })).toBeTruthy();
+  });
+});
+
 describe('a JSON field', () => {
   const object = (keys: number) => Object.fromEntries(Array.from({ length: keys }, (_, i) => [`k${i}`, i]));
   const cases: { name: string; props: Record<string, unknown> | undefined; rows: number }[] = [

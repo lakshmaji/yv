@@ -117,8 +117,12 @@ function ElementInspector(p: { id: string }) {
             </section>
           </Show>
 
-          <DeleteButton label={hasChildren(s.hierarchy(), p.id) ? 'Delete with everything inside' : 'Delete'}
-            onConfirm={() => s.edit({ type: 'deleteElement', id: p.id })} />
+          {/* Keyed, as the others are below: armed on one thing, a delete must not
+              follow the selection to another. */}
+          <Show when={p.id} keyed>{(id) =>
+            <DeleteButton label={hasChildren(s.hierarchy(), id) ? 'Delete with everything inside' : 'Delete'}
+              onConfirm={() => s.edit({ type: 'deleteElement', id })} />
+          }</Show>
         </div>
       )}
     </Show>
@@ -203,7 +207,9 @@ function RelationInspector(p: { id: string }) {
             </p>
           </Show>
           <Show when={p.id} keyed>{(id) => <TransformEditor scope={{ kind: 'relation', id }} title="Transforms on this connection" />}</Show>
-          <DeleteButton label="Delete connection" onConfirm={() => s.edit({ type: 'deleteRelation', id: p.id })} />
+          <Show when={p.id} keyed>{(id) =>
+            <DeleteButton label="Delete connection" onConfirm={() => s.edit({ type: 'deleteRelation', id })} />
+          }</Show>
         </div>
       )}
     </Show>
@@ -243,7 +249,9 @@ function WorkflowInspector(p: { id: string }) {
             <button class="primary-btn" disabled={s.running()} onClick={() => void s.runWorkflow(p.id)}>▶ Run</button>
           </div>
           <Show when={p.id} keyed>{(id) => <TransformEditor scope={{ kind: 'workflow', id }} title="Transforms for this workflow (every hop)" />}</Show>
-          <DeleteButton label="Delete workflow" onConfirm={() => s.edit({ type: 'deleteWorkflow', id: p.id })} />
+          <Show when={p.id} keyed>{(id) =>
+            <DeleteButton label="Delete workflow" onConfirm={() => s.edit({ type: 'deleteWorkflow', id })} />
+          }</Show>
         </div>
       )}
     </Show>
