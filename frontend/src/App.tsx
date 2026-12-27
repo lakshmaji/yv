@@ -55,20 +55,19 @@ import type {
   ProcessStats,
   PeerInfo,
   ScanHit,
-  IncomingConnect,
   ShareProgress,
   UpdateState,
 } from './types';
 import {
   setPeers,
   setSharePeer,
-  setIncomingConnect,
   shareBusy,
   setSendProgress,
   setRecvProgress,
   setIncomingResult,
 } from './store';
 import { offerArrived, offerExpired, offerFailed } from './lib/incomingOffers';
+import { connectAsked, connectClosed, connectLost } from './lib/incomingConnects';
 import { runKey } from './lib/runKey';
 import { flushBeforeQuit } from './lib/quitFlush';
 import { guardBackdrops } from './lib/backdrops';
@@ -225,7 +224,7 @@ export default function App() {
       runtime.EventsOn('peer:lost', (e: { id: string }) => {
         setPeers(prev => prev.filter(x => x.id !== e.id));
         // A peer that vanished mid-connect cannot be let in.
-        setIncomingConnect(cur => (cur?.peerId === e.id ? null : cur));
+        connectLost(e.id);
         // ...but a transfer in flight is not interrupted just because discovery
         // stopped hearing about the device. Go now holds a peer alive while it
         // is streaming, so this is a backstop: the transfer owns its own errors,
@@ -233,13 +232,11 @@ export default function App() {
         if (shareBusy()) return;
         setSharePeer(cur => (cur?.id === e.id ? null : cur));
       }),
-      runtime.EventsOn('share:connect-request', (req: IncomingConnect) => {
-        setIncomingConnect(req);
-      }),
+      runtime.EventsOn('share:connect-request', connectAsked),
       // Emitted however the request ended — accepted, refused, or timed out —
       // so a prompt is never left on screen for a stream that has gone.
       runtime.EventsOn('share:connect-closed', (e: { requestId: string }) => {
-        setIncomingConnect(cur => (cur?.requestId === e.requestId ? null : cur));
+        connectClosed(e.requestId);
       }),
       runtime.EventsOn('share:incoming', offerArrived),
       runtime.EventsOn('share:offer-closed', (e: { transferId: string }) => offerExpired(e.transferId)),
