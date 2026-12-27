@@ -4,6 +4,8 @@ import { deleteCommand, saveCommand } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { applyMarkdownOp, type MarkdownOp } from '../../lib/markdownEditor';
 import { commandName } from '../../lib/commandName';
+import { createDiscardGuard } from '../../lib/discardGuard';
+import DiscardConfirm from './DiscardConfirm';
 import type { CommandConfig, PostCommand } from '../../types';
 
 const TOOLBAR_OPS: Array<{ op: MarkdownOp; label: string; title: string }> = [
@@ -34,6 +36,11 @@ export default function EditCommandModal() {
     return proj.commands.find(c => c.id === id) || null;
   };
 
+  const form = () =>
+    JSON.stringify([label(), group(), command(), workingDir(), description(), interactive(), preHooks(), postHooks()]);
+  let loaded = '';
+  const guard = createDiscardGuard(() => !!editingCmd(), () => form() !== loaded);
+
   // Loaded when a command is opened, not when it changes underneath: a save
   // that fails puts the command back, and must not put the form back with it.
   createEffect(on(editingCmd, () => {
@@ -52,6 +59,7 @@ export default function EditCommandModal() {
           ? c.postCommands.map(p => ({ command: p.command, timeout: p.timeout ? String(p.timeout) : '' }))
           : []
       );
+      loaded = form();
     }
   }));
 
@@ -61,7 +69,7 @@ export default function EditCommandModal() {
   }
 
   function handleOverlayClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
+    if (e.target === e.currentTarget && guard.mayClose()) close();
   }
 
   async function handleSave() {
@@ -260,6 +268,7 @@ export default function EditCommandModal() {
           <Show when={problem()}>
             <div class="modal-error" role="alert">{problem()}</div>
           </Show>
+          <DiscardConfirm guard={guard} onDiscard={close} />
           <div class="modal-footer">
             <button class="btn-cancel" onClick={close}>Cancel</button>
             <button class="btn-primary" onClick={handleSave}>Save</button>

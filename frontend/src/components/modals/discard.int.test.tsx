@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+// Escape and a click outside an editor used to drop what had been typed.
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => {
+  (window as unknown as { go: unknown }).go = { main: { App: {} } };
+  (window as unknown as { runtime: unknown }).runtime = {};
+});
+
+import {
+  editingCmd, envModalOpen, projects, setEditingCmd, setEnvModalOpen, setProjectEnvs, setProjects, setSelectedId,
+} from '../../store';
+import { appKeydown } from '../../lib/appKeys';
+import EditCommandModal from './EditCommandModal';
+import EnvironmentsModal from './EnvironmentsModal';
+
+beforeEach(() => {
+  document.addEventListener('keydown', appKeydown);
+  setProjects([{ id: 'p', name: 'shop', workingDir: '/shop', groups: [], commands: [{ id: 'up', label: 'Up', command: 'make up', group: '' }] }]);
+  setSelectedId('p');
+});
+
+afterEach(() => {
+  cleanup();
+  document.removeEventListener('keydown', appKeydown);
+  setEditingCmd(null);
+  setEnvModalOpen(false);
+});
+
+const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+const outside = () => fireEvent.click(document.querySelector('.modal-overlay')!);
+const asked = () => screen.queryByRole('alertdialog', { name: 'Discard changes?' });
+
+describe('the command editor', () => {
+  const open = () => {
+    setEditingCmd('up');
+    render(() => <EditCommandModal />);
+  };
+  const type = (text: string) => fireEvent.input(screen.getByPlaceholderText('shell command…', { exact: true }), { target: { value: text } });
+
+  const closers = [
+    { name: 'Escape', close: escape },
+    { name: 'a click outside', close: outside },
+  ];
+
+  it.each(closers)('closes on $name when nothing was changed', ({ close }) => {
+    open();
+    close();
+    expect(editingCmd()).toBeNull();
+  });
+
+  it.each(closers)('asks before $name drops a change', ({ close }) => {
+    open();
+    type('make up -j8');
+    close();
+    expect(editingCmd()).toBe('up');
+    expect(asked()).not.toBeNull();
+  });
+
+  it('keeps the change on Escape again, then discards it when told to', async () => {
+    open();
+    type('make up -j8');
+    escape();
+    await Promise.resolve();
+    expect(document.activeElement?.textContent?.trim()).toBe('Keep editing');
+    escape();
+    expect(asked()).toBeNull();
+    expect((screen.getByDisplayValue('make up -j8') as HTMLInputElement).value).toBe('make up -j8');
+
+    outside();
+    fireEvent.click(screen.getByText('Discard'));
+    expect(editingCmd()).toBeNull();
+    expect(projects[0].commands[0].command).toBe('make up');
+  });
+
+  it('closes at once on Cancel', () => {
+    open();
+    type('make up -j8');
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(editingCmd()).toBeNull();
+  });
+});
+
+describe('the environment editor', () => {
+  it('asks before Escape drops a typed variable', () => {
+    setProjectEnvs({ environments: [{ id: 'e', name: 'local', vars: [] }], activeId: 'e' });
+    setEnvModalOpen(true);
+    render(() => <EnvironmentsModal />);
+    fireEvent.click(screen.getByText('+ Add variable'));
+    escape();
+    expect(envModalOpen()).toBe(true);
+    expect(asked()).not.toBeNull();
+  });
+});

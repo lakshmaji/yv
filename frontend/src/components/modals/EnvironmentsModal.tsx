@@ -6,6 +6,8 @@ import { go } from '../../wails';
 import { uid } from '../../lib/utils';
 import { newEnvName } from '../../lib/envNames';
 import { revealedAfterRemoving } from '../../lib/reveal';
+import { createDiscardGuard } from '../../lib/discardGuard';
+import DiscardConfirm from './DiscardConfirm';
 import {
   ENV_BG_PRESETS, ENV_TEXT_PRESETS, envChipStyle, swatchStyle,
 } from '../../lib/envColors';
@@ -26,6 +28,10 @@ export default function EnvironmentsModal() {
   const [revealed, setRevealed] = createSignal<Set<string>>(new Set());
   const [error, setError] = createSignal('');
 
+  const form = () => JSON.stringify([envs(), activeId()]);
+  let loaded = '';
+  const guard = createDiscardGuard(envModalOpen, () => form() !== loaded);
+
   // Snapshot the store when the modal opens so Cancel discards cleanly.
   createEffect(() => {
     if (!envModalOpen()) return;
@@ -36,6 +42,7 @@ export default function EnvironmentsModal() {
     setEditingId(copy[0]?.id || '');
     setRevealed(new Set<string>());
     setError('');
+    loaded = JSON.stringify([copy, snapshot.activeId]);
   });
 
   const editing = () => envs().find(e => e.id === editingId()) || null;
@@ -106,7 +113,7 @@ export default function EnvironmentsModal() {
   }
 
   function handleOverlayClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
+    if (e.target === e.currentTarget && guard.mayClose()) close();
   }
 
   async function handleSave() {
@@ -313,6 +320,7 @@ export default function EnvironmentsModal() {
           <Show when={error()}>
             <div class="env-modal-error">{error()}</div>
           </Show>
+          <DiscardConfirm guard={guard} onDiscard={close} />
 
           <div class="modal-footer">
             <button class="btn-cancel" type="button" onClick={close}>Cancel</button>

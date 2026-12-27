@@ -5,6 +5,8 @@ import { uid } from '../../lib/utils';
 import { notify } from '../../lib/notify';
 import { moveItem, slotAt } from '../../lib/reorder';
 import { commandName } from '../../lib/commandName';
+import { createDiscardGuard } from '../../lib/discardGuard';
+import DiscardConfirm from './DiscardConfirm';
 import type { Shortcut, CommandConfig } from '../../types';
 
 export default function ShortcutModal() {
@@ -21,6 +23,10 @@ export default function ShortcutModal() {
     if (!proj || !id || id === 'new') return null;
     return proj.shortcuts?.find(s => s.id === id) || null;
   };
+
+  const form = () => JSON.stringify([name(), orderedCmds().filter(i => i.checked).map(i => i.cmd.id)]);
+  let loaded = '';
+  const guard = createDiscardGuard(() => !!editingShortcut(), () => form() !== loaded);
 
   // Loaded when the dialog opens, not when the project changes underneath: a
   // save that fails puts it back, and must not put the form back with it.
@@ -46,6 +52,7 @@ export default function ShortcutModal() {
     } else {
       setOrderedCmds(proj.commands.map(c => ({ cmd: c, checked: false })));
     }
+    loaded = form();
   }));
 
   function close() {
@@ -53,7 +60,7 @@ export default function ShortcutModal() {
   }
 
   function handleOverlayClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
+    if (e.target === e.currentTarget && guard.mayClose()) close();
   }
 
   function toggleCmd(cmdId: string) {
@@ -158,6 +165,7 @@ export default function ShortcutModal() {
               )}
             </For>
           </div>
+          <DiscardConfirm guard={guard} onDiscard={close} />
           <div class="modal-footer">
             <button class="btn-cancel" onClick={close}>Cancel</button>
             <button class="btn-primary" onClick={handleSave}>Save</button>

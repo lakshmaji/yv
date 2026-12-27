@@ -9,6 +9,7 @@ import {
   spotlightOpen, updateModalOpen, incomingConnect, incomingShare,
 } from '../store';
 import { stopAllCommands } from './commands';
+import { escapeCloses } from './discardGuard';
 import { dismissNotice, notice } from './notify';
 
 /**
@@ -71,6 +72,11 @@ export function appKeydown(e: KeyboardEvent): void {
     // once nothing is stacked on top of it.
     if (maximizedCmd() && !anyModalOpen()) {
       setMaximizedCmd(null);
+      return;
+    }
+    // An editor with unsaved changes asks before Escape throws them away.
+    if (!escapeCloses()) {
+      e.preventDefault();
       return;
     }
     setEditingCmd(null);

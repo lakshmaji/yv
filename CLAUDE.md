@@ -291,6 +291,9 @@ namespace. A new bound type needs an alias there and a mirror in
   closed dialogs mid-typing. `lib/backdrops.ts` drops such clicks for all of
   them (`.modal-overlay`, `#spotlight-overlay`), so a new dialog only has to
   use one of those.
+- **A dialog holding typed work asks before dropping it**:
+  `createDiscardGuard` (`lib/discardGuard.ts`) stops Escape (through
+  `appKeys`) and outside clicks; Cancel closes without asking.
 - **`window.alert` and `confirm` show nothing on macOS**: Wails implements no
   dialog panel for its webview, so alert returns at once and confirm returns
   false. Messages go through `notify()` (`lib/notify.ts`).
