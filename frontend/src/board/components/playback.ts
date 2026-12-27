@@ -15,11 +15,19 @@ export function createPlayback(
     }
     let start = performance.now();
     let id = 0;
+    let over = false;
+    onCleanup(() => {
+      over = true;
+      cancelAnimationFrame(id);
+    });
     const loop = (now: number) => {
       const t = (now - start) / frameInterval(untrack(s.timeline).speed);
       if (t >= 1) {
         start = now;
+        // A tick re-runs this effect at once, which starts the next loop. This
+        // one must end there: cancelling cannot reach the frame it is in.
         s.replay({ type: 'tick' });
+        if (over) return;
         setProgress(reduced() ? 1 : 0);
       } else {
         setProgress(reduced() ? 1 : t);
@@ -28,7 +36,6 @@ export function createPlayback(
     };
     setProgress(reduced() ? 1 : 0);
     id = requestAnimationFrame(loop);
-    onCleanup(() => cancelAnimationFrame(id));
   });
   return progress;
 }
