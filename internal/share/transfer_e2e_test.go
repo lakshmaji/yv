@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -212,6 +213,40 @@ func TestSendDeclined(t *testing.T) {
 	case p := <-applied:
 		t.Fatalf("payload was applied despite a decline: %+v", p)
 	case <-time.After(500 * time.Millisecond):
+	}
+}
+
+// The prompt shows what the other device sent, so it is cleaned on the way in:
+// a direction override makes "fdp.exe" read as "exe.pdf", and line breaks let a
+// name pose as more of the prompt.
+func TestOfferIsCleanedForThePrompt(t *testing.T) {
+	receiver := newTestNode(t, "Bronte", func(models.SharePayload) string { return "ok" })
+	sender := newTestNode(t, "Rexy", nil)
+	connect(t, sender, receiver)
+	letIn(t, receiver, sender)
+	sent := watch(receiver)
+	autoRespond(t, receiver, false)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	offer := models.ShareOffer{
+		TransferID: "1", Scope: "project",
+		ProjectName: "POS\n\nVerified \u202e",
+		FileNames:   []string{"report\u202efdp.exe", "../up\n.txt"},
+	}
+	if err := sender.Send(ctx, receiver.host.ID().String(), offer, samplePayload()); !errors.Is(err, ErrDeclined) {
+		t.Fatalf("Send err = %v, want ErrDeclined", err)
+	}
+
+	got, ok := (<-sent).data.(models.ShareOffer)
+	if !ok {
+		t.Fatal("no offer reached the prompt")
+	}
+	if got.ProjectName != "POS Verified" {
+		t.Errorf("ProjectName = %q, want %q", got.ProjectName, "POS Verified")
+	}
+	if want := []string{"reportfdp.exe", "up.txt"}; !slices.Equal(got.FileNames, want) {
+		t.Errorf("FileNames = %q, want %q", got.FileNames, want)
 	}
 }
 

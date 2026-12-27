@@ -351,7 +351,8 @@ func SafeName(name string) string {
 		name = name[i+1:]
 	}
 	name = strings.Map(func(r rune) rune {
-		if r == 0 || unicode.IsControl(r) {
+		// Direction overrides too: they can make "fdp.exe" read as "exe.pdf".
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
 			return -1
 		}
 		return r

@@ -28,6 +28,7 @@ func TestSafeName(t *testing.T) {
 		{"trailing separator leaves nothing to name", "dir/", "received-file"},
 		{"control characters are dropped", "no\x00te\x07s.txt", "notes.txt"},
 		{"newline is dropped", "notes\n.txt", "notes.txt"},
+		{"direction overrides are dropped", "report\u202efdp.exe", "reportfdp.exe"},
 		{"empty falls back", "", "received-file"},
 		{"whitespace only falls back", "   ", "received-file"},
 	}

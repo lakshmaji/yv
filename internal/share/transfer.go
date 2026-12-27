@@ -263,6 +263,12 @@ func (n *Node) readOffer(s network.Stream) (*inbound, bool) {
 	// this peer rather than showing whatever it claims.
 	offer.TransferID = newTransferID(remote, offer.TransferID)
 	offer.FromName = n.displayName(remote, offer.FromName)
+	// The rest of what the prompt shows is theirs too. A file is listed under
+	// the name it will be saved as.
+	offer.ProjectName = cleanText(offer.ProjectName, maxProjectName)
+	for i, name := range offer.FileNames {
+		offer.FileNames[i] = SafeName(name)
+	}
 
 	in := &inbound{offer: offer, remote: remote, body: br, code: offer.PIN}
 	in.offer.PIN = ""

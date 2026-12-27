@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"unicode"
 )
 
 // PINLength is how many characters a generated share PIN has.
@@ -109,6 +110,33 @@ func PINMatches(want, offered string) bool {
 	return subtle.ConstantTimeCompare([]byte(want), []byte(got)) == 1
 }
 
+// What another device may call itself and a project it offers, in characters.
+const (
+	maxPeerName    = 64
+	maxProjectName = 200
+)
+
+// cleanText makes text from another device safe to show: it must read as it is
+// written, so line breaks and other controls become spaces, direction
+// overrides (which can make "fdp.exe" read as "exe.pdf") are dropped, and
+// what is left is cut to n characters.
+func cleanText(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Bidi_Control, r) {
+			return -1
+		}
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > n {
+		s = strings.TrimSpace(string(r[:n]))
+	}
+	return s
+}
+
 // NormalizeName cleans a hostname for display, falling back to a short peer ID.
 //
 // The name is not cosmetic — it seeds the dinosaur's appearance and its roar, so
@@ -116,7 +144,7 @@ func PINMatches(want, offered string) bool {
 // which would read oddly on screen and, worse, would differ from the same
 // machine seen over a non-mDNS transport, giving one device two dinosaurs.
 func NormalizeName(hostname, peerID string) string {
-	name := strings.TrimSpace(hostname)
+	name := cleanText(hostname, maxPeerName)
 	name = strings.TrimSuffix(name, ".")
 	name = strings.TrimSuffix(name, ".local")
 	name = strings.TrimSpace(name)

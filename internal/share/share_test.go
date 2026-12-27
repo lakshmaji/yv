@@ -93,6 +93,9 @@ func TestNormalizeName(t *testing.T) {
 		{"whitespace falls back to peer ID", "   ", id, "device 123456"},
 		{"empty hostname and empty ID", "", "", "unknown device"},
 		{"short peer ID used whole", "", "abc", "abc"},
+		{"line breaks and tabs become spaces", "Rexy\n\tLab", id, "Rexy Lab"},
+		{"direction overrides are dropped", "Rexy\u202egpj", id, "Rexygpj"},
+		{"a very long name is cut to 64 characters", strings.Repeat("é", 70), id, strings.Repeat("é", 64)},
 	}
 
 	for _, tc := range tests {
