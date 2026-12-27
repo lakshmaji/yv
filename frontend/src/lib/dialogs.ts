@@ -10,10 +10,8 @@ const HIDDEN: Record<AppMode, string> = { commands: '.board-view', board: '#side
 const inView = (selector: string, mode: AppMode) =>
   [...document.querySelectorAll(selector)].filter((el) => !el.closest(HIDDEN[mode]));
 
-/** The dialogs in view on the tab `mode`, in the order they are drawn. */
-export const dialogsInView = (mode: AppMode = appMode()) => inView('.modal-overlay', mode);
-
-export const dialogShowing = (mode?: AppMode) => dialogsInView(mode).length > 0;
+/** Whether a dialog is in view on the tab `mode`. */
+export const dialogShowing = (mode: AppMode = appMode()) => inView('.modal-overlay', mode).length > 0;
 
 /** The dialog or search drawn over the others, leaving out the one holding
  *  `without`. App draws the search and the message last, so the order in the

@@ -9,7 +9,7 @@ import {
   spotlightOpen, updateModalOpen, incomingConnect, incomingShare,
 } from '../store';
 import { stopAllCommands } from './commands';
-import { dialogShowing, dialogsInView } from './dialogs';
+import { dialogShowing, topDialog } from './dialogs';
 import { escapeCloses } from './discardGuard';
 import { keepTabIn } from './keepTabIn';
 import { dismissNotice, notice } from './notify';
@@ -34,13 +34,6 @@ function workDialogOpen(): boolean {
     settingsModalOpen() || scanModalOpen());
 }
 
-/** The dialog the keys are in, else the one drawn last. */
-function frontDialog(): Element | undefined {
-  const dialogs = dialogsInView();
-  const focused = document.activeElement?.closest('.modal-overlay');
-  return focused && dialogs.includes(focused) ? focused : dialogs.at(-1);
-}
-
 /** The dialogs that only tell, drawn over whatever was open (App puts them
  *  after the editors): Escape closes the front one alone, and asks nothing of
  *  an editor under it. */
@@ -56,7 +49,7 @@ function closeInfoDialog(): boolean {
 
 export function appKeydown(e: KeyboardEvent): void {
   if (e.key === 'Tab') {
-    const dialog = frontDialog() ?? document.getElementById('spotlight-overlay');
+    const dialog = topDialog();
     if (dialog && !e.defaultPrevented) keepTabIn(dialog, e);
     return;
   }
@@ -93,7 +86,7 @@ export function appKeydown(e: KeyboardEvent): void {
   }
   // ⌘↵ and ⌘S save the editor in front; under a device's prompt, nothing.
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.repeat && (e.key === 'Enter' || e.key.toLowerCase() === 's')) {
-    if (!incomingShare() && !incomingConnect() && pressSave(frontDialog())) e.preventDefault();
+    if (!incomingShare() && !incomingConnect() && pressSave(topDialog())) e.preventDefault();
     return;
   }
   if (e.key === 'Escape') {

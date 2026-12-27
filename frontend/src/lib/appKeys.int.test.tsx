@@ -24,6 +24,7 @@ function press(key: string, mods: KeyboardEventInit = { metaKey: true }) {
 }
 
 beforeEach(() => {
+  document.body.innerHTML = '';
   while (notice()) dismissNotice();
   setAppMode('commands');
   setActiveView('commands');
@@ -130,6 +131,29 @@ describe('the app shortcuts', () => {
     document.getElementById('behind')!.focus();
     expect(press('Tab', {}).defaultPrevented).toBe(true);
     expect(document.activeElement?.id).toBe('field');
+    document.body.innerHTML = '';
+  });
+
+  // Focus left underneath by a dialog drawn over it must not take the keys.
+  const under = '<div class="modal-overlay"><input id="under"><button data-save id="under-save"></button></div>';
+  it.each([
+    { name: 'the search', over: '<div id="spotlight-overlay"><input id="field"></div>' },
+    { name: 'a dialog drawn over it', over: '<div class="modal-overlay"><input id="field"></div>' },
+  ])('moves Tab from a dialog under $name into it', ({ over }) => {
+    document.body.innerHTML = under + over;
+    document.getElementById('under')!.focus();
+    press('Tab', {});
+    expect(document.activeElement?.id).toBe('field');
+    document.body.innerHTML = '';
+  });
+
+  it('saves the dialog on top with ⌘S, not the one holding the focus under it', () => {
+    document.body.innerHTML = `${under}<div class="modal-overlay"><button data-save id="over-save"></button></div>`;
+    const pressed: string[] = [];
+    for (const b of document.querySelectorAll('button')) b.addEventListener('click', () => pressed.push(b.id));
+    document.getElementById('under')!.focus();
+    press('s');
+    expect(pressed).toEqual(['over-save']);
     document.body.innerHTML = '';
   });
 
