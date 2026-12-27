@@ -111,6 +111,8 @@ export default function GroupsPanel(props: GroupsPanelProps) {
     if (e.key === 'Enter') {
       handleAddGroup();
     } else if (e.key === 'Escape') {
+      // Handled: it must not also restore a terminal or answer a device's prompt.
+      e.preventDefault();
       handleCancel();
     }
   }

@@ -199,6 +199,14 @@ describe('groups', () => {
     expect(go.saved).toEqual([]);
   });
 
+  // Unprevented, it went on to the app's own Escape and to any device's prompt.
+  it('are not added after Escape, which the form keeps to itself', () => {
+    render(() => <GroupsPanel onResize={() => {}} />);
+    fireEvent.click(screen.getByText('+ Add Group'));
+    expect(fireEvent.keyDown(screen.getByPlaceholderText('Group name'), { key: 'Escape' })).toBe(false);
+    expect(screen.queryByPlaceholderText('Group name')).toBeNull();
+  });
+
   const groupNames = () => [...document.querySelectorAll('.group-name')].map((el) => el.textContent);
   const rename = (from: string, to: string, key = 'Enter') => {
     fireEvent.dblClick(screen.getByTitle(from));
