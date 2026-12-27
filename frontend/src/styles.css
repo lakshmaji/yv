@@ -1236,9 +1236,10 @@
       max-height: 100vh;
       border-radius: 0;
     }
+    /* No min-height: 0 here. It let the section shrink to nothing in a short
+       window while the textarea kept its 150px and drew over the hooks. */
     .edit-command-box .description-section {
       flex: 1;
-      min-height: 0;
     }
     .edit-command-box .description-input {
       flex: 1;

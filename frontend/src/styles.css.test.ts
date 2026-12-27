@@ -8,6 +8,16 @@ import { cssRule } from './test/cssRule';
 
 const css: string = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 
+describe('the command editor', () => {
+  // In a short window the description was drawn over the hook fields.
+  it('never shrinks the description below its editor', () => {
+    expect(cssRule(css, '.edit-command-box .description-section').get('min-height')).toBeUndefined();
+  });
+  it('lets the description take the spare height', () => {
+    expect(cssRule(css, '.edit-command-box .description-section').get('flex')).toBe('1');
+  });
+});
+
 describe('command and shortcut rows', () => {
   const cases: { name: string; selector: string; property: string; want: string }[] = [
     // With a basis of 0 and the preview taking 220px first, names drew 0px wide.
