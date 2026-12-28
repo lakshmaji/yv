@@ -5,8 +5,12 @@ import type {
   ArrowHead, Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, BoxColors, BoxSide, EdgeColors, EdgeStyle, NodeStyle,
   StrokeStyle, StrokeWidth, Transform, Workflow,
 } from '../../types';
+import { EditError, must } from './editError';
 import { buildHierarchy, isUnder, levelIndex, subtreeIds } from './hierarchy';
-import type { Scope } from './scope';
+import { sameScope, type Scope } from './scope';
+import { deleteVersion, everyTransforms, newVersion, pruneStored, renameVersion, switchVersion, takenIds } from './versions';
+
+export { EditError };
 
 export type ElementPatch = Partial<Omit<BoardElement, 'id' | 'transforms'>>;
 export type RelationPatch = Partial<Omit<BoardRelation, 'id' | 'transforms'>>;
@@ -48,7 +52,14 @@ export type EditOp =
   | { type: 'setTransforms'; scope: Scope; transforms: Transform[] }
   | { type: 'addWorkflow'; workflow: Workflow }
   | { type: 'updateWorkflow'; id: string; patch: WorkflowPatch }
-  | { type: 'deleteWorkflow'; id: string };
+  | { type: 'deleteWorkflow'; id: string }
+  /** A component's versions; see versions.ts. */
+  | { type: 'newVersion'; id: string }
+  | { type: 'switchVersion'; id: string; name: string }
+  /** Renames the version drawn. */
+  | { type: 'renameVersion'; id: string; name: string }
+  /** Deletes the version drawn and draws the one before it. */
+  | { type: 'deleteVersion'; id: string };
 
 export interface ArrowLook {
   color?: string | null;
@@ -88,8 +99,6 @@ function restyle(r: BoardRelation, look: ArrowLook): BoardRelation {
   put('endHead', look.endHead, 'triangle');
   return out;
 }
-
-export class EditError extends Error {}
 
 export const BOX_SIDES: readonly BoxSide[] = ['left', 'right', 'top', 'bottom'];
 /** Matches board.MaxVia in Go. */
@@ -144,10 +153,6 @@ function recolor<T extends BoxColors>(c: T, op: { fill?: string | null; stroke?:
 export const LAYOUTS: readonly BoardLayout[] = ['grid', 'layered-lr', 'layered-tb'];
 export const EDGE_STYLES: readonly EdgeStyle[] = ['straight', 'orthogonal', 'curved', 'bus'];
 
-function must(cond: unknown, msg: string): asserts cond {
-  if (!cond) throw new EditError(msg);
-}
-
 function replaceWhere<T extends { id: string }>(list: readonly T[], id: string, f: (x: T) => T): T[] {
   let found = false;
   const out = list.map((x) => {
@@ -157,20 +162,6 @@ function replaceWhere<T extends { id: string }>(list: readonly T[], id: string, 
   });
   must(found, `no ${id} on this board`);
   return out;
-}
-
-/** Every transform id on the board except those at `except`. */
-function transformIds(b: Board, except?: Scope): Set<string> {
-  const ids = new Set<string>();
-  const add = (ts: Transform[] | undefined, here: Scope) => {
-    if (except && except.kind === here.kind && (here.kind === 'board' || (except as { id: string }).id === (here as { id: string }).id)) return;
-    for (const t of ts ?? []) ids.add(t.id);
-  };
-  add(b.transforms, { kind: 'board' });
-  for (const e of b.elements) add(e.transforms, { kind: 'element', id: e.id });
-  for (const r of b.relations) add(r.transforms, { kind: 'relation', id: r.id });
-  for (const w of b.workflows ?? []) add(w.transforms, { kind: 'workflow', id: w.id });
-  return ids;
 }
 
 function checkParent(b: Board, el: BoardElement) {
@@ -268,7 +259,7 @@ export function applyEdit(b: Board, op: EditOp): Board {
 
     case 'addElement': {
       const el = op.element;
-      must(!b.elements.some((e) => e.id === el.id), `element ${el.id} already exists`);
+      must(!takenIds(b).elements.has(el.id), `element ${el.id} already exists`);
       must(el.name.trim(), 'an element needs a name');
       checkParent(b, el);
       return { ...b, elements: [...b.elements, el] };
@@ -287,9 +278,13 @@ export function applyEdit(b: Board, op: EditOp): Board {
       for (const c of [el.fill, el.stroke]) must(!c || HEX_COLOR.test(c), `a colour is #rgb or #rrggbb, not ${c}`);
       must(el.name.trim(), 'an element needs a name');
       checkParent({ ...b, elements: b.elements }, el);
-      // Children may not end up shallower than their newly-deeper parent.
-      for (const c of b.elements.filter((c) => c.parentId === el.id)) {
-        must(levelIndex(c.level) >= levelIndex(el.level), `${c.name} is a ${c.level} and cannot sit inside a ${el.level}`);
+      // Children may not end up shallower than their newly-deeper parent, in
+      // any version: a stored one is checked (and drawn) like the board.
+      const inside = [{ where: '', elements: b.elements }, ...(el.versions ?? []).map((v) => ({ where: `in ${v.name}, `, elements: v.elements ?? [] }))];
+      for (const { where, elements: kids } of inside) {
+        for (const c of kids.filter((c) => c.parentId === el.id)) {
+          must(levelIndex(c.level) >= levelIndex(el.level), `${where}${c.name} is a ${c.level} and cannot sit inside a ${el.level}`);
+        }
       }
       return { ...b, elements };
     }
@@ -301,17 +296,18 @@ export function applyEdit(b: Board, op: EditOp): Board {
       must(b.elements.some((e) => e.id === op.id), `no ${op.id} on this board`);
       const gone = subtreeIds(buildHierarchy(b.elements), op.id);
       const workflows = (b.workflows ?? []).filter((w) => !gone.has(w.entry));
-      return {
+      // Its versions go with it; other boxes' stored versions may point at it.
+      return pruneStored({
         ...b,
         elements: b.elements.filter((e) => !gone.has(e.id)),
         relations: b.relations.filter((r) => !gone.has(r.from) && !gone.has(r.to)),
         workflows: workflows.length ? workflows : undefined,
-      };
+      });
     }
 
     case 'addRelation': {
       const r = op.relation;
-      must(!b.relations.some((x) => x.id === r.id), `relation ${r.id} already exists`);
+      must(!takenIds(b).relations.has(r.id), `relation ${r.id} already exists`);
       const ids = new Set(b.elements.map((e) => e.id));
       must(ids.has(r.from) && ids.has(r.to), 'both ends of a relation must be on this board');
       must(r.from !== r.to, 'an element cannot connect to itself');
@@ -360,7 +356,9 @@ export function applyEdit(b: Board, op: EditOp): Board {
       return { ...b, relations: b.relations.filter((r) => r.id !== op.id) };
 
     case 'setTransforms': {
-      const taken = transformIds(b, op.scope);
+      // A stored version of this same owner may hold the id: it is its earlier self.
+      const taken = new Set(everyTransforms(b).filter((l) => !sameScope(l.on, op.scope))
+        .flatMap((l) => l.transforms.map((t) => t.id)));
       const own = new Set<string>();
       for (const t of op.transforms) {
         must(!taken.has(t.id) && !own.has(t.id), `transform id ${t.id} is already used`);
@@ -388,7 +386,7 @@ export function applyEdit(b: Board, op: EditOp): Board {
 
     case 'addWorkflow': {
       const w = op.workflow;
-      must(!(b.workflows ?? []).some((x) => x.id === w.id), `workflow ${w.id} already exists`);
+      must(!takenIds(b).workflows.has(w.id), `workflow ${w.id} already exists`);
       must(b.elements.some((e) => e.id === w.entry), 'a workflow must start at an element on this board');
       return { ...b, workflows: [...(b.workflows ?? []), w] };
     }
@@ -405,6 +403,15 @@ export function applyEdit(b: Board, op: EditOp): Board {
       const workflows = (b.workflows ?? []).filter((w) => w.id !== op.id);
       return { ...b, workflows: workflows.length ? workflows : undefined };
     }
+
+    case 'newVersion':
+      return newVersion(b, op.id);
+    case 'switchVersion':
+      return switchVersion(b, op.id, op.name);
+    case 'renameVersion':
+      return renameVersion(b, op.id, op.name);
+    case 'deleteVersion':
+      return deleteVersion(b, op.id);
   }
   throw new EditError(`unknown edit ${(op as { type: string }).type}`);
 }

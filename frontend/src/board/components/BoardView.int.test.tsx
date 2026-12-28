@@ -204,6 +204,16 @@ describe('keyboard', () => {
   });
 });
 
+describe('header', () => {
+  it('is one bar over all three columns, holding the crumbs and the tools', async () => {
+    await openSample();
+    const header = document.querySelector('.board-view > .board-header')!;
+    expect(header.querySelector('.header-trail > .crumbs')).not.toBeNull();
+    expect(header.querySelector('.board-toolbar')).not.toBeNull();
+    expect(document.querySelectorAll('.board-header')).toHaveLength(1);
+  });
+});
+
 describe('renderer', () => {
   afterEach(() => {
     delete (HTMLCanvasElement.prototype as { content?: string }).content;
@@ -296,11 +306,14 @@ describe('icons and palette groups', () => {
 
   const groupNames = () => [...document.querySelectorAll('.palette .palette-provider')].map((b) => b.textContent?.replace(/[▾▸\d]/g, '').trim());
   const itemNames = () => [...document.querySelectorAll('.palette-item .palette-label')].map((n) => n.textContent);
+  // Scoped to the palette: the project the sample is filed in is named "AWS shop".
+  const awsGroup = (expanded: boolean) =>
+    within(document.querySelector<HTMLElement>('.palette')!).getByRole('button', { name: /AWS/, expanded });
 
   it('AWS components sit in their own group, which collapses and expands', async () => {
     await openSample();
     expect(groupNames()).toEqual(['AWS', 'Kubernetes', 'Generic', 'Tech stack']);
-    const aws = screen.getByRole('button', { name: /AWS/, expanded: true });
+    const aws = awsGroup(true);
     expect(itemNames()).toContain('S3');
     fireEvent.click(aws);
     expect(aws.getAttribute('aria-expanded')).toBe('false');
@@ -312,14 +325,14 @@ describe('icons and palette groups', () => {
 
   it('a search shows only matching groups, even a collapsed one', async () => {
     await openSample();
-    fireEvent.click(screen.getByRole('button', { name: /AWS/, expanded: true }));
+    fireEvent.click(awsGroup(true));
     fireEvent.input(screen.getByPlaceholderText(/Search/), { target: { value: 'cognito' } });
     expect(groupNames()).toEqual(['AWS']);
     expect(itemNames()).toEqual(['Cognito']);
     fireEvent.input(screen.getByPlaceholderText(/Search/), { target: { value: '' } });
     // Back to browsing: the collapse the user chose is still there.
     expect(itemNames()).not.toContain('S3');
-    fireEvent.click(screen.getByRole('button', { name: /AWS/, expanded: false }));
+    fireEvent.click(awsGroup(false));
   });
 });
 
@@ -504,8 +517,22 @@ describe('collapsible panels', () => {
     expect(shown()).toEqual(want);
   });
 
+  it('the replay dock is one row until there is a run', async () => {
+    await openSample();
+    expect(document.querySelector('.replay-dock .dock-body')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Step forward' })).toBeNull();
+    expect(screen.getByText('Run a workflow to replay it here.')).toBeTruthy();
+    fireEvent.click(screen.getByText('▶ Run'));
+    await waitFor(() => expect(store.trace()).not.toBeNull());
+    expect(document.querySelectorAll('.replay-dock .frame-log li').length).toBeGreaterThan(5);
+    expect(screen.getByRole('button', { name: 'Step forward' })).toBeTruthy();
+    expect(screen.queryByText('Run a workflow to replay it here.')).toBeNull();
+  });
+
   it('a folded replay panel is gone, play controls and all, and comes back as it was', async () => {
     await openSample();
+    fireEvent.click(screen.getByText('▶ Run'));
+    await waitFor(() => expect(store.trace()).not.toBeNull());
     const workflow = store.activeWorkflow();
     toggle(/Hide the replay panel/);
     expect(document.querySelector('.replay-dock')).toBeNull();

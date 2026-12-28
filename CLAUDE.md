@@ -325,8 +325,18 @@ namespace. A new bound type needs an alias there and a mirror in
   reads but PGlite will not open (a newer build's schema): `bootBoard` starts
   empty and `setAsideFirst` has Go move the file aside before that session's
   first save — an older build must never overwrite a newer one's boards.
-- **Only `db/repo.ts` writes SQL**, and migrations in `db/migrations.ts` are
+- **Only `db/` writes SQL** — a board's contents in `repo.ts`, the folders it
+  is filed in in `folders.ts` — and migrations in `db/migrations.ts` are
   append-only: an edited migration never runs on a database that already has it.
+  `boards.folder_id` is nullable because `saveBoard`'s upsert names no folder
+  and Postgres checks NOT NULL before it sees the row is already there.
+- **A component's drawn version is the board itself**; its other versions are
+  whole on the box (`versions`, jsonb in PGlite), taken out and put back by
+  `model/versions.ts`. So a new id comes from `takenIds`, never from the
+  board's lists, or it can collide with a stored one and Go refuses the file.
+  Stored workflows have no row, which is why `runs` has no foreign key to
+  them and `saveBoard` deletes runs itself. Go (`internal/board/versions.go`)
+  checks every stored version as if it were drawn.
 - **User scripts run only in the simulation worker**, never on import, and the
   host terminates a worker that hangs. `@vitest/web-worker` runs workers on the
   test's own thread, so a runaway-script test there hangs the suite; that path is

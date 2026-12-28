@@ -6,7 +6,7 @@ import { customComponents, setCustomComponents, setDesignIcons } from './catalog
 import { getEntry } from './catalog/registry';
 import { base64ToBlob, blobToBase64, dumpBoardDb, openBoardDb, type BoardDb } from './db/client';
 import { createPersister } from './db/persist';
-import { loadBoard } from './db/repo';
+import { listRuns, loadBoard } from './db/repo';
 import { createBoardStore, type BoardBridge, type BoardStore, type ComponentBridge, type Drop } from './store';
 import { simulate } from './sim/engine';
 import { functionEvaluator } from './sim/evaluator';
@@ -374,6 +374,31 @@ describe('workflows and the time machine', () => {
     expect(parallel).toBeGreaterThan(0);
     store.replay({ type: 'jumpTo', index: t.frames.length - 1 });
     expect(store.lanesInFlight()).toEqual([]);
+  });
+
+  it('the documented versions are imported, and switching replays the other one', async () => {
+    bridge.nextImport = { path: '/board.yaml', board: parse(example) as Board };
+    await store.importFile();
+    const id = store.board()!.id;
+    const inside = (b: Board) => b.elements.filter((e) => e.parentId === 'api').map((e) => e.id);
+    const arrivals = () => store.trace()!.frames.filter((f) => f.kind === 'arrive').map((f) => f.at);
+    expect(inside(store.board()!)).toEqual(['handler']);
+
+    expect(store.edit({ type: 'switchVersion', id: 'api', name: 'version 1' })).toBe(true);
+    await store.runWorkflow('direct-order');
+    expect(arrivals()).toContain('db');
+    await store.flush();
+    const first = (await loadBoard(db, id))!;
+    expect(inside(first)).toEqual(['express']);
+    const api = first.elements.find((e) => e.id === 'api')!;
+    expect([api.technology, api.versionName]).toEqual(['Node.js', undefined]);
+    expect(api.versions?.[1].elements?.map((e) => e.id)).toEqual(['handler']);
+
+    // The run belongs to a workflow version 1 alone has; it is not lost.
+    expect(store.edit({ type: 'switchVersion', id: 'api', name: 'version 2' })).toBe(true);
+    await store.flush();
+    expect(inside((await loadBoard(db, id))!)).toEqual(['handler']);
+    expect(await listRuns(db, id, 'direct-order')).toHaveLength(1);
   });
 
   it('follow mode moves focus to where the packet is', async () => {

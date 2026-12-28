@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, u
 import { Dynamic } from 'solid-js/web';
 import { isUnder, type FocusId } from '../model/hierarchy';
 import { newId } from '../model/ids';
+import { takenIds } from '../model/versions';
 import { getEntry } from '../catalog/registry';
 import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera } from '../render/camera';
 import { chooseRenderMode } from '../render/detect';
@@ -29,6 +30,7 @@ import StylePanel from './StylePanel';
 import ToolStrip from './ToolStrip';
 import NodeCard from './NodeCard';
 import NodeMenu, { createNodeMenu } from './NodeMenu';
+import { boxMenu } from './boxActions';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
 
@@ -271,10 +273,11 @@ export default function BoardCanvas(props: { active: () => boolean }) {
     if (s.mode() === 'edit' || n.frame || !s.drill(id)) s.setSelection({ kind: 'element', id });
   };
 
-  // ── expand in place (levels view) ─────────────────────────────────────
+  // ── the right-click menu (levels view) ────────────────────────────────
   const nodeMenu = createNodeMenu(
     () => host,
-    (id) => { const n = nodeById().get(id); return !!n && !n.ghost && n.hasChildren; },
+    // A neighbour drawn faded is not edited from here.
+    (id) => { const n = nodeById().get(id); return !!n && !n.ghost; },
     // Leaving the board tab too: the board stays mounted, hidden, and a menu
     // left open there would swallow the next Escape meant for another view.
     () => [s.view(), boardId(), s.focus(), props.active()],
@@ -376,7 +379,7 @@ export default function BoardCanvas(props: { active: () => boolean }) {
         ?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
       const b = s.board();
       if (!target || target === from || !b) return;
-      const id = newId(`${from}-${target}`, new Set(b.relations.map((r) => r.id)));
+      const id = newId(`${from}-${target}`, takenIds(b).relations);
       const protocol = getEntry(s.hierarchy().byId.get(from)?.catalogId)?.protocols[0];
       if (s.edit({ type: 'addRelation', relation: { id, from, to: target, protocol } })) {
         s.setSelection({ kind: 'relation', id });
@@ -494,8 +497,7 @@ export default function BoardCanvas(props: { active: () => boolean }) {
           <NodeMenu
             at={m().at}
             within={() => host}
-            label={s.expanded().has(m().id) ? 'Collapse' : 'Expand'}
-            onPick={() => s.toggleExpanded(m().id)}
+            items={boxMenu(s, m().id)}
             onClose={nodeMenu.close}
           />
         )}
@@ -509,12 +511,9 @@ export default function BoardCanvas(props: { active: () => boolean }) {
       <Legend />
       <StylePanel />
       <ArrowPanel />
-      <div class="board-hud">
-        <span class="hud-renderer" title={renderMode === 'html-in-canvas'
-          ? 'Drawn with HTML-in-Canvas'
-          : 'This webview has no HTML-in-Canvas, so boxes are HTML laid over a canvas'}>
-          {renderMode === 'html-in-canvas' ? 'HTML-in-Canvas' : 'HTML overlay'}
-        </span>
+      <div class="board-hud" title={renderMode === 'html-in-canvas'
+        ? 'Drawn with HTML-in-Canvas'
+        : 'This webview has no HTML-in-Canvas, so boxes are HTML laid over a canvas'}>
         <span class="hud-zoom">{Math.round(camera().k * 100)}%</span>
         <button class="hud-btn" onClick={fit} title="Fit to view">Fit</button>
       </div>

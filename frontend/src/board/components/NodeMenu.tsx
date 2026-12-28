@@ -1,6 +1,6 @@
-// The menu a right-click on a box opens in the levels view. One item today:
-// expand the box in place, or collapse it again.
-import { createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
+// The menu a right-click on a box opens in the levels view; boxActions.ts
+// says what is in it.
+import { createEffect, createSignal, For, on, onCleanup, onMount } from 'solid-js';
 import type { Point } from '../render/geometry';
 
 /**
@@ -30,8 +30,7 @@ export interface NodeMenuProps {
   at: Point;
   /** The canvas, which clips what overflows it: the menu stays inside. */
   within: () => HTMLElement;
-  label: string;
-  onPick: () => void;
+  items: { label: string; onPick: () => void }[];
   onClose: () => void;
 }
 
@@ -74,15 +73,19 @@ export default function NodeMenu(p: NodeMenuProps) {
       style={{ left: `${at().x}px`, top: `${at().y}px` }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <button
-        role="menuitem"
-        onClick={() => {
-          p.onPick();
-          p.onClose();
-        }}
-      >
-        {p.label}
-      </button>
+      <For each={p.items}>
+        {(item) => (
+          <button
+            role="menuitem"
+            onClick={() => {
+              item.onPick();
+              p.onClose();
+            }}
+          >
+            {item.label}
+          </button>
+        )}
+      </For>
     </div>
   );
 }

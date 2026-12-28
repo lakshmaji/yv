@@ -1,11 +1,14 @@
 package board
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"yv/internal/models"
 )
 
 func TestParse(t *testing.T) {
@@ -66,15 +69,37 @@ func TestWriteReadRoundTrip(t *testing.T) {
 	}
 }
 
-func TestWriteFileRefusesInvalidBoard(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "board.yaml")
-	b := validBoard()
-	b.Version = 0
-	if err := WriteFile(path, &b); err == nil {
-		t.Fatal("WriteFile accepted an invalid board")
+// Export never writes a file that Import would refuse.
+func TestWriteFileRefuses(t *testing.T) {
+	tests := []struct {
+		name  string
+		spoil func(*models.Board)
+		want  string
+	}{
+		{"an invalid board", func(b *models.Board) { b.Version = 0 }, "board is not valid"},
+		{"a file too large to import", func(b *models.Board) {
+			// Valid element by element, but over MaxFileBytes together.
+			script := strings.Repeat("/", MaxScriptBytes)
+			for i := range MaxFileBytes/MaxScriptBytes + 1 {
+				b.Elements = append(b.Elements, models.BoardElement{
+					ID: fmt.Sprintf("big%d", i), Level: "context", Name: "Big",
+					Transforms: []models.Transform{{ID: fmt.Sprintf("tbig%d", i), Script: script}},
+				})
+			}
+		}, "limit 4194304"},
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("an invalid board left a file behind: %v", err)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "board.yaml")
+			b := validBoard()
+			tc.spoil(&b)
+			if err := WriteFile(path, &b); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("WriteFile() error = %v, want one mentioning %q", err, tc.want)
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Errorf("a refused board left a file behind: %v", err)
+			}
+		})
 	}
 }
 

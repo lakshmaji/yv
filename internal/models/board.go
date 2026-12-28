@@ -65,6 +65,37 @@ type BoardElement struct {
 	Fill       string      `json:"fill,omitempty"`
 	Stroke     string      `json:"stroke,omitempty"`
 	Transforms []Transform `json:"transforms,omitempty"`
+	// VersionName names the version drawn; empty is "version 1".
+	VersionName string `json:"versionName,omitempty"`
+	// Versions lists every version of this box, oldest first: the drawn one
+	// by name only, the others with what they hold. Empty until there is a
+	// second one.
+	Versions []ComponentVersion `json:"versions,omitempty"`
+}
+
+// ComponentVersion is one version of a box: its details, what is inside it,
+// the connections it makes and the workflows that start inside. Connections
+// from callers belong to the board, not to a version.
+type ComponentVersion struct {
+	Name string `json:"name"`
+	// Component is nil for the version drawn, whose details are on the box.
+	Component *VersionedComponent `json:"component,omitempty"`
+	Elements  []BoardElement      `json:"elements,omitempty"`
+	Relations []BoardRelation     `json:"relations,omitempty"`
+	Workflows []Workflow          `json:"workflows,omitempty"`
+}
+
+// VersionedComponent is what a version keeps of the box itself. Its id,
+// parent, level and position are the same in every version.
+type VersionedComponent struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Technology  string         `json:"technology,omitempty"`
+	CatalogID   string         `json:"catalogId,omitempty"`
+	Props       map[string]any `json:"props,omitempty"`
+	Fill        string         `json:"fill,omitempty"`
+	Stroke      string         `json:"stroke,omitempty"`
+	Transforms  []Transform    `json:"transforms,omitempty"`
 }
 
 // BoardPoint is a position on a board.

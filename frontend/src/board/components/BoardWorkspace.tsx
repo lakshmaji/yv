@@ -3,7 +3,6 @@
 import { onCleanup, onMount, Show } from 'solid-js';
 import type { BoardStore } from '../store';
 import BoardCanvas from './BoardCanvas';
-import BoardList from './BoardList';
 import Breadcrumbs from './Breadcrumbs';
 import { BoardContext } from './context';
 import Inspector from './Inspector';
@@ -11,6 +10,10 @@ import { boardKeydown } from './keyboard';
 import Notice from './Notice';
 import Palette from './Palette';
 import { localPanels, type PanelControl } from './panels';
+import PanelResizer from './PanelResizer';
+import ProjectGrid from './ProjectGrid';
+import ProjectTree from './ProjectTree';
+import { createPanelSizes } from './panelSizes';
 import type { BoardSide } from '../../types';
 import DesignsPanel from './DesignsPanel';
 import ReplayDock from './ReplayDock';
@@ -53,7 +56,10 @@ function PanelToggle(p: { panels: PanelControl; side: BoardSide }) {
 export default function BoardWorkspace(p: { store: BoardStore; active: () => boolean; panels?: PanelControl }) {
   const s = p.store;
   const panels = p.panels ?? localPanels();
-  // With no board open the list of boards is the only way in, so it stays.
+  const sizes = createPanelSizes();
+  let view: HTMLDivElement | undefined;
+  const drawnWidth = (panel: string) => () => view?.querySelector(panel)?.getBoundingClientRect().width;
+  // With no board open the projects are the way in, so they stay.
   const hideLeft = () => !!s.board() && panels.collapsed('left');
   const onKey = (e: KeyboardEvent) => {
     if (p.active() && boardKeydown(s, e)) e.preventDefault();
@@ -64,53 +70,56 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
   return (
     <BoardContext.Provider value={s}>
       <div
+        ref={view}
         class="board-view"
         classList={{ 'no-board': !s.board(), 'collapse-left': hideLeft(), 'collapse-right': panels.collapsed('right') }}
+        style={{
+          '--board-left-size': `${sizes.size('left')}px`,
+          '--board-right-size': `${sizes.size('right')}px`,
+          '--board-dock-size': `${sizes.size('bottom')}px`,
+        }}
       >
-        <div class="board-side" hidden={hideLeft()}>
-          <BoardList />
+        <header class="board-header">
+          <div class="header-trail">
+            <Show when={s.board()}>
+              <PanelToggle panels={panels} side="left" />
+            </Show>
+            <Breadcrumbs />
+          </div>
           <Show when={s.board()}>
+            <span class="panel-toggles">
+              <PanelToggle panels={panels} side="bottom" />
+              <PanelToggle panels={panels} side="right" />
+            </span>
+            <Toolbar />
+          </Show>
+        </header>
+        <div class="board-side" hidden={hideLeft()}>
+          <ProjectTree />
+          {/* Inside a project they stay, with or without a board open. */}
+          <Show when={s.board() || s.folder()}>
             <Palette />
             <DesignsPanel />
           </Show>
         </div>
         <div class="board-center">
-          <header class="board-header">
-            <Show when={s.board()} fallback={<span class="board-title">yv board</span>}>
-              <PanelToggle panels={panels} side="left" />
-              <Breadcrumbs />
-              <Toolbar />
-              <span class="panel-toggles">
-                <PanelToggle panels={panels} side="bottom" />
-                <PanelToggle panels={panels} side="right" />
-              </span>
-            </Show>
-          </header>
           <Notice />
-          <Show
-            when={s.board()}
-            fallback={
-              <div class="board-welcome">
-                <h2>Design a system, then replay requests through it</h2>
-                <p>
-                  Start from the top: people and systems. Open any box to design what is inside it — containers,
-                  components, code — and connect the pieces that talk. Then define a workflow and watch a request
-                  travel through gateways, load balancers, pods, caches, queues and identity providers, one packet
-                  at a time.
-                </p>
-                <p>Pick a board on the left, create one, or open the AWS sample to see a checkout request replayed.</p>
-              </div>
-            }
-          >
+          <Show when={s.board()} fallback={<ProjectGrid />}>
             <BoardCanvas active={p.active} />
             <Show when={!panels.collapsed('bottom')}>
-              <ReplayDock />
+              <ReplayDock sizes={sizes} />
             </Show>
           </Show>
         </div>
         {/* Hidden, not unmounted, when folded: a JSON field's unsaved draft lives in the inspector. */}
         <Show when={s.board()}>
           <Inspector hidden={panels.collapsed('right')} />
+        </Show>
+        <Show when={!hideLeft()}>
+          <PanelResizer side="left" sizes={sizes} label="Resize the boards and components" measure={drawnWidth('.board-side')} />
+        </Show>
+        <Show when={s.board() && !panels.collapsed('right')}>
+          <PanelResizer side="right" sizes={sizes} label="Resize the inspector" measure={drawnWidth('.inspector')} />
         </Show>
       </div>
     </BoardContext.Provider>

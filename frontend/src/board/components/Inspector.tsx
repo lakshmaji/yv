@@ -1,30 +1,21 @@
 // The right-hand panel: properties of whatever is selected, and its
 // transforms. With nothing selected it shows the board itself.
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import type { C4Level, Workflow } from '../../types';
 import { getEntry } from '../catalog/registry';
 import { hasChildren, LEVELS, pathTo } from '../model/hierarchy';
 import { newId } from '../model/ids';
 import { groupName, rollUp } from '../model/relations';
+import { takenIds } from '../model/versions';
 import { pickerValue, relationColor } from '../render/colors';
 import { elementTransforms } from '../transform/resolve';
 import { useBoard } from './context';
+import DeleteButton from './DeleteButton';
 import Glyph from './Glyph';
 import JsonField from './JsonField';
 import { pickerSession } from './pickerSession';
 import TransformEditor from './TransformEditor';
-
-function DeleteButton(p: { label: string; onConfirm: () => void }) {
-  const [sure, setSure] = createSignal(false);
-  return (
-    <Show when={sure()} fallback={<button class="text-btn danger" onClick={() => setSure(true)}>{p.label}</button>}>
-      <span class="confirm">
-        <button class="text-btn danger" onClick={p.onConfirm}>Yes, delete</button>
-        <button class="text-btn" onClick={() => setSure(false)}>Cancel</button>
-      </span>
-    </Show>
-  );
-}
+import VersionsSection from './VersionsSection';
 
 function ElementInspector(p: { id: string }) {
   const s = useBoard();
@@ -41,7 +32,7 @@ function ElementInspector(p: { id: string }) {
   const addWorkflow = () => {
     const b = s.board();
     if (!b) return;
-    const id = newId('workflow', new Set((b.workflows ?? []).map((w) => w.id)));
+    const id = newId('workflow', takenIds(b).workflows);
     const wf: Workflow = {
       id, name: `From ${el()!.name}`, entry: p.id, seed: 1,
       request: { kind: 'request', protocol: 'https', headers: { authorization: 'Bearer token' }, body: { hello: 'world' } },
@@ -58,6 +49,7 @@ function ElementInspector(p: { id: string }) {
             <span class="inspector-level" data-level={e().level}>{e().level}</span>
             {getEntry(e().catalogId)?.label ?? 'Custom element'} · {pathTo(s.hierarchy(), p.id).map((x) => x.name).join(' › ')}
           </div>
+          <Show when={p.id} keyed>{(id) => <VersionsSection id={id} />}</Show>
           <label class="field"><span class="field-label">Name</span>
             <input value={e().name} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { name: ev.currentTarget.value } }, key('name'))} />
           </label>
@@ -65,7 +57,7 @@ function ElementInspector(p: { id: string }) {
             <input value={e().technology ?? ''} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { technology: ev.currentTarget.value || undefined } }, key('tech'))} />
           </label>
           <label class="field"><span class="field-label">Description</span>
-            <textarea rows={2} value={e().description ?? ''} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { description: ev.currentTarget.value || undefined } }, key('desc'))} />
+            <textarea rows={3} value={e().description ?? ''} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { description: ev.currentTarget.value || undefined } }, key('desc'))} />
           </label>
           <label class="field"><span class="field-label">C4 level</span>
             <select value={e().level} onChange={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { level: ev.currentTarget.value as C4Level } })}>
@@ -265,7 +257,7 @@ function BoardInspector() {
             <input value={b().name} onInput={(e) => s.edit({ type: 'renameBoard', name: e.currentTarget.value }, 'board:name')} />
           </label>
           <label class="field"><span class="field-label">Description</span>
-            <textarea rows={2} value={b().description ?? ''}
+            <textarea rows={3} value={b().description ?? ''}
               onInput={(e) => s.edit({ type: 'renameBoard', name: b().name, description: e.currentTarget.value || undefined }, 'board:desc')} />
           </label>
           <p class="muted small">{b().elements.length} elements · {b().relations.length} connections · {b().workflows?.length ?? 0} workflows</p>

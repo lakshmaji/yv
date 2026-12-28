@@ -1,11 +1,14 @@
-// What jsdom cannot show: board.css rules whose effect is layout or focus.
+// What jsdom cannot show: board rules whose effect is layout or focus.
 // The rules are asserted as written; what they do was checked in WebKit.
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error: the frontend has no Node types; vitest runs on Node, and
 // a ?raw import of a .css file comes back empty under vitest.
 import { readFileSync } from 'node:fs';
 
-const css: string = readFileSync(new URL('./board.css', import.meta.url), 'utf8');
+// In the order BoardView imports them.
+const css: string = ['./layout.css', './board.css', './projects.css', './versions.css']
+  .map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'))
+  .join('\n');
 
 /** The declarations of every rule whose selector list is exactly `selector`, merged in source order. */
 function rule(selector: string): Map<string, string> {
@@ -20,7 +23,7 @@ function rule(selector: string): Map<string, string> {
   return out;
 }
 
-describe('board.css', () => {
+describe('board styles', () => {
   const cases: { name: string; selector: string; property: string; want: string | undefined }[] = [
     // At 1200px the centre column is narrower than the toolbar: it wraps rather than run under the inspector.
     { name: 'the toolbar wraps', selector: '.board-toolbar', property: 'flex-wrap', want: 'wrap' },
@@ -35,6 +38,32 @@ describe('board.css', () => {
     // .inspector is display: flex, which outranks the user agent's [hidden].
     { name: 'a folded inspector is not displayed', selector: '.board-side[hidden], .inspector[hidden]', property: 'display', want: 'none' },
     { name: 'a focused custom colour swatch is ringed', selector: '.swatch-custom:focus-within', property: 'outline', want: '2px solid var(--accent)' },
+    { name: 'the header spans every column', selector: '.board-view > .board-header', property: 'grid-column', want: '1 / -1' },
+    // Dragged wide on a narrow window, the sides give way before the canvas does.
+    { name: 'the centre column keeps a usable width', selector: '.board-view', property: 'grid-template-columns', want: 'minmax(0, var(--board-left)) minmax(320px, 1fr) minmax(0, var(--board-right))' },
+    { name: 'a tall replay log leaves the canvas room', selector: '.board-center > .board-canvas', property: 'min-height', want: '160px' },
+    { name: 'a touch drag of a handle does not scroll', selector: '.panel-resizer', property: 'touch-action', want: 'none' },
+    // At 380px the controls are wider than the column: nothing may spill over the inspector.
+    { name: 'the centre column clips its contents', selector: '.board-center', property: 'overflow', want: 'hidden' },
+    { name: 'the frame counter gives way', selector: '.frame-counter', property: 'min-width', want: '0' },
+    { name: 'the dock\'s selects fit its one row', selector: '.dock-bar label select', property: 'width', want: 'auto' },
+    { name: 'a narrow replay bar wraps rather than shrink the scrubber away', selector: '.replay-controls', property: 'flex-wrap', want: 'wrap' },
+    { name: 'the scrubber asks for a length worth dragging', selector: '.scrubber', property: 'flex', want: '1 1 160px' },
+    // The header holds the ✕ back to the board: it must not scroll away.
+    { name: 'the inspector does not scroll as a whole', selector: '.inspector', property: 'overflow-y', want: undefined },
+    { name: 'its fields scroll', selector: '.inspector > .inspector-body', property: 'overflow-y', want: 'auto' },
+    // Twenty boards used to push the palette out and the list's header off screen.
+    { name: 'the board list leaves the palette room', selector: '.board-list', property: 'max-height', want: '35%' },
+    { name: 'a long board list scrolls', selector: '.board-list > ul', property: 'overflow-y', want: 'auto' },
+    { name: 'a long crumb is cut short', selector: '.crumb, .crumb-folder', property: 'text-overflow', want: 'ellipsis' },
+    { name: 'the project grid scrolls', selector: '.projects', property: 'overflow-y', want: 'auto' },
+    // Hidden with visibility or display, a card's buttons could not be tabbed to.
+    { name: 'a card\'s actions are faded, not hidden', selector: '.card-actions', property: 'opacity', want: '0' },
+    { name: 'its actions show with focus inside', selector: '.card:hover .card-actions, .card:focus-within .card-actions', property: 'opacity', want: '1' },
+    // The app tabs float over the middle of the first row.
+    { name: 'the crumbs stop short of the app tabs', selector: '.header-trail', property: 'max-width', want: 'calc(50vw - 96px)' },
+    // .icon-btn is muted, and would win over a single class.
+    { name: 'a shown panel\'s toggle is not muted', selector: '.icon-btn.panel-toggle', property: 'color', want: 'var(--text)' },
   ];
   it.each(cases)('$name', ({ selector, property, want }) => {
     expect(rule(selector).get(property)).toBe(want);

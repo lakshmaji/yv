@@ -122,7 +122,8 @@ yv/
         ├── wails.ts         — typed Go bindings + Wails runtime re-export
         ├── styles.css       — all styles (CSS variables, grid, components)
         ├── board/           — the Board tab (see docs/board.md)
-        │   ├── db/          — PGlite client, migrations, repo (the only SQL), debounced persister
+        │   ├── db/          — PGlite client, migrations, repo and folders (the only SQL), debounced persister
+        │   ├── library/     — the saved boards and the projects and folders they are filed in
         │   ├── model/       — hierarchy, relation roll-up, edit ops + undo/redo
         │   ├── catalog/     — components per provider (aws, generic, the user's own), bundled icons
         │   ├── transform/   — ops interpreter, transform resolution order

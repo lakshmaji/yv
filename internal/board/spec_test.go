@@ -67,6 +67,17 @@ func TestDocumentedExample(t *testing.T) {
 		t.Errorf("api colours: fill %q stroke %q", api.Fill, api.Stroke)
 	}
 
+	if api.VersionName != "version 2" || len(api.Versions) != 2 || api.Versions[1].Name != "version 2" || api.Versions[1].Component != nil {
+		t.Fatalf("api versions: drawn %q, %+v", api.VersionName, api.Versions)
+	}
+	first := api.Versions[0]
+	if first.Name != "version 1" || first.Component == nil || first.Component.Technology != "Node.js" ||
+		len(first.Elements) != 1 || first.Elements[0].ParentID != "api" ||
+		len(first.Relations) != 1 || first.Relations[0].From != "express" ||
+		len(first.Workflows) != 1 || first.Workflows[0].Entry != "express" {
+		t.Errorf("api version 1: %+v", first)
+	}
+
 	gw := b.Elements[el["gateway"]].Transforms
 	if len(gw) != 1 || gw[0].Name != "Stamp a request id" ||
 		!reflect.DeepEqual(gw[0].Ops[0].Args, map[string]any{"name": "X-Request-Id", "value": "$id"}) {

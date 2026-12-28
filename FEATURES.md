@@ -11,6 +11,26 @@ A board opens on its top level — people and systems. Click a box to open it an
 see the containers inside, then the components inside those, down to code;
 breadcrumbs and `Esc` go back up.
 
+- **Projects and folders.** Boards are kept in projects, and a project can hold
+  folders inside folders. With no board open the tab is a grid: your projects,
+  and inside one its folders and boards, each with a small picture of its top
+  level. The left panel lists the open project the same way, and the
+  breadcrumbs run from **Projects** down to the level you are on. Rename,
+  duplicate, move a board and delete (it asks first, and says what goes with
+  it) from the cards. Duplicating a project or folder copies everything in it,
+  which is how to start a new version of a whole architecture. An empty folder
+  offers a blank board and the two samples. Boards you already had are in a
+  project called **My boards**. These projects belong to the Board; the ones on
+  the Commands tab are separate.
+- **Component versions.** Every component is "version 1". **New version** — in
+  the inspector, or right-click a box in the level view — copies the one shown
+  so you can revise it: its details, everything inside it, the connections it
+  makes and the workflows that start inside. Calls into it stay on the board,
+  whichever version is drawn. Name a version after what changed, switch from
+  the inspector, and a replay re-runs against the one picked. A box with more
+  than one version, or a name of its own, wears it as a badge. Versions are
+  saved in the board file, which an older yv refuses rather than drop them. For
+  a new version of a whole architecture, duplicate its project or folder.
 - **Prebuilt components.** A palette of AWS services (Route 53, CloudFront, WAF,
   API Gateway, ALB/NLB, EKS, ECS, Lambda, RDS, DynamoDB, ElastiCache, S3, SQS,
   SNS, EventBridge, Kinesis, MSK, Cognito, Step Functions…) and generic ones
@@ -120,15 +140,16 @@ breadcrumbs and `Esc` go back up.
   consumer group and they compete for it instead, like a NATS queue group.
   The replay runs in simulated time, so consumers working at once are drawn at
   once — the stepped packet with a halo, every other running lane as a dot.
-- **Fold the panels away.** The buttons at the ends of the board's toolbar
-  hide the boards and components list, the inspector and the replay panel
-  (play controls included), giving the canvas the room. yv remembers which
-  are folded.
+- **Fold the panels away.** The buttons in the top corners of the board hide
+  the folders and components list, the inspector and the replay panel (play
+  controls included), giving the canvas the room. yv remembers which are
+  folded. Drag a panel's inner edge to resize it, or focus the edge and use
+  the arrow keys; double-click it to go back.
 - **Export and import** boards as YAML — see the [board format](./docs/board.md).
 
 On webviews that support Chrome's HTML-in-Canvas API the boxes are drawn into
 the canvas; elsewhere (WebKit on macOS and Linux today) the same boxes are laid
-over it as HTML. The HUD says which one you are on.
+over it as HTML. Hovering the zoom readout says which one you are on.
 
 ---
 
