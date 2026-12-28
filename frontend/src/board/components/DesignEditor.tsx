@@ -49,7 +49,7 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
   const preview = createMemo(() => designDataUrl(doc()));
   const full = () => doc().items.length >= MAX_ITEMS;
 
-  const edit = (e: DesignEdit) => setHistory((h) => commitDesign(h, e));
+  const edit = (e: DesignEdit, key?: string) => setHistory((h) => commitDesign(h, e, key));
   const undo = () => setHistory(undoDesign);
   const redo = () => setHistory(redoDesign);
   const ids = () => new Set(doc().items.map((i) => i.id));
@@ -138,12 +138,15 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
   // Nothing is selected once the item is gone, by undo or the eraser.
   const selectedItem = () => doc().items.find((i) => i.id === selected()) ?? null;
 
-  /** Colour and size apply to what is selected, as well as to what comes next. */
-  const pickColor = (c: string) => {
+  /**
+   * Colour and size apply to what is selected, as well as to what comes next.
+   * `dragging` marks a control that reports every step of a drag: one undo.
+   */
+  const pickColor = (c: string, dragging = false) => {
     if (!isColor(c)) return;
     setColor(c);
     const id = selectedItem()?.id;
-    if (id) edit({ type: 'update', id, patch: { color: c } });
+    if (id) edit({ type: 'update', id, patch: { color: c } }, dragging ? `color:${id}` : undefined);
   };
 
   const offset = (it: DesignItem) => {
@@ -302,7 +305,7 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
                 <For each={SWATCHES}>
                   {(c) => <button class="de-swatch" classList={{ on: color() === c }} style={{ background: c }} aria-label={`Colour ${c}`} onClick={() => pickColor(c)} />}
                 </For>
-                <input type="color" aria-label="Custom colour" value={color().length === 7 ? color() : '#000000'} onInput={(e) => pickColor(e.currentTarget.value)} />
+                <input type="color" aria-label="Custom colour" value={color().length === 7 ? color() : '#000000'} onInput={(e) => pickColor(e.currentTarget.value, true)} />
               </div>
             </div>
             <label class="field">
@@ -314,7 +317,7 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
               <input type="range" min="8" max="96" value={textSize()} onInput={(e) => {
                 setTextSize(e.currentTarget.valueAsNumber);
                 const it = selectedItem();
-                if (it?.kind === 'text') edit({ type: 'update', id: it.id, patch: { size: e.currentTarget.valueAsNumber } });
+                if (it?.kind === 'text') edit({ type: 'update', id: it.id, patch: { size: e.currentTarget.valueAsNumber } }, `size:${it.id}`);
               }} />
             </label>
             <label class="field ce-check">

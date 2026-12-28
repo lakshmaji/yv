@@ -152,6 +152,16 @@ describe('history', () => {
     expect(commitDesign(h, { type: 'clear' })).toBe(h);
   });
 
+  it('edits with the same key in a row are one undo step', () => {
+    let h = startDesignHistory(doc(stroke('a', [1, 1])));
+    h = commitDesign(h, { type: 'update', id: 'a', patch: { color: '#000001' } }, 'color:a');
+    h = commitDesign(h, { type: 'update', id: 'a', patch: { color: '#000002' } }, 'color:a');
+    expect(h.past).toHaveLength(1);
+    // Anything else ends the run, an undo included.
+    h = redoDesign(undoDesign(h));
+    h = commitDesign(h, { type: 'update', id: 'a', patch: { color: '#000003' } }, 'color:a');
+    expect(h.past).toHaveLength(2);
+  });
 
   it('keeps at most MAX_UNDO steps', () => {
     let h = startDesignHistory(emptyDoc());

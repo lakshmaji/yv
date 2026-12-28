@@ -56,16 +56,19 @@ export interface DesignHistory {
   past: DesignDoc[];
   present: DesignDoc;
   future: DesignDoc[];
+  /** What the last step was part of; another edit with the same key joins it. */
+  lastKey?: string;
 }
 
 export const MAX_UNDO = 200;
 
 export const startDesignHistory = (doc: DesignDoc): DesignHistory => ({ past: [], present: doc, future: [] });
 
-export function commitDesign(h: DesignHistory, e: DesignEdit): DesignHistory {
+export function commitDesign(h: DesignHistory, e: DesignEdit, key?: string): DesignHistory {
   const next = applyDesignEdit(h.present, e);
   if (next === h.present) return h;
-  return { past: [...h.past, h.present].slice(-MAX_UNDO), present: next, future: [] };
+  if (key && key === h.lastKey) return { ...h, present: next, future: [] };
+  return { past: [...h.past, h.present].slice(-MAX_UNDO), present: next, future: [], lastKey: key };
 }
 
 export function undoDesign(h: DesignHistory): DesignHistory {

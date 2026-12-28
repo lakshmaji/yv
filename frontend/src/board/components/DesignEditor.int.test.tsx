@@ -221,6 +221,23 @@ describe('drawing', () => {
     expect(items()).toEqual(['path']);
   });
 
+  const drags: { name: string; label: RegExp; values: string[]; attr: string; before: string }[] = [
+    { name: 'the colour picker', label: /Custom colour/, values: ['#111111', '#222222', '#333333'], attr: 'fill', before: '#58a6ff' },
+    { name: 'the text size slider', label: /^Text size/, values: ['40', '50', '60'], attr: 'font-size', before: '32' },
+  ];
+  it.each(drags)('a drag in $name is one undo step', async ({ label, values, attr, before }) => {
+    openNew();
+    tool(/Text/);
+    pointer('pointerDown', 12, 90);
+    const input = await screen.findByLabelText('Text to place');
+    fireEvent.input(input, { target: { value: 'yv' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const field = screen.getByLabelText(label);
+    for (const value of values) fireEvent.input(field, { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(canvas().querySelector('text')!.getAttribute(attr)).toBe(before);
+  });
+
   it('keys pick tools', () => {
     openNew();
     const pressed = () => within(screen.getByRole('group', { name: 'Tool' })).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')!.textContent;
