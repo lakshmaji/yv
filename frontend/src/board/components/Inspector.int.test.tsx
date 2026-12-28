@@ -320,3 +320,14 @@ describe('a name being retyped', () => {
     expect([stored(), store.notice()]).toEqual(['Pay', null]);
   });
 });
+
+// The board keeps its level; the list went on showing the one it refused.
+describe('a level the board refuses', () => {
+  it('leaves the list on the level the box has', () => {
+    store.setSelection({ kind: 'element', id: 'shop' });
+    const list = () => within(document.querySelector('.inspector') as HTMLElement).getByLabelText<HTMLSelectElement>('C4 level');
+    // Shop Platform holds containers, which cannot sit inside a component.
+    fireEvent.change(list(), { target: { value: 'component' } });
+    expect([list().value, store.notice()?.kind]).toEqual(['context', 'error']);
+  });
+});

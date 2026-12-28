@@ -64,7 +64,10 @@ function ElementInspector(p: { id: string }) {
             <textarea rows={3} value={e().description ?? ''} maxLength={MAX_DESCRIPTION} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { description: ev.currentTarget.value || undefined } }, key('desc'))} />
           </label>
           <label class="field"><span class="field-label">C4 level</span>
-            <select value={e().level} onChange={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { level: ev.currentTarget.value as C4Level } })}>
+            <select value={e().level} onChange={(ev) => {
+              // Refused, the box keeps its level, and the list must say that one.
+              if (!s.edit({ type: 'updateElement', id: p.id, patch: { level: ev.currentTarget.value as C4Level } })) ev.currentTarget.value = e().level;
+            }}>
               <For each={LEVELS}>{(l) => <option value={l}>{l}</option>}</For>
             </select>
           </label>
