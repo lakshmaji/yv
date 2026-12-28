@@ -4,10 +4,11 @@ import type { Board } from '../../types';
 import type { Folder } from '../db/folders';
 import type { BoardSummary } from '../db/repo';
 import { contentsLabel, contentsOf, subtree } from '../library/tree';
+import { MAX_FIELD } from '../model/limits';
 import { sampleBoard, SAMPLES, type SampleId } from '../sample';
 import { useBoard } from './context';
 import FolderIcon from './FolderIcon';
-import RenameField from './RenameField';
+import RenameField from '../../components/RenameField';
 import Thumbnail from './Thumbnail';
 
 /** The stored board behind a card, read once the card shows. */
@@ -28,6 +29,7 @@ interface CardProps {
   renaming: boolean;
   onRename: () => void;
   onRenamed: (next: string | null) => void;
+  onDuplicate: () => void;
   onDelete: () => void;
 }
 
@@ -44,7 +46,7 @@ function Actions(p: { name: string; onRename: () => void; onDuplicate: () => voi
   );
 }
 
-export function FolderCard(p: CardProps & { folder: Folder }) {
+export function FolderCard(p: CardProps & { folder: Folder; onMove: () => void }) {
   const s = useBoard();
   const inside = () => new Set(subtree(s.folders(), p.folder.id).map((f) => f.id));
   // Its picture is its most recently edited board's; the list is in that order.
@@ -67,11 +69,11 @@ export function FolderCard(p: CardProps & { folder: Folder }) {
           when={p.renaming}
           fallback={<button class="card-name" onClick={open}><FolderIcon /><span>{p.folder.name}</span></button>}
         >
-          <RenameField name={p.folder.name} label="New folder name" onDone={p.onRenamed} />
+          <RenameField class="board-rename-input" name={p.folder.name} label="New folder name" maxLength={MAX_FIELD} onDone={p.onRenamed} />
         </Show>
         <span class="card-meta">{meta()}</span>
       </div>
-      <Actions name={p.folder.name} onRename={p.onRename} onDuplicate={() => void s.duplicateFolder(p.folder.id)} onDelete={p.onDelete} />
+      <Actions name={p.folder.name} onRename={p.onRename} onDuplicate={p.onDuplicate} onMove={p.onMove} onDelete={p.onDelete} />
     </li>
   );
 }
@@ -87,14 +89,11 @@ export function BoardCard(p: CardProps & { board: BoardSummary; onMove: () => vo
       </button>
       <div class="card-body">
         <Show when={p.renaming} fallback={<button class="card-name" onClick={open}><span>{p.board.name}</span></button>}>
-          <RenameField name={p.board.name} label="New board name" onDone={p.onRenamed} />
+          <RenameField class="board-rename-input" name={p.board.name} label="New board name" maxLength={MAX_FIELD} onDone={p.onRenamed} />
         </Show>
         <span class="card-meta">{p.board.elementCount} element{p.board.elementCount === 1 ? '' : 's'}</span>
       </div>
-      <Actions
-        name={p.board.name} onRename={p.onRename} onDuplicate={() => void s.duplicateBoard(p.board.id)}
-        onMove={p.onMove} onDelete={p.onDelete}
-      />
+      <Actions name={p.board.name} onRename={p.onRename} onDuplicate={p.onDuplicate} onMove={p.onMove} onDelete={p.onDelete} />
     </li>
   );
 }

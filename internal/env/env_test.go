@@ -347,7 +347,7 @@ func TestStoreRoundTrip(t *testing.T) {
 				t.Fatalf("Save: %v", err)
 			}
 
-			got := s.Get(tc.projectID)
+			got := get(t, s, tc.projectID)
 			if len(got.Environments) != tc.wantEnvCount {
 				t.Fatalf("environments: got %d, want %d", len(got.Environments), tc.wantEnvCount)
 			}
@@ -371,7 +371,7 @@ func TestStoreRoundTrip(t *testing.T) {
 
 func TestStoreGetUnknownProject(t *testing.T) {
 	isolateHome(t)
-	got := NewStore().Get("nope")
+	got := get(t, NewStore(), "nope")
 	if got.Environments == nil {
 		t.Error("Environments should be an empty slice, not nil")
 	}
@@ -392,7 +392,7 @@ func TestStoreDelete(t *testing.T) {
 	if err := s.Delete("p1"); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if len(s.Get("p1").Environments) != 0 {
+	if len(get(t, s, "p1").Environments) != 0 {
 		t.Error("environments survived Delete")
 	}
 	if err := s.Delete("missing"); err != nil {
@@ -493,11 +493,20 @@ func TestStoreNormalizesColors(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 
-	got := s.Get("p1").Environments[0]
+	got := get(t, s, "p1").Environments[0]
 	if got.BgColor != "#1f6feb" {
 		t.Errorf("BgColor: got %q, want %q", got.BgColor, "#1f6feb")
 	}
 	if got.TextColor != "#fff" {
 		t.Errorf("TextColor: got %q, want %q", got.TextColor, "#fff")
 	}
+}
+
+func get(t *testing.T, s *Store, projectID string) models.ProjectEnvs {
+	t.Helper()
+	pe, err := s.Get(projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pe
 }

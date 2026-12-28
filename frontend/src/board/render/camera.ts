@@ -1,6 +1,6 @@
 // screen = world * k + (tx, ty)
 import type { Point, Rect } from './geometry';
-import { lerp } from './geometry';
+import { lerp, overlaps } from './geometry';
 
 export interface Camera { tx: number; ty: number; k: number }
 export interface Viewport { w: number; h: number }
@@ -27,6 +27,21 @@ export function fitRect(r: Rect, v: Viewport, padding = 48, maxZoom = 1.25): Cam
   return { k, tx: v.w / 2 - (r.x + r.w / 2) * k, ty: v.h / 2 - (r.y + r.h / 2) * k };
 }
 
+/**
+ * fitRect, keeping boxes out from under a panel in the bottom-left corner (the
+ * legend): when one would land there, r is fitted into the height above it. A
+ * panel taking half the view or more is not worth shrinking everything for.
+ */
+export function fitClear(r: Rect, boxes: readonly Rect[], v: Viewport, corner: { w: number; h: number }): Camera {
+  const cam = fitRect(r, v);
+  const under = (b: Rect) => {
+    const at = worldToScreen(cam, b);
+    return at.x < corner.w && at.y + b.h * cam.k > v.h - corner.h;
+  };
+  // With less height to show it in, the margins give way too.
+  return corner.h < v.h / 2 && boxes.some(under) ? fitRect(r, { w: v.w, h: v.h - corner.h }, 16) : cam;
+}
+
 export function clampZoom(k: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number.isFinite(k) ? k : 1));
 }
@@ -40,6 +55,29 @@ export function zoomAt(c: Camera, at: Point, factor: number): Camera {
 
 export function pan(c: Camera, dx: number, dy: number): Camera {
   return { ...c, tx: c.tx + dx, ty: c.ty + dy };
+}
+
+/** The camera panned no further than it takes to show r, `margin` from the edge. */
+export function reveal(c: Camera, r: Rect, v: Viewport, margin = 24): Camera {
+  if (v.w <= 0 || v.h <= 0) return c;
+  // Screen pixels past each side; a rect wider than the view shows its start.
+  const by = (lo: number, hi: number, size: number) => Math.max(margin - lo, Math.min(0, size - margin - hi));
+  const a = worldToScreen(c, r);
+  const b = worldToScreen(c, { x: r.x + r.w, y: r.y + r.h });
+  return pan(c, by(a.x, b.x, v.w), by(a.y, b.y, v.h));
+}
+
+/**
+ * `c` if all of r is in view and clear of `covers` (panels over the canvas, in
+ * screen pixels), else moved, at the same zoom, to have r in the middle.
+ */
+export function centerOn(c: Camera, r: Rect, v: Viewport, covers: readonly Rect[] = [], margin = 24): Camera {
+  if (v.w <= 0 || v.h <= 0) return c;
+  const at = worldToScreen(c, r);
+  const drawn = { x: at.x, y: at.y, w: r.w * c.k, h: r.h * c.k };
+  const inView = drawn.x >= margin && drawn.y >= margin && drawn.x + drawn.w <= v.w - margin && drawn.y + drawn.h <= v.h - margin;
+  if (inView && !covers.some((p) => overlaps(drawn, p))) return c;
+  return pan(c, v.w / 2 - (drawn.x + drawn.w / 2), v.h / 2 - (drawn.y + drawn.h / 2));
 }
 
 /** Smoothstep easing for the drill-down tween. */

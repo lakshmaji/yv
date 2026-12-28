@@ -1,6 +1,8 @@
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
-import { incomingConnect, setIncomingConnect } from '../../store';
+import { incomingConnect } from '../../store';
+import { connectClosed } from '../../lib/incomingConnects';
 import { go } from '../../wails';
+import { takeFocus } from '../../lib/takeFocus';
 
 /**
  * The other half of the connection step: someone nearby is asking to connect,
@@ -27,10 +29,8 @@ export default function IncomingConnectModal() {
   const ready = () => !busy() && code().trim().length > 0;
 
   onMount(() => {
-    inputRef?.focus();
-
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy()) {
+      if (e.key === 'Escape' && !e.defaultPrevented && !busy()) {
         e.preventDefault();
         void decline();
       }
@@ -48,7 +48,7 @@ export default function IncomingConnectModal() {
     try {
       const res = await go.AnswerConnectRequest(cur.requestId, code().trim());
       if (res === 'ok') {
-        setIncomingConnect(null);
+        connectClosed(cur.requestId);
         return;
       }
       if (res === 'expired') {
@@ -80,7 +80,7 @@ export default function IncomingConnectModal() {
     } catch {
       // They are gone; there is nothing left to decline either way.
     }
-    setIncomingConnect(null);
+    connectClosed(cur.requestId);
   }
 
   return (
@@ -94,7 +94,7 @@ export default function IncomingConnectModal() {
         </div>
 
         <input
-          ref={inputRef}
+          ref={(el) => { inputRef = el; takeFocus(el); }}
           class="connect-code-input"
           classList={{ 'input-error': !!error() }}
           autocomplete="off"

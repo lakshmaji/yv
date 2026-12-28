@@ -7,6 +7,7 @@ import { createPersister } from '../db/persist';
 import { simulate } from '../sim/engine';
 import { functionEvaluator } from '../sim/evaluator';
 import { createBoardStore, type BoardStore } from '../store';
+import { setAppMode } from '../../store';
 import BoardWorkspace from './BoardWorkspace';
 
 let db: BoardDb;
@@ -24,10 +25,13 @@ beforeEach(async () => {
     rerunDelayMs: 1,
   });
   await store.refresh();
+  // As in the app: the board's dialogs answer only while it is showing.
+  setAppMode('board');
   render(() => <BoardWorkspace store={store} active={() => true} />);
 });
 afterEach(async () => {
   cleanup();
+  setAppMode('commands');
   vi.restoreAllMocks();
   store.dispose();
   await db.close();
@@ -145,6 +149,39 @@ describe('inside a project', () => {
     await waitFor(() => expect(trail()).toEqual(['Projects', 'Payments', 'Shop on AWS']));
   });
 
+  // Its ✕ used to turn into a Delete button that stayed armed until another
+  // row's was pressed.
+  it('the tree asks before deleting a board, and Escape only closes the question', async () => {
+    await createProject('Payments');
+    await openSampleHere();
+    store.focusTo('shop');
+    const remove = () => fireEvent.click(tree().getByRole('button', { name: 'Delete Shop on AWS' }));
+
+    remove();
+    const keep = within(screen.getByRole('dialog')).getByRole('button', { name: 'Keep it' });
+    await waitFor(() => expect(document.activeElement).toBe(keep));
+    fireEvent.keyDown(keep, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(store.focus()).toBe('shop');
+    expect(store.boards()).toHaveLength(1);
+
+    remove();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(store.boards()).toEqual([]));
+    expect(store.board()).toBeNull();
+  });
+
+  it("a board's size is right in the tree as it is edited, and on its card after", async () => {
+    await createProject('Payments');
+    await openSampleHere();
+    const size = () => tree().getByRole('button', { name: /^Shop on AWS/ }).querySelector('.board-item-meta')?.textContent;
+    expect(size()).toBe('19');
+    store.place('generic.redis');
+    expect(size()).toBe('20');
+    crumb('Payments');
+    await waitFor(() => expect(card('Shop on AWS')?.querySelector('.card-meta')?.textContent).toBe('20 elements'));
+  });
+
   it('the tree makes an empty board in the current folder', async () => {
     await createProject('Payments');
     click('New board');
@@ -170,14 +207,42 @@ describe('card actions', () => {
     expect(treeRows()).toContain(to);
   });
 
-  const copies: { name: string; card: string; want: string[] }[] = [
-    { name: 'a board', card: 'Shop on AWS', want: ['checkout', 'Shop on AWS', 'Shop on AWS (copy)'] },
-    { name: 'a folder', card: 'checkout', want: ['checkout', 'checkout (copy)', 'Shop on AWS'] },
+  // A copy is how a new version of an architecture starts, so it is named there
+  // and then rather than left as "(copy)".
+  const copies: { name: string; card: string; field: string; copy: string; want: string[] }[] = [
+    { name: 'a board', card: 'Shop on AWS', field: 'New board name', copy: 'Shop on AWS (copy)', want: ['checkout', 'Shop on AWS', 'v2'] },
+    { name: 'a folder', card: 'checkout', field: 'New folder name', copy: 'checkout (copy)', want: ['checkout', 'Shop on AWS', 'v2'] },
   ];
-  it.each(copies)('duplicates $name', async ({ card: from, want }) => {
+  it.each(copies)('duplicates $name and asks what to call the copy', async ({ card: from, field, copy, want }) => {
     await payments();
     clickCard(from, `Duplicate ${from}`);
+    const input = await screen.findByLabelText<HTMLInputElement>(field);
+    expect(input.value).toBe(copy);
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    fireEvent.input(input, { target: { value: 'v2' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect([...cards()].sort()).toEqual([...want].sort()));
+  });
+
+  // A longer name could not be exported.
+  it('every box that names a project, folder or board stops at what a board file holds', async () => {
+    const limit = (label: string) => screen.getByLabelText<HTMLInputElement>(label).maxLength;
+    const drop = (label: string) => fireEvent.keyDown(screen.getByLabelText(label), { key: 'Escape' });
+    click('Create project');
+    expect(limit('Project name')).toBe(512);
+    drop('Project name');
+    await payments();
+    click('New board');
+    expect(limit('Board name')).toBe(512);
+    drop('Board name');
+    clickCard('checkout', 'Rename checkout');
+    expect(limit('New folder name')).toBe(512);
+    drop('New folder name');
+    clickCard('Shop on AWS', 'Rename Shop on AWS');
+    expect(limit('New board name')).toBe(512);
+    drop('New board name');
+    fireEvent.click(tree().getByRole('button', { name: 'Rename Shop on AWS' }));
+    expect(limit('New board name')).toBe(512);
   });
 
   it('moves a board into another folder', async () => {
@@ -188,6 +253,30 @@ describe('card actions', () => {
     await waitFor(() => expect(cards()).toEqual(['checkout']));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(card('checkout').querySelector('.card-meta')?.textContent).toBe('1 board');
+  });
+
+  // A whole architecture's next version: a copy of its project, kept inside it.
+  it('keeps a duplicated project as a folder of the original, and lets it out again', async () => {
+    await payments();
+    crumb('Projects');
+    await waitFor(() => expect(cards()).toEqual(['Payments']));
+    clickCard('Payments', 'Duplicate Payments');
+    const input = await screen.findByLabelText<HTMLInputElement>('New folder name');
+    fireEvent.input(input, { target: { value: 'v2' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(cards()).toEqual(['Payments', 'v2']));
+
+    clickCard('v2', 'Move v2');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Payments' }));
+    await waitFor(() => expect(cards()).toEqual(['Payments']));
+    fireEvent.click(within(card('Payments')).getByRole('button', { name: 'Open Payments' }));
+    await waitFor(() => expect(cards()).toEqual(['checkout', 'v2', 'Shop on AWS']));
+
+    clickCard('v2', 'Move v2');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Projects (as its own project)' }));
+    await waitFor(() => expect(cards()).toEqual(['checkout', 'Shop on AWS']));
+    crumb('Projects');
+    await waitFor(() => expect(cards()).toEqual(['Payments', 'v2']));
   });
 
   const deletes: { name: string; card: string; says: string; left: string[] }[] = [

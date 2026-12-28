@@ -1,6 +1,8 @@
 // Board keyboard shortcuts as a pure function of the store and the event, so
 // every binding is testable without a DOM to dispatch into.
+import { dialogShowing } from '../../lib/dialogs';
 import type { BoardStore } from '../store';
+import type { PanelControl } from './panels';
 
 function isTyping(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -15,11 +17,12 @@ function spaceActivates(t: EventTarget | null) {
 }
 
 /** Board keyboard shortcuts, active only while the Board tab is showing. */
-export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
-  if (isTyping(e.target)) return false;
-  // A dialog owns the keyboard: Escape closes it rather than leaving a level,
-  // and ⌘Z must not undo an edit on the board hidden behind it.
-  if (typeof document !== 'undefined' && document.querySelector('.modal-overlay')) return false;
+export function boardKeydown(s: BoardStore, e: KeyboardEvent, panels?: PanelControl): boolean {
+  // Taken already, by a dialog that has closed itself on it, say.
+  if (e.defaultPrevented || isTyping(e.target)) return false;
+  // A dialog or the search owns the keyboard: Escape closes it rather than
+  // leaving a level, and ⌘Z or Delete must not change the board behind it.
+  if (typeof document !== 'undefined' && (dialogShowing('board') || document.getElementById('spotlight-overlay'))) return false;
   const mod = e.metaKey || e.ctrlKey;
   const hasTrace = !!s.trace();
   if (mod && e.key.toLowerCase() === 'z') {
@@ -29,6 +32,13 @@ export function boardKeydown(s: BoardStore, e: KeyboardEvent): boolean {
   }
   if (mod && e.key.toLowerCase() === 'y') {
     s.redo();
+    return true;
+  }
+  // ⌘B folds the boards and components, as it does the runner's sidebar. With
+  // no board open they are the way in, and stay.
+  if (mod && e.key.toLowerCase() === 'b') {
+    if (!s.board() || !panels) return false;
+    panels.toggle('left');
     return true;
   }
   if (mod) return false;

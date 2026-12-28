@@ -65,6 +65,19 @@ describe('the colour panel', () => {
     expect(panel()).toBeNull();
   });
 
+  // Open, it hides part of a narrow canvas.
+  it('folds to its header, and stays folded for arrows too', () => {
+    const radios = () => panel()!.querySelectorAll('[role="radio"]').length;
+    select(boxes().first);
+    fireEvent.click(screen.getByRole('button', { name: 'Style ▾' }));
+    expect(radios()).toBe(0);
+    store.setSelection({ kind: 'relation', id: store.board()!.relations[0].id });
+    expect(panel()!.getAttribute('aria-label')).toBe('Arrow style');
+    expect(radios()).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Style ▸' }));
+    expect(radios()).toBeGreaterThan(0);
+  });
+
   const swatches: { row: 'Background' | 'Stroke'; color: string; key: 'fill' | 'stroke'; css: string }[] = [
     { row: 'Background', color: '#a5d8ff', key: 'fill', css: '--node-fill' },
     { row: 'Stroke', color: '#e03131', key: 'stroke', css: '--node-stroke' },
@@ -79,6 +92,17 @@ describe('the colour panel', () => {
     if (twin) expect(card(twin).style.getPropertyValue(css)).toBe('');
     store.undo();
     expect(el(first)[key]).toBeUndefined();
+  });
+
+  // A step that changes nothing made Undo seem broken, and dropped the redo.
+  it('clicking the swatch already chosen is no undo step', () => {
+    const { first } = boxes();
+    select(first);
+    fireEvent.click(screen.getByRole('radio', { name: 'Stroke: #e03131' }));
+    store.undo();
+    fireEvent.click(screen.getByRole('radio', { name: 'Stroke: default' }));
+    store.redo();
+    expect(el(first).stroke).toBe('#e03131');
   });
 
   it("the toolbar's 'Use fill colour' fills every component, never a container, and undoes", () => {

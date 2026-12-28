@@ -75,6 +75,11 @@ export interface DinoSpot {
 
 export interface Dino {
   name: string;
+  /**
+   * Which of a herd's names this animal is, 0 for a lone one. Names can repeat,
+   * so this, not the name, says whose dinosaur was clicked.
+   */
+  index: number;
   species: DinoSpecies;
   /** Ground contact point: the feet, in the caller's coordinate space. */
   x: number;
@@ -351,7 +356,7 @@ export function randomDino(name: string, opts: DinoOptions = {}): Dino | null {
     };
     if (allow && !allow(p)) continue;
     return {
-      name, species: kind, x: p.x, y: p.y, size, facing,
+      name, index: 0, species: kind, x: p.x, y: p.y, size, facing,
       paletteIndex, colors: colorsAt(paletteIndex), spots, phase,
     };
   }
@@ -393,6 +398,7 @@ export function randomDinos(
       },
     });
     if (!dino) return;
+    dino.index = i;
 
     // Each animal picks its own palette from its name, so a herd can easily end
     // up with two of the same colour — which defeats the point of naming them.

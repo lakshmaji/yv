@@ -1,12 +1,51 @@
 // Where a component dragged from the palette lands, as the store wants it:
 // a world point turned into the level it goes on and its place there.
+import type { BoardElement } from '../../types';
 import { levelPoint, type OpenLayout } from './expand';
-import { contains, type Point } from './geometry';
+import { contains, overlaps, type Point, type Rect } from './geometry';
+import { layoutLevel } from './layout';
 import { FRAME } from './nested';
 import type { Scene } from './scene';
 
 /** A new card's size: a drop puts its middle under the pointer. */
 export const CARD = { w: 200, h: 96 } as const;
+
+/** Room left between a card added by click and its neighbours: enough for an
+ *  arrow and its label. */
+const GAP = 48;
+/** How many cards out from the middle to look before giving up. */
+const REACH = 6;
+
+/**
+ * Where a new box of `size` goes: at `want`, or on the nearest spot of a grid
+ * of such boxes round it that no drawn box covers. A spot wholly inside
+ * `within`, the part of the board in view, wins over a nearer one outside it.
+ */
+export function openSpot(
+  want: Point, taken: readonly Rect[], within?: Rect, size: { w: number; h: number } = CARD,
+): Point {
+  const cells: { at: Point; far: number; down: number; right: number }[] = [];
+  for (let i = -REACH; i <= REACH; i++) {
+    for (let j = -REACH; j <= REACH; j++) {
+      const dx = i * (size.w + GAP);
+      const dy = j * (size.h + GAP);
+      cells.push({ at: { x: want.x + dx, y: want.y + dy }, far: Math.hypot(dx, dy), down: dy, right: dx });
+    }
+  }
+  // Nearest first; of two as near, the one below, then the one to the right.
+  cells.sort((a, b) => a.far - b.far || b.down - a.down || b.right - a.right);
+  const free = cells.filter(({ at }) => !taken.some((r) => overlaps({ x: at.x, y: at.y, w: size.w, h: size.h }, r)));
+  const seen = within && (({ at }: { at: Point }) =>
+    at.x >= within.x && at.y >= within.y && at.x + size.w <= within.x + within.w && at.y + size.h <= within.y + within.h);
+  return ((seen && free.find(seen)) || free[0])?.at ?? want;
+}
+
+/** Where a copy of box `id` goes: the nearest spot to it on its level that no box covers. */
+export function copySpot(level: readonly BoardElement[], id: string): Point {
+  const drawn = layoutLevel(level);
+  const from = drawn.get(id)!;
+  return openSpot({ x: from.x, y: from.y }, [...drawn.values()], undefined, from);
+}
 
 /**
  * Where a drag from the palette was released, as the new card's top-left.

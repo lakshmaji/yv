@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	goruntime "runtime"
 
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
@@ -28,6 +29,15 @@ const updateMenuEvent = "open-update"
 // when the user wants to look rather than be told.
 const scanMenuEvent = "open-scan"
 
+// dashboardAccelerator is ⌘D on macOS. Elsewhere Ctrl+D is "end of input" in a
+// terminal, and a menu takes its key before the window sees it.
+func dashboardAccelerator(goos string) *keys.Accelerator {
+	if goos == "darwin" {
+		return keys.CmdOrCtrl("d")
+	}
+	return keys.Combo("d", keys.CmdOrCtrlKey, keys.ShiftKey)
+}
+
 // appMenu builds the macOS menu bar. It reconstructs the standard App / Edit /
 // Window menus (which Wails provides automatically when no menu is set) and adds
 // custom "View" and "Help" menus.
@@ -42,7 +52,7 @@ func appMenu(ctx func() context.Context) *menu.Menu {
 	m.Append(menu.AppMenu())
 
 	view := menu.NewMenu()
-	view.Append(menu.Text("Dashboard", keys.CmdOrCtrl("d"), func(_ *menu.CallbackData) {
+	view.Append(menu.Text("Dashboard", dashboardAccelerator(goruntime.GOOS), func(_ *menu.CallbackData) {
 		wailsRuntime.EventsEmit(ctx(), "open-dashboard")
 	}))
 	view.Append(menu.Separator())

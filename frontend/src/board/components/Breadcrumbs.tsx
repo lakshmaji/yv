@@ -33,7 +33,8 @@ export default function Breadcrumbs() {
             <>
               <button class="crumb" onClick={() => s.setView('levels')} title="Back to levels (Esc)">{s.board()?.name}</button>
               <span class="crumb-sep">›</span>
-              <span class="crumb current">Bird's-eye · every level</span>
+              {/* Kept short: the names before it are what a narrow header cuts. */}
+              <span class="crumb current" title="Every level at once">Bird's-eye</span>
             </>
           }
         >

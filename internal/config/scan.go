@@ -2,8 +2,6 @@ package config
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"os"
@@ -31,11 +29,12 @@ const (
 // them, tight enough that a malformed one cannot exhaust memory or produce a
 // list nobody can scroll.
 const (
-	maxCommandsPerProject = 500
-	maxGroupsPerProject   = 50
-	maxLabelLen           = 200
-	maxCommandLen         = 8 << 10
-	maxDescriptionLen     = 20_000
+	maxCommandsPerProject  = 500
+	maxGroupsPerProject    = 50
+	maxShortcutsPerProject = 100
+	maxLabelLen            = 200
+	maxCommandLen          = 8 << 10
+	maxDescriptionLen      = 20_000
 )
 
 // validID is what a project id may contain. The id becomes a map key and part
@@ -96,7 +95,9 @@ func (s *Store) ScanForConfigs(ctx context.Context, root string) models.ScanResu
 	// Existing ids decide whether a hit adds a project or replaces one. Read
 	// once: re-reading per hit would be 18 loads of the same file.
 	existing := map[string]int{}
-	for _, p := range loadProjects() {
+	// An unreadable file shows every hit as new; importing one reports why.
+	projects, _ := loadProjects()
+	for _, p := range projects {
 		existing[p.ID] = len(p.Commands)
 	}
 	// Recorded hashes answer "has this actually changed since I last looked",
@@ -105,8 +106,11 @@ func (s *Store) ScanForConfigs(ctx context.Context, root string) models.ScanResu
 	seen := loadSeen()
 
 	rootDepth := strings.Count(filepath.Clean(root), string(os.PathSeparator))
+	// WalkDir does not follow a root that is a link. A trailing separator names
+	// the folder it points to, and what is found stays spelled as chosen.
+	top := strings.TrimSuffix(filepath.Clean(root), string(os.PathSeparator)) + string(os.PathSeparator)
 
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(top, func(path string, d fs.DirEntry, err error) error {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
@@ -127,7 +131,7 @@ func (s *Store) ScanForConfigs(ctx context.Context, root string) models.ScanResu
 
 		if d.IsDir() {
 			// The root itself is exempt, so scanning a dot-prefixed folder works.
-			if path != root && skipDir(d.Name()) {
+			if path != top && skipDir(d.Name()) {
 				return fs.SkipDir
 			}
 			if strings.Count(filepath.Clean(path), string(os.PathSeparator))-rootDepth > maxScanDepth {
@@ -144,7 +148,7 @@ func (s *Store) ScanForConfigs(ctx context.Context, root string) models.ScanResu
 			return fs.SkipAll
 		}
 
-		res.Hits = append(res.Hits, readHit(path, d, existing, seen))
+		res.Hits = append(res.Hits, readHit(path, existing, seen))
 		return nil
 	})
 
@@ -160,54 +164,6 @@ func (s *Store) ScanForConfigs(ctx context.Context, root string) models.ScanResu
 	return res
 }
 
-// readHit reads and validates one config file. It never returns an error: a
-// file that cannot be used becomes a hit carrying the reason, so the dialog can
-// show it greyed out rather than leaving a gap the user cannot account for.
-func readHit(path string, d fs.DirEntry, existing map[string]int, seen map[string]string) models.ScanHit {
-	hit := models.ScanHit{Path: path, Dir: filepath.Dir(path)}
-
-	// Checked before opening, so an enormous file costs no read.
-	if info, err := d.Info(); err == nil && info.Size() > maxYAMLSize {
-		hit.Error = fmt.Sprintf("file is %d KB, larger than the %d KB limit", info.Size()/1024, maxYAMLSize/1024)
-		// Stood in for the content hash, which cannot be computed without the
-		// read this branch exists to avoid. Without one the file could never be
-		// marked as answered and would be re-offered on every scan forever;
-		// keying on the size means it comes back if it is ever rewritten.
-		hit.Hash = fmt.Sprintf("oversize-%d", info.Size())
-		hit.Unchanged = seen[path] == hit.Hash
-		return hit
-	}
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		hit.Error = "cannot read: " + err.Error()
-		return hit
-	}
-	sum := sha256.Sum256(data)
-	hit.Hash = hex.EncodeToString(sum[:])
-	hit.Unchanged = seen[path] == hit.Hash
-
-	p, err := unmarshalOneProject(data)
-	if err != nil {
-		hit.Error = "cannot parse: " + err.Error()
-		return hit
-	}
-
-	dropped, err := validateScanned(&p, hit.Dir)
-	if err != nil {
-		hit.Error = err.Error()
-		return hit
-	}
-
-	hit.Project = p
-	hit.Dropped = dropped
-	if n, ok := existing[p.ID]; ok {
-		hit.Exists = true
-		hit.ExistingCommands = n
-	}
-	return hit
-}
-
 // validateScanned checks a parsed config and fills in what it may omit,
 // returning the number of unusable commands dropped.
 //
@@ -217,7 +173,7 @@ func readHit(path string, d fs.DirEntry, existing map[string]int, seen map[strin
 func validateScanned(p *models.Project, dir string) (int, error) {
 	p.ID = strings.TrimSpace(p.ID)
 	if p.ID == "" {
-		return 0, fmt.Errorf("no id — a config needs a stable id so it can be matched to a project")
+		return 0, errNoID
 	}
 	if !validID.MatchString(p.ID) {
 		return 0, fmt.Errorf("id %q must be 1-64 characters of letters, digits, dot, dash or underscore", p.ID)
@@ -232,12 +188,27 @@ func validateScanned(p *models.Project, dir string) (int, error) {
 	if p.WorkingDir = strings.TrimSpace(p.WorkingDir); p.WorkingDir == "" {
 		p.WorkingDir = dir
 	}
+	p.LabelBgColor, p.LabelTxColor = strings.TrimSpace(p.LabelBgColor), strings.TrimSpace(p.LabelTxColor)
+	if err := checkLabelColors(*p); err != nil {
+		return 0, err
+	}
 
 	if len(p.Commands) > maxCommandsPerProject {
 		return 0, fmt.Errorf("%d commands, more than the %d allowed", len(p.Commands), maxCommandsPerProject)
 	}
 	if len(p.Groups) > maxGroupsPerProject {
 		return 0, fmt.Errorf("%d groups, more than the %d allowed", len(p.Groups), maxGroupsPerProject)
+	}
+	if len(p.Shortcuts) > maxShortcutsPerProject {
+		return 0, fmt.Errorf("%d shortcuts, more than the %d allowed", len(p.Shortcuts), maxShortcutsPerProject)
+	}
+	if err := checkShortcuts(p.Shortcuts); err != nil {
+		return 0, err
+	}
+	for _, s := range p.Shortcuts {
+		if strings.TrimSpace(s.Name) == "" {
+			return 0, fmt.Errorf("shortcut %q has no name", s.ID)
+		}
 	}
 
 	kept := make([]models.CommandConfig, 0, len(p.Commands))
@@ -255,17 +226,15 @@ func validateScanned(p *models.Project, dir string) (int, error) {
 		if seen[c.ID] {
 			return 0, fmt.Errorf("duplicate command id %q", c.ID)
 		}
-		if len(c.Label) > maxLabelLen {
+		// The doc promises characters for the label and the description, so
+		// those count runes; for the command it promises 8 KB.
+		if utf8.RuneCountInString(c.Label) > maxLabelLen {
 			return 0, fmt.Errorf("command %q has a label longer than %d characters", c.ID, maxLabelLen)
 		}
 		if len(c.Command) > maxCommandLen {
-			return 0, fmt.Errorf("command %q is longer than %d characters", c.ID, maxCommandLen)
+			return 0, fmt.Errorf("command %q is longer than %d KB", c.ID, maxCommandLen>>10)
 		}
 		c.Description = strings.TrimSpace(c.Description)
-		// Runes, not bytes: the doc promises 20,000 characters, and label/command
-		// are byte-bounded because their docs promise a byte size (200 chars of
-		// mostly-ASCII label text, "Max 8 KB" for command) — description is
-		// free-text prose, where non-ASCII content is the expected case.
 		if utf8.RuneCountInString(c.Description) > maxDescriptionLen {
 			return 0, fmt.Errorf("command %q has a description longer than %d characters", c.ID, maxDescriptionLen)
 		}
@@ -273,6 +242,10 @@ func validateScanned(p *models.Project, dir string) (int, error) {
 		kept = append(kept, c)
 	}
 	p.Commands = kept
+	if err := checkShownAsRun(*p); err != nil {
+		return dropped, err
+	}
+	resolvePaths(p, dir)
 
 	if len(p.Commands) == 0 {
 		return dropped, fmt.Errorf("no usable commands")
@@ -305,7 +278,10 @@ func (s *Store) ApplyScanned(paths []string) (string, error) {
 		return "", err
 	}
 
-	projects := loadProjects()
+	projects, err := loadProjects()
+	if err != nil {
+		return "", err
+	}
 	index := make(map[string]int, len(projects))
 	for i, p := range projects {
 		index[p.ID] = i
@@ -355,30 +331,6 @@ func (s *Store) ApplyScanned(paths []string) (string, error) {
 	return importSummary(added, replaced, failed), nil
 }
 
-// readProjectFile reads and validates one config file from disk.
-func readProjectFile(path string) (models.Project, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return models.Project{}, err
-	}
-	if info.Size() > maxYAMLSize {
-		return models.Project{}, fmt.Errorf("file is larger than the %d KB limit", maxYAMLSize/1024)
-	}
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return models.Project{}, err
-	}
-	p, err := unmarshalOneProject(data)
-	if err != nil {
-		return models.Project{}, fmt.Errorf("cannot parse: %w", err)
-	}
-	if _, err := validateScanned(&p, filepath.Dir(path)); err != nil {
-		return models.Project{}, err
-	}
-	return p, nil
-}
-
 func importSummary(added, replaced int, failed []string) string {
 	var parts []string
 	if added > 0 {
@@ -387,10 +339,11 @@ func importSummary(added, replaced int, failed []string) string {
 	if replaced > 0 {
 		parts = append(parts, fmt.Sprintf("replaced %d", replaced))
 	}
-	if len(parts) == 0 {
-		parts = append(parts, "imported nothing")
-	}
 	msg := "Imported: " + strings.Join(parts, ", ")
+	if len(parts) == 0 {
+		msg = "Imported nothing"
+	}
+	// The scan dialog looks for " failed: " to know it must say this.
 	if len(failed) > 0 {
 		msg += fmt.Sprintf(" — %d failed: %s", len(failed), strings.Join(failed, "; "))
 	}

@@ -1,6 +1,8 @@
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { sharePeer, pinAccepted, resetShareState } from '../../store';
 import { go } from '../../wails';
+import { onDialogKey } from '../../lib/dialogs';
+import { takeFocus } from '../../lib/takeFocus';
 
 /**
  * Step one of sharing: prove to the other device that a person here is asking.
@@ -24,21 +26,19 @@ export default function PeerConnectModal() {
   // Set once the component is torn down, so a connect call that returns after
   // the user has cancelled does not push them into the transfer dialog.
   let dead = false;
+  // The code of the request still waiting for an answer, to withdraw it.
+  let asking = '';
 
-  onMount(() => {
-    void begin();
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        resetShareState();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => {
-      dead = true;
-      window.removeEventListener('keydown', onKey);
-    });
+  onMount(() => void begin());
+  onCleanup(() => {
+    dead = true;
+    if (asking) void go.CancelConnect(asking);
+  });
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    resetShareState();
   });
 
   async function begin(): Promise<void> {
@@ -59,7 +59,9 @@ export default function PeerConnectModal() {
       setWaiting(true);
 
       // Blocks until they type it, decline, or run out of time.
+      asking = fresh;
       const res = await go.ConnectToPeer(target.id, fresh);
+      asking = '';
       if (dead) return;
 
       if (res.startsWith('error:')) {
@@ -79,8 +81,8 @@ export default function PeerConnectModal() {
   }
 
   return (
-    <div class="modal-overlay" onClick={onOverlayClick}>
-      <div class="modal-box share-modal connect-modal">
+    <div class="modal-overlay" ref={overlay} onClick={onOverlayClick}>
+      <div class="modal-box share-modal connect-modal" tabindex="-1" ref={takeFocus}>
         <div class="modal-title">Connect to {peer()?.name}</div>
 
         <div class="share-hint">

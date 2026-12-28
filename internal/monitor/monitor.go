@@ -3,9 +3,6 @@ package monitor
 import (
 	"context"
 	"os"
-	"os/exec"
-	"strconv"
-	"strings"
 	"time"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -23,6 +20,7 @@ type Sink interface {
 type Monitor struct {
 	runner *runner.Runner
 	sink   Sink
+	procs  sampler
 }
 
 func NewMonitor(r *runner.Runner, sink Sink) *Monitor {
@@ -32,7 +30,7 @@ func NewMonitor(r *runner.Runner, sink Sink) *Monitor {
 // Start begins the 3-second resource polling loop. It exits cleanly when ctx is cancelled.
 //
 // The sink is fed from this loop only, and only when the poll succeeded — a
-// failed ps must not be recorded as a genuine zero-RSS sample. It runs
+// failed reading must not be recorded as a genuine zero-RSS sample. It runs
 // synchronously: on the common path it is a mutex-guarded map update, and once
 // a minute it is a single buffered append, which keeps the shutdown flush
 // trivially correct.
@@ -66,24 +64,18 @@ func (m *Monitor) GetResourceStats() models.ResourceStats {
 	return stats
 }
 
-// collectStats returns a snapshot and whether the ps call succeeded.
+// collectStats returns a snapshot and whether the processes could be read.
 func (m *Monitor) collectStats() (models.ResourceStats, bool) {
 	appPid := os.Getpid()
 
 	entries := m.runner.GetProcessSnapshot()
 
-	pids := make([]string, 0, len(entries)+1)
-	pids = append(pids, strconv.Itoa(appPid))
-	for _, e := range entries {
-		pids = append(pids, strconv.Itoa(e.PID))
-	}
-
-	out, err := exec.Command("ps", "-o", "pid=,rss=,pcpu=", "-p", strings.Join(pids, ",")).Output()
+	// Every process, to add up each command's group: the work is often done by
+	// children of the shell, such as npm's node or a Gradle build's java.
+	parsed, err := m.procs.processes()
 	if err != nil {
 		return models.ResourceStats{}, false
 	}
-
-	parsed := parsePsOutput(string(out))
 
 	stats := models.ResourceStats{}
 	if row, ok := parsed[appPid]; ok {
@@ -91,9 +83,12 @@ func (m *Monitor) collectStats() (models.ResourceStats, bool) {
 		stats.AppCPU = row.cpu
 	}
 
+	groups := byGroup(parsed)
 	for _, e := range entries {
-		row := parsed[e.PID]
+		// Each command leads its own session, so its group has its PID.
+		row := groups[e.PID]
 		cmdStats := models.ProcessStats{
+			Key:       e.Key,
 			CmdID:     e.CmdID,
 			Label:     e.Label,
 			ProjectID: e.ProjectID,
@@ -110,26 +105,20 @@ func (m *Monitor) collectStats() (models.ResourceStats, bool) {
 }
 
 type psRow struct {
-	rss int64
-	cpu float64
+	pgid int
+	rss  int64
+	cpu  float64
 }
 
-// parsePsOutput parses the output of `ps -o pid=,rss=,pcpu=` into a pid→stats map.
-// Extracted as a pure function so it can be unit-tested without shelling out.
-func parsePsOutput(out string) map[int]psRow {
-	result := make(map[int]psRow)
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 3 {
-			continue
-		}
-		pid, err := strconv.Atoi(fields[0])
-		if err != nil {
-			continue
-		}
-		rssKB, _ := strconv.ParseInt(fields[1], 10, 64)
-		cpu, _ := strconv.ParseFloat(fields[2], 64)
-		result[pid] = psRow{rss: rssKB * 1024, cpu: cpu}
+// byGroup adds up the usage of each process group.
+func byGroup(rows map[int]psRow) map[int]psRow {
+	groups := make(map[int]psRow)
+	for _, row := range rows {
+		g := groups[row.pgid]
+		g.pgid = row.pgid
+		g.rss += row.rss
+		g.cpu += row.cpu
+		groups[row.pgid] = g
 	}
-	return result
+	return groups
 }

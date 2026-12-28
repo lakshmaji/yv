@@ -35,6 +35,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"yv/internal/appendlog"
 	"yv/internal/models"
 )
 
@@ -43,6 +44,9 @@ const (
 	sampleKind = "samples"
 	runKind    = "runs"
 )
+
+// bucketKey names one command: command ids are only unique within their project.
+type bucketKey struct{ project, cmd string }
 
 // acc accumulates one command's samples within the current minute.
 type acc struct {
@@ -61,8 +65,8 @@ type Store struct {
 	mu      sync.Mutex
 	enabled atomic.Bool
 
-	buckets map[string]*acc // current minute only, keyed by cmdID
-	minute  int64           // unix seconds of the minute being accumulated
+	buckets map[bucketKey]*acc // current minute only
+	minute  int64              // unix seconds of the minute being accumulated
 
 	day        string
 	sampleFile *os.File
@@ -80,21 +84,23 @@ func NewStore(retentionDays func() int) *Store {
 		retentionDays = func() int { return 365 }
 	}
 	return &Store{
-		buckets:       make(map[string]*acc),
+		buckets:       make(map[bucketKey]*acc),
 		retentionDays: retentionDays,
 	}
 }
 
 // SetEnabled turns collection on or off. Disabling discards the
 // partially-accumulated minute without writing it and closes the day files, so
-// once this returns nothing further reaches the disk.
+// once this returns nothing further reaches the disk. Setting what is already
+// set changes nothing: every settings save does.
 func (s *Store) SetEnabled(on bool) {
-	s.enabled.Store(on)
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.buckets = make(map[string]*acc)
+	if s.enabled.Swap(on) == on {
+		return
+	}
+	s.buckets = make(map[bucketKey]*acc)
 	s.minute = 0
 	if !on {
 		s.closeFilesLocked()
@@ -141,10 +147,11 @@ func (s *Store) foldLocked(cmdID string, meta models.CmdMeta, rss int64, cpu flo
 	if cmdID == "" {
 		return
 	}
-	a, ok := s.buckets[cmdID]
+	key := bucketKey{project: meta.ProjectID, cmd: cmdID}
+	a, ok := s.buckets[key]
 	if !ok {
 		a = &acc{}
-		s.buckets[cmdID] = a
+		s.buckets[key] = a
 	}
 	// The last tick's metadata wins; it does not change within a run, but a
 	// later tick may have richer attribution than the first.
@@ -208,23 +215,23 @@ func (s *Store) Close() error {
 // Callers must hold s.mu.
 func (s *Store) flushLocked(now time.Time) error {
 	if len(s.buckets) == 0 || s.minute == 0 {
-		s.buckets = make(map[string]*acc)
+		s.buckets = make(map[bucketKey]*acc)
 		return nil
 	}
 
 	f, err := s.fileLocked(sampleKind, time.Unix(s.minute, 0))
 	if err != nil {
-		s.buckets = make(map[string]*acc)
+		s.buckets = make(map[bucketKey]*acc)
 		return err
 	}
 
-	for cmdID, a := range s.buckets {
+	for key, a := range s.buckets {
 		if a.n == 0 {
 			continue
 		}
 		writeLine(f, models.SampleRecord{
 			T:       s.minute,
-			CmdID:   cmdID,
+			CmdID:   key.cmd,
 			Label:   a.meta.Label,
 			Project: a.meta.ProjectID,
 			Group:   a.meta.Group,
@@ -236,7 +243,7 @@ func (s *Store) flushLocked(now time.Time) error {
 		})
 	}
 
-	s.buckets = make(map[string]*acc)
+	s.buckets = make(map[bucketKey]*acc)
 	s.maybePruneLocked(now)
 	return nil
 }
@@ -263,7 +270,7 @@ func (s *Store) fileLocked(kind string, when time.Time) (*os.File, error) {
 		return nil, err
 	}
 	path := filepath.Join(dir, fmt.Sprintf("%s-%s.jsonl", kind, day))
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	f, err := appendlog.Open(path, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +349,7 @@ func (s *Store) Prune(now time.Time) error {
 // left in place and usable.
 func (s *Store) Clear() error {
 	s.mu.Lock()
-	s.buckets = make(map[string]*acc)
+	s.buckets = make(map[bucketKey]*acc)
 	s.minute = 0
 	s.closeFilesLocked()
 	s.mu.Unlock()
@@ -472,7 +479,7 @@ func (s *Store) Query(req models.MetricsQuery) models.MetricsResult {
 	}
 	records = append(records, s.pendingSamples()...)
 
-	series := Fold(records, q, q.Resolution)
+	series := Fold(records, q, q.Resolution, time.Local)
 	kept, omitted := TopSeries(series, q.MaxSeries)
 	res.Series = kept
 	res.SeriesOmitted = omitted
@@ -489,13 +496,13 @@ func (s *Store) pendingSamples() []models.SampleRecord {
 		return nil
 	}
 	out := make([]models.SampleRecord, 0, len(s.buckets))
-	for cmdID, a := range s.buckets {
+	for key, a := range s.buckets {
 		if a.n == 0 {
 			continue
 		}
 		out = append(out, models.SampleRecord{
 			T:       s.minute,
-			CmdID:   cmdID,
+			CmdID:   key.cmd,
 			Label:   a.meta.Label,
 			Project: a.meta.ProjectID,
 			Group:   a.meta.Group,
@@ -535,7 +542,7 @@ func (s *Store) UsageFrequency(req models.MetricsQuery) models.FrequencyResult {
 		return res
 	}
 
-	series := FoldRunFrequency(records, q, q.Resolution)
+	series := FoldRunFrequency(records, q, q.Resolution, time.Local)
 	kept, omitted := TopFrequencySeries(series, q.MaxSeries)
 	res.Series = kept
 	res.SeriesOmitted = omitted
@@ -555,7 +562,9 @@ func (s *Store) ActivityHeatmap(days int) models.ActivityHeatmap {
 		days = retention
 	}
 
-	from := now.AddDate(0, 0, -(days - 1)).Unix()
+	// From that day's midnight: the grid counts whole days.
+	y, m, d := now.AddDate(0, 0, -(days - 1)).Date()
+	from := time.Date(y, m, d, 0, 0, 0, 0, time.Local).Unix()
 	records, err := s.readRuns(from, now.Unix()+1)
 	if err != nil {
 		out := foldRuns(nil, days, now, time.Local)

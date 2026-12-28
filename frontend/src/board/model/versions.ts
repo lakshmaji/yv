@@ -6,14 +6,13 @@
 import type { Board, BoardElement, BoardRelation, ComponentVersion, Transform, VersionedComponent, Workflow } from '../../types';
 import { must } from './editError';
 import { buildHierarchy, subtreeIds } from './hierarchy';
+import { MAX_FIELD } from './limits';
 import type { Scope } from './scope';
 
 /** What a box's only version is called. */
 export const FIRST_VERSION = 'version 1';
 /** Matches board.MaxVersions in Go. */
 export const MAX_VERSIONS = 20;
-/** Matches board.MaxTextLen in Go, which counts bytes. */
-const MAX_NAME_BYTES = 512;
 /** Match board.Max* in Go, which counts what stored versions hold too. */
 const MAX_ELEMENTS = 2000;
 const MAX_RELATIONS = 5000;
@@ -169,7 +168,7 @@ export function newVersion(b: Board, id: string): Board {
 }
 
 /** A board over one of these limits could no longer be exported. */
-function checkTotals(b: Board) {
+export function checkTotals(b: Board) {
   const { relations, workflows } = everyLink(b);
   const totals: [string, number, number][] = [
     ['elements', everyElement(b.elements).length, MAX_ELEMENTS],
@@ -198,7 +197,8 @@ export function renameVersion(b: Board, id: string, name: string): Board {
   const current = versionName(e);
   const next = name.trim();
   must(next, 'a version needs a name');
-  must(new TextEncoder().encode(next).length <= MAX_NAME_BYTES, 'that version name is too long');
+  // In characters, as Go counts them, not UTF-16 units.
+  must([...next].length <= MAX_FIELD, 'that version name is too long');
   must(next === current || !versionNames(e).includes(next), `${e.name} already has a version called ${next}`);
   return replace(b, compact<BoardElement>({
     ...e,

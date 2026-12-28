@@ -5,7 +5,7 @@
 // Changing a component changes what the next placed box gets. Boxes already
 // on a board keep the transforms they were given — they were copied, so the
 // board file says everything it does.
-import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import type { C4Level, CustomComponent, Transform } from '../../types';
 import { customComponents, defaultBadge, slugFor } from '../catalog/custom';
 import { COMPONENT_KINDS } from '../catalog/types';
@@ -13,6 +13,12 @@ import { newId } from '../model/ids';
 import { useBoard } from './context';
 import { TransformList } from './TransformEditor';
 import DesignEditor from './DesignEditor';
+import NumberInput from './NumberInput';
+import DiscardConfirm from '../../components/modals/DiscardConfirm';
+import { isTop, onDialogKey } from '../../lib/dialogs';
+import { createDiscardGuard } from '../../lib/discardGuard';
+import { takeFocus } from '../../lib/takeFocus';
+import { appMode } from '../../store';
 import type { Design } from '../design/doc';
 import { designDataUrl } from '../design/svg';
 
@@ -40,17 +46,20 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
   const categories = () =>
     [...new Set(customComponents().map((x) => x.category).filter((x): x is string => !!x))].sort();
 
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // The drawing dialog on top of this one owns the keyboard while it is open.
-      if (drawing()) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        p.onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => window.removeEventListener('keydown', onKey));
+  const form = () => JSON.stringify([c(), protocols()]);
+  const loaded = form();
+  let overlay: HTMLDivElement | undefined;
+  // Hidden behind the Commands tab, or under the drawing or another dialog, it
+  // is not what Escape is for.
+  const guard = createDiscardGuard(() => appMode() === 'board' && !drawing() && isTop(overlay), () => form() !== loaded);
+  const close = () => {
+    if (guard.mayClose()) p.onClose();
+  };
+
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    close();
   });
 
   const pickIcon = async () => {
@@ -101,8 +110,9 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
   return (
     <div
       class="modal-overlay"
+      ref={overlay}
       onClick={(e) => {
-        if (e.target === e.currentTarget) p.onClose();
+        if (e.target === e.currentTarget) close();
       }}
     >
       <div class="modal-box component-editor" role="dialog" aria-label={isNew ? 'New component' : `Edit ${p.initial.label}`}>
@@ -136,7 +146,7 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
           <div class="ce-fields">
             <label class="field">
               <span class="field-label">Name</span>
-              <input maxLength={64} value={c().label} placeholder="Billing API" onInput={(e) => patch({ label: e.currentTarget.value })} />
+              <input ref={takeFocus} maxLength={64} value={c().label} placeholder="Billing API" onInput={(e) => patch({ label: e.currentTarget.value })} />
             </label>
             <div class="ce-row">
               <label class="field">
@@ -168,12 +178,7 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
             <div class="ce-row">
               <label class="field">
                 <span class="field-label">Latency (ms)</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={c().latencyMs ?? 0}
-                  onInput={(e) => patch({ latencyMs: e.currentTarget.valueAsNumber || 0 })}
-                />
+                <NumberInput min="0" empty={0} value={c().latencyMs ?? 0} onNumber={(n) => patch({ latencyMs: n })} />
               </label>
               <label class="field">
                 <span class="field-label">Protocols</span>
@@ -237,12 +242,14 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
           )}
         </Show>
 
+        <DiscardConfirm guard={guard} onDiscard={p.onClose} />
+
         <div class="modal-footer">
           <Show when={!isNew && !usage()}>
             <button class="btn-danger" onClick={() => void askDelete()}>Delete…</button>
           </Show>
           <button class="btn-cancel" onClick={p.onClose}>Cancel</button>
-          <button class="btn-primary" disabled={busy() || !c().label.trim()} onClick={() => void save()}>
+          <button class="btn-primary" data-save disabled={busy() || !c().label.trim()} onClick={() => void save()}>
             {isNew ? 'Add to palette' : 'Save'}
           </button>
         </div>

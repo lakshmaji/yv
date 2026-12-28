@@ -11,7 +11,11 @@ import {
   setScanModalOpen, scanHits,
 } from '../store';
 import { go } from '../wails';
-import { uid } from '../lib/utils';
+import { uid, folderName } from '../lib/utils';
+import { notify } from '../lib/notify';
+import { dashboardKeys, withMod } from '../lib/platform';
+import { isValidColor } from '../lib/envColors';
+import { firstChars } from '../lib/firstChars';
 import ResizeHandle from './ResizeHandle';
 import { sidebarWidth, setSidebarWidth } from '../store';
 
@@ -25,6 +29,7 @@ export default function Sidebar(props: SidebarProps) {
   const [npDir, setNpDir] = createSignal('');
   const [nameError, setNameError] = createSignal(false);
   const [dirError, setDirError] = createSignal(false);
+  let saving = false;
 
   const hintText = (): string => {
     if (nameError() && dirError()) return 'Enter a project name and choose a folder.';
@@ -43,7 +48,14 @@ export default function Sidebar(props: SidebarProps) {
 
   async function handleBrowse(): Promise<void> {
     const path = await go.PickFolder();
-    if (path) { setNpDir(path); setDirError(false); }
+    if (!path) return;
+    setNpDir(path);
+    setDirError(false);
+    // Named after its folder, unless a name is typed already.
+    if (!npName().trim()) {
+      setNpName(folderName(path));
+      setNameError(false);
+    }
   }
 
   async function handleCreate(): Promise<void> {
@@ -53,7 +65,8 @@ export default function Sidebar(props: SidebarProps) {
     const missingDir = !dir;
     setNameError(missingName);
     setDirError(missingDir);
-    if (missingName || missingDir) return;
+    // A second Enter or click while the save is in flight would add it twice.
+    if (missingName || missingDir || saving) return;
 
     const proj: Project = {
       id: uid(),
@@ -64,9 +77,11 @@ export default function Sidebar(props: SidebarProps) {
     };
     setProjects([...projects, proj]);
 
+    saving = true;
     const result = await go.SaveProjects(projects as Project[]);
+    saving = false;
     if (result !== 'ok') {
-      alert('Save failed: ' + result);
+      notify('Save failed: ' + result);
       setProjects(projects.filter((p: Project) => p.id !== proj.id));
       return;
     }
@@ -85,12 +100,23 @@ export default function Sidebar(props: SidebarProps) {
     setDirError(false);
   }
 
+  function handleFormKey(e: KeyboardEvent): void {
+    // Enter on a button already presses that button.
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+      e.preventDefault();
+      void handleCreate();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      handleCancel();
+    }
+  }
+
   async function handleExport(): Promise<void> {
     try {
       const path = await go.ExportProjects();
-      if (path) alert(`Exported to ${path}`);
+      if (path) notify(`Exported to ${path}`);
     } catch (err) {
-      alert('Export failed: ' + err);
+      notify('Export failed: ' + err);
     }
   }
 
@@ -99,9 +125,9 @@ export default function Sidebar(props: SidebarProps) {
       const msg = await go.ImportProjects();
       if (!msg) return;
       setProjects(await go.LoadProjects());
-      alert(msg);
+      notify(msg);
     } catch (err) {
-      alert('Import failed: ' + err);
+      notify('Import failed: ' + err);
     }
   }
 
@@ -110,9 +136,9 @@ export default function Sidebar(props: SidebarProps) {
       const msg = await go.ImportProject();
       if (!msg) return;
       setProjects(await go.LoadProjects());
-      alert(msg);
+      notify(msg);
     } catch (err) {
-      alert('Import failed: ' + err);
+      notify('Import failed: ' + err);
     }
   }
 
@@ -141,24 +167,24 @@ export default function Sidebar(props: SidebarProps) {
       <button
         id="spotlight-trigger"
         type="button"
-        title="Search commands across all projects (⌘K)"
+        title={`Search commands across all projects (${withMod('K')})`}
         onClick={() => { setSearchQuery(''); setSpotlightOpen(true); }}
       >
         <span class="spotlight-trigger-icon">⌕</span>
         <span class="spotlight-trigger-label">Search</span>
-        <kbd class="spotlight-trigger-kbd">⌘K</kbd>
+        <kbd class="spotlight-trigger-kbd">{withMod('K')}</kbd>
       </button>
 
       <button
         id="dashboard-trigger"
         type="button"
         classList={{ active: activeView() === 'dashboard' }}
-        title="Usage metrics across all projects (⌘D)"
+        title={`Usage metrics across all projects (${dashboardKeys()})`}
         onClick={() => setActiveView('dashboard')}
       >
         <span class="nav-trigger-icon">▤</span>
         <span class="nav-trigger-label">Dashboard</span>
-        <kbd class="nav-trigger-kbd">⌘D</kbd>
+        <kbd class="nav-trigger-kbd">{dashboardKeys()}</kbd>
       </button>
 
       <button
@@ -176,20 +202,25 @@ export default function Sidebar(props: SidebarProps) {
         <For each={projects}>
           {(p: Project) => {
             const rc = (): number => projectRunningCount(p.id);
-            const initials = (): string => p.name.slice(0, 2).toUpperCase();
+            const initials = (): string => firstChars(p.name, 2).toUpperCase();
 
-            const hasColor = (): boolean => !!(p.labelBgColor || p.labelTxColor);
-            const dotStyle = () => p.labelBgColor ? { background: p.labelBgColor } : {};
+            // Older data was never checked, and these go into style attributes.
+            const bg = () => (isValidColor(p.labelBgColor) ? p.labelBgColor : undefined);
+            const tx = () => (isValidColor(p.labelTxColor) ? p.labelTxColor : undefined);
+            const hasColor = (): boolean => !!(bg() || tx());
+            const dotStyle = () => (bg() ? { background: bg() } : {});
             const avatarStyle = () => {
               const s: Record<string, string> = {};
-              if (p.labelBgColor) { s['background'] = p.labelBgColor; s['border-color'] = p.labelBgColor; }
-              if (p.labelTxColor) s['color'] = p.labelTxColor;
+              const [b, t] = [bg(), tx()];
+              if (b) { s['background'] = b; s['border-color'] = b; }
+              if (t) s['color'] = t;
               return s;
             };
             const nameStyle = () => {
               const s: Record<string, string> = {};
-              if (p.labelBgColor) s['background'] = p.labelBgColor;
-              if (p.labelTxColor) s['color'] = p.labelTxColor;
+              const [b, t] = [bg(), tx()];
+              if (b) s['background'] = b;
+              if (t) s['color'] = t;
               return s;
             };
 
@@ -245,8 +276,9 @@ export default function Sidebar(props: SidebarProps) {
       </button>
 
       <Show when={showForm()}>
-        <div id="new-project-form" class="visible">
+        <div id="new-project-form" class="visible" onKeyDown={handleFormKey}>
           <input
+            ref={(el) => queueMicrotask(() => el.focus())}
             id="np-name"
             placeholder="Project name"
             classList={{ 'input-error': nameError() }}

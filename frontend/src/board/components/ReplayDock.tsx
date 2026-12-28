@@ -3,6 +3,7 @@
 import { For, Show } from 'solid-js';
 import { newId } from '../model/ids';
 import { takenIds } from '../model/versions';
+import { ranLabel } from '../replay/ran';
 import { useBoard } from './context';
 import PanelResizer from './PanelResizer';
 import type { PanelSizes } from './panelSizes';
@@ -35,12 +36,11 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
       <div class="dock-bar">
         <label class="dock-workflow">
           <span class="field-label">Workflow</span>
-          <select
-            value={s.activeWorkflow() ?? ''}
-            onChange={(e) => void s.selectWorkflow(e.currentTarget.value || null)}
-          >
-            <option value="">—</option>
-            <For each={workflows()}>{(w) => <option value={w.id}>{w.name}</option>}</For>
+          {/* Chosen on the options: an edit makes them anew, and a `value`
+              set on the select would not be set again. */}
+          <select onChange={(e) => void s.selectWorkflow(e.currentTarget.value || null)}>
+            <option value="" selected={!s.activeWorkflow()}>—</option>
+            <For each={workflows()}>{(w) => <option value={w.id} selected={w.id === s.activeWorkflow()}>{w.name}</option>}</For>
           </select>
         </label>
         <button
@@ -60,7 +60,11 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
             <select onChange={(e) => e.currentTarget.value && void s.openRun(e.currentTarget.value)}>
               <option value="">{s.runs().length} recorded</option>
               <For each={s.runs()}>
-                {(r) => <option value={r.id}>{new Date(r.createdAt).toLocaleTimeString()} · {r.frames} frames</option>}
+                {(r) => (
+                  <option value={r.id} selected={r.id === s.openedRun()}>
+                    {[new Date(r.createdAt).toLocaleTimeString(), `${r.frames} frames`, ranLabel(r.ran)].filter(Boolean).join(' · ')}
+                  </option>
+                )}
               </For>
             </select>
           </label>

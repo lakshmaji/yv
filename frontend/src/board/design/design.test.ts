@@ -130,9 +130,37 @@ describe('history', () => {
     expect(redoDesign(h)).toBe(h);
   });
 
-  it('a no-op edit is not an undo step', () => {
-    const h = startDesignHistory(doc(stroke('a', [1, 1])));
-    expect(commitDesign(h, { type: 'raise', id: 'missing', to: 'front' })).toBe(h);
+  const nothing: { name: string; edit: DesignEdit }[] = [
+    { name: 'removing what is not there', edit: { type: 'remove', ids: ['gone'] } },
+    { name: 'moving what is not there', edit: { type: 'move', ids: ['gone'], dx: 1, dy: 1 } },
+    { name: 'moving by nothing', edit: { type: 'move', ids: ['a'], dx: 0, dy: 0 } },
+    { name: 'changing what is not there', edit: { type: 'update', id: 'gone', patch: { color: '#000000' } } },
+    { name: 'setting the colour it has', edit: { type: 'update', id: 'a', patch: { color: '#112233' } } },
+    { name: 'raising what is not there', edit: { type: 'raise', id: 'gone', to: 'front' } },
+    { name: 'raising what is in front', edit: { type: 'raise', id: 'b', to: 'front' } },
+    { name: 'sending back what is at the back', edit: { type: 'raise', id: 'a', to: 'back' } },
+    { name: 'no background on a design without one', edit: { type: 'background' } },
+  ];
+  it.each(nothing)('$name is not an undo step, and keeps the redo', ({ edit }) => {
+    let h = startDesignHistory(doc(stroke('a', [1, 1]), stroke('b', [2, 2])));
+    h = undoDesign(commitDesign(h, { type: 'add', item: stroke('c', [3, 3]) }));
+    expect(commitDesign(h, edit)).toBe(h);
+  });
+
+  it('clearing an empty design is not an undo step', () => {
+    const h = startDesignHistory(emptyDoc());
+    expect(commitDesign(h, { type: 'clear' })).toBe(h);
+  });
+
+  it('edits with the same key in a row are one undo step', () => {
+    let h = startDesignHistory(doc(stroke('a', [1, 1])));
+    h = commitDesign(h, { type: 'update', id: 'a', patch: { color: '#000001' } }, 'color:a');
+    h = commitDesign(h, { type: 'update', id: 'a', patch: { color: '#000002' } }, 'color:a');
+    expect(h.past).toHaveLength(1);
+    // Anything else ends the run, an undo included.
+    h = redoDesign(undoDesign(h));
+    h = commitDesign(h, { type: 'update', id: 'a', patch: { color: '#000003' } }, 'color:a');
+    expect(h.past).toHaveLength(2);
   });
 
   it('keeps at most MAX_UNDO steps', () => {

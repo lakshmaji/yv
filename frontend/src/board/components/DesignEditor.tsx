@@ -5,7 +5,7 @@
 // here needs HTML-in-Canvas or the clipboard. Every change is an edit through
 // design/edits.ts, so undo and redo come for free; nothing is stored until
 // Save, and the store writes it to PGlite.
-import { batch, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { batch, createMemo, createSignal, For, Show } from 'solid-js';
 import { isColor, MAX_ITEMS, MAX_POINTS, MAX_TEXT, SIZE, type Design, type DesignItem } from '../design/doc';
 import { commitDesign, hitItem, redoDesign, startDesignHistory, undoDesign, type DesignEdit } from '../design/edits';
 import { simplify } from '../design/simplify';
@@ -13,6 +13,9 @@ import { toDesign } from '../design/pointer';
 import { designDataUrl, FONT_STACK, strokePath } from '../design/svg';
 import { newId } from '../model/ids';
 import { useBoard } from './context';
+import { shifted, withMod } from '../../lib/platform';
+import { onDialogKey } from '../../lib/dialogs';
+import { takeFocus } from '../../lib/takeFocus';
 
 export type Tool = 'pen' | 'text' | 'select' | 'eraser';
 
@@ -46,7 +49,7 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
   const preview = createMemo(() => designDataUrl(doc()));
   const full = () => doc().items.length >= MAX_ITEMS;
 
-  const edit = (e: DesignEdit) => setHistory((h) => commitDesign(h, e));
+  const edit = (e: DesignEdit, key?: string) => setHistory((h) => commitDesign(h, e, key));
   const undo = () => setHistory(undoDesign);
   const redo = () => setHistory(redoDesign);
   const ids = () => new Set(doc().items.map((i) => i.id));
@@ -54,8 +57,15 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
   let svg!: SVGSVGElement;
   const at = (e: PointerEvent | MouseEvent) => toDesign(svg.getBoundingClientRect(), e.clientX, e.clientY);
 
+  // Takes focus off a field, which also places text being typed.
+  const letGo = () => (document.activeElement as HTMLElement | null)?.blur?.();
+
   const onDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
+    // Unprevented, WebKit selects the canvas as the pen drags, and the press
+    // takes focus off the text box it has just opened, closing it.
+    e.preventDefault();
+    letGo();
     const pt = at(e);
     switch (tool()) {
       case 'pen':
@@ -114,41 +124,52 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
     });
   };
 
-  const placeText = (value: string) => {
-    const t = typing();
+  const placeText = (t: { x: number; y: number }, value: string) => {
+    // A box can blur again as it is removed, its text already placed or dropped.
+    if (typing() !== t) return;
     setTyping(null);
     const text = value.slice(0, MAX_TEXT);
-    if (!t || !text.trim() || full()) return;
+    if (!text.trim() || full()) return;
     const id = newId('t', ids());
     edit({ type: 'add', item: { kind: 'text', id, x: t.x, y: t.y, text, size: textSize(), color: color(), bold: bold() || undefined } });
     setSelected(id);
   };
 
-  /** Colour and size apply to what is selected, as well as to what comes next. */
-  const pickColor = (c: string) => {
+  // Nothing is selected once the item is gone, by undo or the eraser.
+  const selectedItem = () => doc().items.find((i) => i.id === selected()) ?? null;
+
+  /**
+   * Colour and size apply to what is selected, as well as to what comes next.
+   * `dragging` marks a control that reports every step of a drag: one undo.
+   */
+  const pickColor = (c: string, dragging = false) => {
     if (!isColor(c)) return;
     setColor(c);
-    const id = selected();
-    if (id) edit({ type: 'update', id, patch: { color: c } });
+    const id = selectedItem()?.id;
+    if (id) edit({ type: 'update', id, patch: { color: c } }, dragging ? `color:${id}` : undefined);
   };
 
-  const selectedItem = () => doc().items.find((i) => i.id === selected()) ?? null;
   const offset = (it: DesignItem) => {
     const d = drag();
     return d && d.id === it.id ? `translate(${d.dx} ${d.dy})` : undefined;
   };
 
   const removeSelected = () => {
-    const id = selected();
+    const id = selectedItem()?.id;
     if (!id) return false;
     edit({ type: 'remove', ids: [id] });
     setSelected(null);
     return true;
   };
 
-  const close = () => (dirty() ? setConfirmClose(true) : p.onClose());
+  const close = () => {
+    letGo();
+    if (dirty()) setConfirmClose(true);
+    else p.onClose();
+  };
 
   const save = async () => {
+    letGo();
     setSaving(true);
     try {
       if (await s.saveDesign({ id: p.design.id, name: name(), doc: doc() })) {
@@ -160,36 +181,35 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
     }
   };
 
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const typingInField = (e.target as HTMLElement | null)?.closest?.('input, textarea, select');
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === 'z' && !typingInField) {
-        e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
-        return;
-      }
-      if (typingInField) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (confirmClose()) setConfirmClose(false);
-        else if (selected()) setSelected(null);
-        else close();
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && removeSelected()) {
-        e.preventDefault();
-      } else if (!mod) {
-        const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
-        if (t) setTool(t.id);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => window.removeEventListener('keydown', onKey));
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    const typingInField = (e.target as HTMLElement | null)?.closest?.('input, textarea, select');
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+    if (mod && (key === 'z' || key === 'y') && !typingInField) {
+      e.preventDefault();
+      if (key === 'y' || e.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (typingInField) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (confirmClose()) setConfirmClose(false);
+      else if (selectedItem()) setSelected(null);
+      else close();
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && removeSelected()) {
+      e.preventDefault();
+    } else if (!mod) {
+      const t = TOOLS.find((x) => x.key === key);
+      if (t) setTool(t.id);
+    }
   });
 
   return (
-    <div class="modal-overlay" onClick={(e) => e.target === e.currentTarget && close()}>
-      <div class="modal-box design-editor" role="dialog" aria-label="Design editor">
+    <div class="modal-overlay" ref={overlay} onClick={(e) => e.target === e.currentTarget && close()}>
+      {/* Focused so no field behind, the component editor's included, takes its keys. */}
+      <div class="modal-box design-editor" role="dialog" aria-label="Design editor" tabindex="-1" ref={takeFocus}>
         <div class="de-head">
           <input class="de-name" aria-label="Design name" maxLength={64} value={name()} onInput={(e) => setName(e.currentTarget.value)} />
           <div class="seg" role="group" aria-label="Tool">
@@ -201,8 +221,8 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
               )}
             </For>
           </div>
-          <button class="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!history().past.length} onClick={undo}>↶</button>
-          <button class="icon-btn" title="Redo (⌘⇧Z)" aria-label="Redo" disabled={!history().future.length} onClick={redo}>↷</button>
+          <button class="icon-btn" title={`Undo (${withMod('Z')})`} aria-label="Undo" disabled={!history().past.length} onClick={undo}>↶</button>
+          <button class="icon-btn" title={`Redo (${withMod(shifted('Z'))})`} aria-label="Redo" disabled={!history().future.length} onClick={redo}>↷</button>
         </div>
 
         <div class="de-body">
@@ -257,22 +277,22 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
                 }}
               </Show>
             </svg>
-            <Show when={typing()}>
+            <Show when={typing()} keyed>
               {(t) => (
                 <input
                   class="de-text-input"
                   aria-label="Text to place"
                   maxLength={MAX_TEXT}
-                  style={{ left: `${(t().x / SIZE) * 100}%`, top: `${(t().y / SIZE) * 100}%` }}
+                  style={{ left: `${(t.x / SIZE) * 100}%`, top: `${(t.y / SIZE) * 100}%` }}
                   ref={(el) => queueMicrotask(() => el.focus())}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') placeText(e.currentTarget.value);
+                    if (e.key === 'Enter') placeText(t, e.currentTarget.value);
                     else if (e.key === 'Escape') {
                       e.stopPropagation();
                       setTyping(null);
                     }
                   }}
-                  onBlur={(e) => placeText(e.currentTarget.value)}
+                  onBlur={(e) => placeText(t, e.currentTarget.value)}
                 />
               )}
             </Show>
@@ -285,7 +305,7 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
                 <For each={SWATCHES}>
                   {(c) => <button class="de-swatch" classList={{ on: color() === c }} style={{ background: c }} aria-label={`Colour ${c}`} onClick={() => pickColor(c)} />}
                 </For>
-                <input type="color" aria-label="Custom colour" value={color().length === 7 ? color() : '#000000'} onInput={(e) => pickColor(e.currentTarget.value)} />
+                <input type="color" aria-label="Custom colour" value={color().length === 7 ? color() : '#000000'} onInput={(e) => pickColor(e.currentTarget.value, true)} />
               </div>
             </div>
             <label class="field">
@@ -297,7 +317,7 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
               <input type="range" min="8" max="96" value={textSize()} onInput={(e) => {
                 setTextSize(e.currentTarget.valueAsNumber);
                 const it = selectedItem();
-                if (it?.kind === 'text') edit({ type: 'update', id: it.id, patch: { size: e.currentTarget.valueAsNumber } });
+                if (it?.kind === 'text') edit({ type: 'update', id: it.id, patch: { size: e.currentTarget.valueAsNumber } }, `size:${it.id}`);
               }} />
             </label>
             <label class="field ce-check">
@@ -311,15 +331,17 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
                 <button class="text-btn" disabled={!doc().background} onClick={() => edit({ type: 'background' })}>None</button>
               </div>
             </div>
-            <Show when={selected()}>
-              <div class="field">
-                <span class="field-label">Selected</span>
-                <div class="de-row">
-                  <button class="text-btn" onClick={() => edit({ type: 'raise', id: selected()!, to: 'front' })}>To front</button>
-                  <button class="text-btn" onClick={() => edit({ type: 'raise', id: selected()!, to: 'back' })}>To back</button>
-                  <button class="text-btn danger" onClick={removeSelected}>Delete</button>
+            <Show when={selectedItem()}>
+              {(it) => (
+                <div class="field">
+                  <span class="field-label">Selected</span>
+                  <div class="de-row">
+                    <button class="text-btn" onClick={() => edit({ type: 'raise', id: it().id, to: 'front' })}>To front</button>
+                    <button class="text-btn" onClick={() => edit({ type: 'raise', id: it().id, to: 'back' })}>To back</button>
+                    <button class="text-btn danger" onClick={removeSelected}>Delete</button>
+                  </div>
                 </div>
-              </div>
+              )}
             </Show>
             <button class="text-btn danger" disabled={!doc().items.length} onClick={() => edit({ type: 'clear' })}>Clear all</button>
             <div class="field">
@@ -348,7 +370,7 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
 
         <div class="modal-footer">
           <button class="btn-cancel" onClick={close}>Cancel</button>
-          <button class="btn-primary" disabled={saving()} onClick={() => void save()}>Save design</button>
+          <button class="btn-primary" data-save disabled={saving()} onClick={() => void save()}>Save design</button>
         </div>
       </div>
     </div>

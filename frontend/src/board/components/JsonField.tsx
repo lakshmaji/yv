@@ -1,7 +1,8 @@
 // A JSON text box that only commits valid JSON. While the user is typing,
 // the text is theirs; outside changes (undo, another panel) replace it only
-// when the field is not focused.
-import { createEffect, createSignal, on, Show } from 'solid-js';
+// when the field is not focused. A box belongs to one thing: the caller keys
+// it, so what is typed here is never committed to whatever is picked next.
+import { createEffect, createMemo, createSignal, on, onCleanup, Show } from 'solid-js';
 
 export interface JsonFieldProps {
   value: unknown;
@@ -20,12 +21,22 @@ export default function JsonField(p: JsonFieldProps) {
   const [text, setText] = createSignal(show(p.value));
   const [error, setError] = createSignal<string | null>(null);
   let focused = false;
+  // Typed and not yet committed: leaving a box untouched is not an edit.
+  let typed = false;
 
-  createEffect(on(() => p.value, (v) => {
-    if (!focused) setText(show(v));
+  // A memo, because the getter reruns on any edit to its owner (a rename, a
+  // move): only a value that did change may take over what is in the box,
+  // and with it the error about what was there.
+  const stored = createMemo(() => p.value);
+  createEffect(on(stored, (v) => {
+    if (focused) return;
+    setError(null);
+    setText(show(v));
   }, { defer: true }));
 
   const commit = () => {
+    if (!typed) return;
+    typed = false;
     const t = text().trim();
     if (t === '') {
       setError(null);
@@ -40,6 +51,10 @@ export default function JsonField(p: JsonFieldProps) {
       setError((e as Error).message);
     }
   };
+
+  // A press on the canvas can change the selection while this has the focus,
+  // and WebKit fires no blur for a box that is taken away.
+  onCleanup(() => queueMicrotask(commit));
 
   return (
     <label class="field">
@@ -56,7 +71,10 @@ export default function JsonField(p: JsonFieldProps) {
           focused = false;
           commit();
         }}
-        onInput={(e) => setText(e.currentTarget.value)}
+        onInput={(e) => {
+          typed = true;
+          setText(e.currentTarget.value);
+        }}
       />
       <Show when={error()}>{(e) => <span class="field-error">{e()}</span>}</Show>
     </label>

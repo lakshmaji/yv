@@ -11,7 +11,7 @@ import (
 
 func projectByID(t *testing.T, s *Store, id string) models.Project {
 	t.Helper()
-	for _, p := range s.LoadProjects() {
+	for _, p := range loaded(t, s) {
 		if p.ID == id {
 			return p
 		}
@@ -84,8 +84,8 @@ func TestApplyScannedAddsUnknownProjects(t *testing.T) {
 	if !strings.Contains(msg, "added 1") {
 		t.Errorf("summary: got %q", msg)
 	}
-	if len(s.LoadProjects()) != 2 {
-		t.Errorf("got %d projects, want 2 — the existing one must survive", len(s.LoadProjects()))
+	if len(loaded(t, s)) != 2 {
+		t.Errorf("got %d projects, want 2 — the existing one must survive", len(loaded(t, s)))
 	}
 }
 
@@ -114,11 +114,11 @@ func TestApplyScannedReportsFailuresWithoutLosingTheRest(t *testing.T) {
 func TestApplyScannedWithNothingSelected(t *testing.T) {
 	isolateHome(t)
 	s := NewStore()
-	before := len(s.LoadProjects())
+	before := len(loaded(t, s))
 	if _, err := s.ApplyScanned(nil); err != nil {
 		t.Fatalf("ApplyScanned: %v", err)
 	}
-	if len(s.LoadProjects()) != before {
+	if len(loaded(t, s)) != before {
 		t.Error("an empty selection changed the config")
 	}
 }
@@ -173,5 +173,26 @@ func TestScanThenApply(t *testing.T) {
 		if !h.Exists {
 			t.Errorf("%s: reported as new after being imported", h.Project.ID)
 		}
+	}
+}
+
+func TestImportSummary(t *testing.T) {
+	tests := []struct {
+		name            string
+		added, replaced int
+		failed          []string
+		want            string
+	}{
+		{name: "what landed", added: 1, replaced: 2, want: "Imported: added 1, replaced 2"},
+		{name: "nothing picked up", want: "Imported nothing"},
+		{name: "only failures", failed: []string{"api: bad", "web: worse"}, want: "Imported nothing — 2 failed: api: bad; web: worse"},
+		{name: "some of each", added: 1, failed: []string{"api: bad"}, want: "Imported: added 1 — 1 failed: api: bad"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := importSummary(tc.added, tc.replaced, tc.failed); got != tc.want {
+				t.Errorf("importSummary(%d, %d, %q) = %q, want %q", tc.added, tc.replaced, tc.failed, got, tc.want)
+			}
+		})
 	}
 }

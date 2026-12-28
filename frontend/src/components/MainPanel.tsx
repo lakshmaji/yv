@@ -5,6 +5,10 @@ import {
 } from '../store';
 import { go } from '../wails';
 import { uid } from '../lib/utils';
+import { setGroupPath } from '../lib/projectEdits';
+import { notify } from '../lib/notify';
+import { trackListHeight } from '../lib/listHeight';
+import { fit, refitOnWidth } from '../lib/fitHeight';
 import CommandRow from './CommandRow';
 import ShortcutsSection from './ShortcutsSection';
 import EnvSelector from './EnvSelector';
@@ -22,19 +26,26 @@ export default function MainPanel() {
     return p.workingDir;
   };
 
+  const emptyHint = () => {
+    if (filteredCommands().length) return '';
+    return isAllGroups() ? 'No commands yet. Add one below.' : `No commands in ${selectedGroup()} yet. Add one below.`;
+  };
+
   async function handleChangePath() {
     const p = proj();
     if (!p) return;
+    const group = selectedGroup();
     const path = await go.PickFolder();
-    if (!path) return;
-    if (!p.groupPaths) (p as any).groupPaths = {};
-    p.groupPaths![selectedGroup()] = path;
-    await go.SaveProjects(projects as any);
+    if (path) await setGroupPath(p.id, group, path);
   }
 
   let labelRef: HTMLInputElement | undefined;
   let groupRef: HTMLInputElement | undefined;
-  let commandRef: HTMLInputElement | undefined;
+  let commandRef: HTMLTextAreaElement | undefined;
+  let addRef: HTMLButtonElement | undefined;
+  // The boxes keep their text until the save is back: a second Enter in that
+  // time would add the command again.
+  let adding = false;
 
   async function handleAddCommand(e: Event) {
     e.preventDefault();
@@ -43,24 +54,44 @@ export default function MainPanel() {
     const label = labelRef!.value.trim();
     const group = groupRef!.value.trim();
     const command = commandRef!.value.trim();
-    if (!label || !command) return;
+    if (!label || !command || adding) return;
 
     const newCmd = { id: uid(), label, command, group, workingDir: '' };
     const projIdx = projects.findIndex(pr => pr.id === p.id);
     setProjects(projIdx, 'commands', (cmds: any[]) => [...cmds, newCmd]);
+    adding = true;
     const result = await go.SaveProjects(projects as any);
+    adding = false;
     if (result !== 'ok') {
-      alert('Save failed: ' + result);
+      notify('Save failed: ' + result);
       setProjects(projIdx, 'commands', (cmds: any[]) => cmds.filter((c: any) => c.id !== newCmd.id));
       return;
     }
     labelRef!.value = '';
     commandRef!.value = '';
+    fit(commandRef!);
+  }
+
+  // Enter adds, as in the other boxes of the form; Shift+Enter starts a line.
+  function addOnEnter(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.shiftKey) return;
+    e.preventDefault();
+    // The button, so that the form checks its fields first.
+    addRef!.click();
   }
 
   return (
     <main id="main">
-      <Show when={proj()} fallback={<div id="no-project">Select or create a project</div>}>
+      <Show
+        when={proj()}
+        fallback={
+          <div id="no-project">
+            {projects.length
+              ? 'Select a project'
+              : 'No projects yet: create one with + New Project, or scan a folder for yv.yaml files.'}
+          </div>
+        }
+      >
         <div id="project-header">
           <span id="project-title">{proj()!.name}</span>
           <span id="project-path">{displayPath()}</span>
@@ -74,7 +105,10 @@ export default function MainPanel() {
 
         <ShortcutsSection />
 
-        <div id="commands-list">
+        <div id="commands-list" ref={trackListHeight}>
+          <Show when={emptyHint()}>
+            <p class="commands-empty">{emptyHint()}</p>
+          </Show>
           <For each={filteredCommands()}>
             {(cmd) => <CommandRow cmd={cmd} />}
           </For>
@@ -88,8 +122,19 @@ export default function MainPanel() {
             placeholder="Group"
             value={isAllGroups() ? '' : selectedGroup()}
           />
-          <input ref={commandRef} id="add-cmd-command" placeholder="shell command…" required />
-          <button id="add-cmd-submit" type="submit">+ Add Command</button>
+          {/* A textarea: a one-line box joins a pasted script into one line. */}
+          <textarea
+            ref={(el) => { commandRef = el; refitOnWidth(el); }}
+            id="add-cmd-command"
+            rows={1}
+            placeholder="shell command…"
+            title="Shift+Enter starts a new line"
+            spellcheck={false}
+            required
+            onKeyDown={addOnEnter}
+            onInput={(e) => fit(e.currentTarget)}
+          />
+          <button ref={addRef} id="add-cmd-submit" type="submit">+ Add Command</button>
         </form>
       </Show>
     </main>

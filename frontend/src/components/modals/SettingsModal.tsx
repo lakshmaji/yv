@@ -1,10 +1,13 @@
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createEffect, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import { appSettings, setAppSettings, settingsModalOpen, setSettingsModalOpen } from '../../store';
+import { createDiscardGuard } from '../../lib/discardGuard';
+import DiscardConfirm from './DiscardConfirm';
 import { go } from '../../wails';
 import { PANELS, togglePanel } from '../../lib/dashboardPanels';
 import { addClips, clipDir, clipLabel, playClip } from '../../lib/audio';
 import { DRONE_VARIANTS, variantById } from '../../lib/drone';
 import { formatBytes, shortenPath } from '../../lib/utils';
+import { takeFocus } from '../../lib/takeFocus';
 import type { AppSettings, MetricsStorageInfo, PanelId } from '../../types';
 
 // The useful range spans three orders of magnitude and every value in it is
@@ -61,9 +64,22 @@ export default function SettingsModal() {
   let pausedPath = ''; // the clip `preview` is holding a position in, if paused
   let previewTicket = 0;
 
+  // What Save would write, to ask before Escape drops changes to it.
+  const staged = () => JSON.stringify([
+    enabled(), retention(), panels(), username(), soundOn(), waterOn(), clips(),
+    variantId(), fanClip(), crashClip(), scanDir(), scanInterval(),
+  ]);
+  let loaded = '';
+  const guard = createDiscardGuard(settingsModalOpen, () => staged() !== loaded);
+
   // Snapshot on open so Cancel discards cleanly.
   createEffect(() => {
-    if (!settingsModalOpen()) return;
+    if (!settingsModalOpen()) {
+      // Escape closes the dialog without going through close(), and a clip
+      // left mid-roar would keep playing over the app.
+      stopPreview();
+      return;
+    }
 
     const current = appSettings();
     setEnabled(current.metricsEnabled);
@@ -82,12 +98,13 @@ export default function SettingsModal() {
     setError('');
     setBroken([]);
     stopPreview();
+    // Untracked: read as a dependency, every change would reload the form.
+    loaded = untrack(staged);
 
     void refreshStorage();
     void refreshDefaultName();
   });
 
-  // A clip left mid-roar would keep playing over the app once the modal is gone.
   onCleanup(stopPreview);
 
   async function pickScanDir() {
@@ -182,7 +199,7 @@ export default function SettingsModal() {
   }
 
   function handleOverlayClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
+    if (e.target === e.currentTarget && guard.mayClose()) close();
   }
 
   /** Same rule the Go side enforces; runs here for immediate feedback. */
@@ -377,7 +394,7 @@ export default function SettingsModal() {
   return (
     <Show when={settingsModalOpen()}>
       <div class="modal-overlay" onClick={handleOverlayClick}>
-        <div class="modal-box settings-modal">
+        <div class="modal-box settings-modal" tabindex="-1" ref={takeFocus}>
           <div class="modal-title">Settings</div>
 
           <div class="settings-section">
@@ -729,11 +746,12 @@ export default function SettingsModal() {
             <div class="env-modal-error">{error()}</div>
           </Show>
 
+          <DiscardConfirm guard={guard} onDiscard={close} />
           <div class="modal-footer">
             <button class="btn-cancel" type="button" onClick={close}>
               Cancel
             </button>
-            <button class="btn-primary" type="button" onClick={handleSave}>
+            <button class="btn-primary" type="button" data-save onClick={handleSave}>
               Save
             </button>
           </div>

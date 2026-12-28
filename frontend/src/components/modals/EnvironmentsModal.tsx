@@ -4,10 +4,17 @@ import {
 } from '../../store';
 import { go } from '../../wails';
 import { uid } from '../../lib/utils';
+import { newEnvName } from '../../lib/envNames';
+import { revealedAfterRemoving } from '../../lib/reveal';
+import { createDiscardGuard } from '../../lib/discardGuard';
+import DiscardConfirm from './DiscardConfirm';
+import EnvValueField from './EnvValueField';
+import { focusLast } from '../../lib/focusLast';
 import {
   ENV_BG_PRESETS, ENV_TEXT_PRESETS, envChipStyle, swatchStyle,
 } from '../../lib/envColors';
 import type { Environment, EnvVar, ProjectEnvs } from '../../types';
+import { takeFocus } from '../../lib/takeFocus';
 
 /** Same rule the Go side enforces — kept here to fail fast in the UI. */
 const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -24,6 +31,11 @@ export default function EnvironmentsModal() {
   const [revealed, setRevealed] = createSignal<Set<string>>(new Set());
   const [error, setError] = createSignal('');
 
+  const form = () => JSON.stringify([envs(), activeId()]);
+  let loaded = '';
+  let detail: HTMLDivElement | undefined;
+  const guard = createDiscardGuard(envModalOpen, () => form() !== loaded);
+
   // Snapshot the store when the modal opens so Cancel discards cleanly.
   createEffect(() => {
     if (!envModalOpen()) return;
@@ -34,6 +46,7 @@ export default function EnvironmentsModal() {
     setEditingId(copy[0]?.id || '');
     setRevealed(new Set<string>());
     setError('');
+    loaded = JSON.stringify([copy, snapshot.activeId]);
   });
 
   const editing = () => envs().find(e => e.id === editingId()) || null;
@@ -47,9 +60,10 @@ export default function EnvironmentsModal() {
   }
 
   function addEnvironment() {
-    const env: Environment = { id: uid(), name: `env-${envs().length + 1}`, vars: [] };
+    const env: Environment = { id: uid(), name: newEnvName(envs()), vars: [] };
     setEnvs([...envs(), env]);
     setEditingId(env.id);
+    focusLast(detail, '.env-detail-name-row input:not([type="checkbox"])');
   }
 
   function deleteEnvironment(id: string) {
@@ -61,6 +75,12 @@ export default function EnvironmentsModal() {
 
   function addVar(id: string) {
     updateVars(id, vars => [...vars, { key: '', value: '', secret: true }]);
+    focusLast(detail, '.env-var-key');
+  }
+
+  function removeVar(id: string, index: number) {
+    updateVars(id, vars => vars.filter((_, idx) => idx !== index));
+    setRevealed(prev => revealedAfterRemoving(prev, id, index));
   }
 
   function toggleReveal(rowKey: string) {
@@ -99,7 +119,7 @@ export default function EnvironmentsModal() {
   }
 
   function handleOverlayClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
+    if (e.target === e.currentTarget && guard.mayClose()) close();
   }
 
   async function handleSave() {
@@ -129,7 +149,7 @@ export default function EnvironmentsModal() {
   return (
     <Show when={envModalOpen()}>
       <div class="modal-overlay" onClick={handleOverlayClick}>
-        <div class="modal-box env-modal">
+        <div class="modal-box env-modal" tabindex="-1" ref={takeFocus}>
           <div class="modal-title">Environments</div>
           <div class="env-modal-hint">
             Variables of the active environment are injected into every command of this project.
@@ -157,7 +177,7 @@ export default function EnvironmentsModal() {
               <button class="env-list-add" type="button" onClick={addEnvironment}>+ New</button>
             </div>
 
-            <div class="env-detail">
+            <div class="env-detail" ref={detail}>
               <Show
                 when={editing()}
                 fallback={<div class="env-detail-empty">Create an environment to add variables.</div>}
@@ -253,13 +273,11 @@ export default function EnvironmentsModal() {
                                   vars.map((row, idx) => (idx === i ? { ...row, key: e.currentTarget.value } : row)))
                                 }
                               />
-                              <input
-                                class="env-var-value"
-                                type={isRevealed() ? 'text' : 'password'}
-                                placeholder="value"
+                              <EnvValueField
                                 value={v().value}
-                                onInput={e => updateVars(env().id, vars =>
-                                  vars.map((row, idx) => (idx === i ? { ...row, value: e.currentTarget.value } : row)))
+                                hidden={!isRevealed()}
+                                onInput={value => updateVars(env().id, vars =>
+                                  vars.map((row, idx) => (idx === i ? { ...row, value } : row)))
                                 }
                               />
                               <button
@@ -281,7 +299,7 @@ export default function EnvironmentsModal() {
                                 class="env-var-btn env-var-del"
                                 type="button"
                                 title="Remove variable"
-                                onClick={() => updateVars(env().id, vars => vars.filter((_, idx) => idx !== i))}
+                                onClick={() => removeVar(env().id, i)}
                               >✕</button>
                             </div>
                           );
@@ -306,10 +324,11 @@ export default function EnvironmentsModal() {
           <Show when={error()}>
             <div class="env-modal-error">{error()}</div>
           </Show>
+          <DiscardConfirm guard={guard} onDiscard={close} />
 
           <div class="modal-footer">
             <button class="btn-cancel" type="button" onClick={close}>Cancel</button>
-            <button class="btn-primary" type="button" onClick={handleSave}>Save</button>
+            <button class="btn-primary" type="button" data-save onClick={handleSave}>Save</button>
           </div>
         </div>
       </div>

@@ -3,10 +3,12 @@ package config
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
 
+	"yv/internal/appendlog"
 	"yv/internal/models"
 )
 
@@ -17,11 +19,10 @@ import (
 // kill costs that one entry instead of corrupting every entry before it.
 const historyFileName = "import-history.jsonl"
 
-// maxHistoryLines bounds a read, not the file. At roughly 150 bytes a record
-// even a decade of daily imports is under a megabyte, so there is nothing worth
-// pruning; this only stops a hand-edited or runaway file from being pulled into
-// memory whole.
-const maxHistoryLines = 5000
+// maxHistoryRead bounds a read, not the file. At roughly 150 bytes a record a
+// megabyte holds thousands, so there is nothing worth pruning; this only stops
+// a hand-edited or runaway file from being read whole.
+const maxHistoryRead = 1 << 20
 
 func historyPath() (string, error) {
 	dir, err := os.UserConfigDir()
@@ -48,7 +49,7 @@ func appendImports(records []models.ImportRecord) {
 	if err != nil {
 		return
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := appendlog.Open(path, 0o644)
 	if err != nil {
 		return
 	}
@@ -90,12 +91,20 @@ func (s *Store) GetImportHistory(limit int) []models.ImportRecord {
 	}
 	defer f.Close()
 
+	// The newest records are at the end, so a long log is read from there. The
+	// line the seek cuts in half does not parse, and is skipped like any other.
+	if info, err := f.Stat(); err == nil && info.Size() > maxHistoryRead {
+		if _, err := f.Seek(-maxHistoryRead, io.SeekEnd); err != nil {
+			return out
+		}
+	}
+
 	// Read forwards keeping a sliding window of the last `limit` entries, so
 	// memory is bounded by what is asked for rather than by the file's size.
 	window := make([]models.ImportRecord, 0, limit)
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
-	for n := 0; sc.Scan() && n < maxHistoryLines; n++ {
+	sc.Buffer(make([]byte, 0, 64*1024), maxHistoryRead)
+	for sc.Scan() {
 		var rec models.ImportRecord
 		if err := json.Unmarshal(sc.Bytes(), &rec); err != nil {
 			continue

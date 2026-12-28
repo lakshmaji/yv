@@ -1,6 +1,7 @@
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { ActivityHeatmap as ActivityHeatmapData } from '../../types';
-import { buildHeatmapGrid, cellTooltip, HEAT_COLORS, type HeatCell } from '../../lib/heatmap';
+import { counted } from '../../lib/counted';
+import { buildHeatmapGrid, cellTooltip, coveredSpan, HEAT_COLORS, type HeatCell } from '../../lib/heatmap';
 
 interface Props {
   data: ActivityHeatmapData | null;
@@ -15,6 +16,18 @@ export default function ActivityHeatmap(props: Props) {
 
   const grid = createMemo(() => buildHeatmapGrid(props.data?.days ?? [], new Date(), 365));
 
+  // A window too narrow for the year scrolls it: it opens on today, not on
+  // what happened a year ago.
+  let scroller!: HTMLDivElement;
+  onMount(() => {
+    const toToday = () => (scroller.scrollLeft = scroller.scrollWidth);
+    toToday();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(toToday);
+    observer.observe(scroller);
+    onCleanup(() => observer.disconnect());
+  });
+
   // One delegated handler for the whole grid rather than 365 listeners.
   function handlePointerOver(e: PointerEvent | FocusEvent) {
     const el = (e.target as HTMLElement)?.closest<HTMLElement>('.heat-cell');
@@ -26,12 +39,13 @@ export default function ActivityHeatmap(props: Props) {
       <div class="dash-card-header">
         <div class="dash-card-title">Activity</div>
         <div class="heat-summary">
-          {grid().totalRuns} runs · {grid().activeDays} active days in the last year
+          {counted(grid().totalRuns, 'run')} · {counted(grid().activeDays, 'active day')} in the {coveredSpan(props.data?.days.length ?? 0)}
         </div>
       </div>
 
       <div
         class="heatmap-scroll"
+        ref={scroller}
         onPointerOver={handlePointerOver}
         onFocusIn={handlePointerOver}
         onPointerLeave={() => setHovered('')}

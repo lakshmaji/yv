@@ -1,11 +1,12 @@
-import { Show, createMemo, createEffect } from 'solid-js';
+import { Show, createMemo, createEffect, createSignal, onCleanup } from 'solid-js';
 import {
   getCmdState, updateCmdState, setEditingCmd, setPreviewingCmd, resourceStats, highlightedCmd,
-  maximizedCmd, setMaximizedCmd,
+  maximizedCmd, setMaximizedCmd, selectedProject, rowKey,
 } from '../store';
-import { go } from '../wails';
-import { escHtml, formatBytes } from '../lib/utils';
-import { runCommand } from '../lib/commands';
+import { formatBytes } from '../lib/utils';
+import { runCommand, stopRun } from '../lib/commands';
+import { commandName } from '../lib/commandName';
+import { secondClick } from '../lib/secondClick';
 import Terminal from './Terminal';
 import type { CommandConfig } from '../types';
 
@@ -14,9 +15,28 @@ interface CommandRowProps {
 }
 
 export default function CommandRow(props: CommandRowProps) {
-  const state = () => getCmdState(props.cmd.id);
+  const key = () => rowKey(props.cmd.id);
+  const state = () => getCmdState(key());
 
-  const isMaximized = () => maximizedCmd() === props.cmd.id;
+  const isMaximized = () => maximizedCmd() === key();
+
+  // Run opens the output below the row, out of sight near the bottom of the
+  // list, so the row is kept in view while its output first fills it.
+  let rowRef: HTMLDivElement | undefined;
+  const [revealing, setRevealing] = createSignal(false);
+  createEffect(() => {
+    if (!revealing()) return;
+    const s = state();
+    rowRef?.scrollIntoView?.({ block: 'nearest' });
+    // Enough to fill the box: after that the list is the user's to move.
+    if (s.lines.length >= 20 || !s.running) setRevealing(false);
+  });
+  createEffect(() => {
+    if (!revealing()) return;
+    const stop = () => setRevealing(false);
+    window.addEventListener('wheel', stop, { passive: true });
+    onCleanup(() => window.removeEventListener('wheel', stop));
+  });
 
   const rowClass = createMemo(() => {
     const s = state();
@@ -48,37 +68,31 @@ export default function CommandRow(props: CommandRowProps) {
     // Collapsing while maximized would leave an empty full-screen shell.
     if (isMaximized()) return;
     const s = state();
-    updateCmdState(props.cmd.id, { collapsed: !s.collapsed });
+    updateCmdState(key(), { collapsed: !s.collapsed });
   }
 
   function handleMaximize(e: MouseEvent) {
     e.stopPropagation();
-    setMaximizedCmd(isMaximized() ? null : props.cmd.id);
+    setMaximizedCmd(isMaximized() ? null : key());
   }
 
   function handleRun(e: MouseEvent) {
     e.stopPropagation();
-    runCommand(props.cmd);
+    const project = selectedProject();
+    if (!project || secondClick(e)) return;
+    void runCommand(props.cmd, project.id);
+    setRevealing(true);
   }
 
-  async function handleStop(e: MouseEvent) {
+  function handleStop(e: MouseEvent) {
     e.stopPropagation();
-    updateCmdState(props.cmd.id, s => ({ ...s, stopped: true }));
-    if (props.cmd.interactive) go.SendInput(props.cmd.id, '\x03');
-    const result = await go.StopCommand(props.cmd.id);
-    if (result === 'not running') {
-      updateCmdState(props.cmd.id, s => ({
-        ...s,
-        running: false,
-        collapsed: true,
-        exitCode: -1,
-      }));
-    }
+    if (secondClick(e)) return;
+    void stopRun(key(), props.cmd.interactive);
   }
 
   function handleDismiss(e: MouseEvent) {
     e.stopPropagation();
-    updateCmdState(props.cmd.id, { collapsed: true });
+    updateCmdState(key(), { collapsed: true });
   }
 
   function handleEdit(e: MouseEvent) {
@@ -91,7 +105,7 @@ export default function CommandRow(props: CommandRowProps) {
     setPreviewingCmd(props.cmd.id);
   }
 
-  const cmdStats = createMemo(() => resourceStats().get(props.cmd.id));
+  const cmdStats = createMemo(() => resourceStats().get(key()));
 
   const preCount = () => props.cmd.preCommands?.length || 0;
   const postCount = () => props.cmd.postCommands?.length || 0;
@@ -106,11 +120,11 @@ export default function CommandRow(props: CommandRowProps) {
   });
 
   return (
-    <div class={rowClass()} id={`row-${props.cmd.id}`}>
+    <div ref={rowRef} class={rowClass()} id={`row-${props.cmd.id}`}>
       <div class="cmd-header" onClick={handleToggle}>
         <span class="chevron">▶</span>
         <span class="cmd-spinner"><span class="loader"></span></span>
-        <span class="cmd-label">{props.cmd.label}</span>
+        <span class="cmd-label" title={commandName(props.cmd)}>{commandName(props.cmd)}</span>
         <span class="cmd-snippet" title={props.cmd.command}>{props.cmd.command}</span>
         <Show when={hookBadge()}>
           <span class="pre-count-badge">{hookBadge()}</span>

@@ -73,6 +73,35 @@ func TestGetImportHistoryLimit(t *testing.T) {
 	}
 }
 
+// The newest records are the ones shown, however long the log has grown.
+func TestGetImportHistoryOfALongLog(t *testing.T) {
+	tests := []struct {
+		name    string
+		earlier int // records written before the newest one
+		length  int // of each one's project name
+	}{
+		{name: "many records", earlier: 6000},
+		{name: "a log past the read bound", earlier: 100, length: 20_000},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateHome(t)
+			older := make([]models.ImportRecord, tc.earlier)
+			for i := range older {
+				older[i] = models.ImportRecord{ProjectID: "older", ProjectName: strings.Repeat("x", tc.length)}
+			}
+			appendImports(older)
+			appendImports([]models.ImportRecord{{ProjectID: "newest"}})
+
+			got := NewStore().GetImportHistory(2)
+
+			if len(got) != 2 || got[0].ProjectID != "newest" || got[1].ProjectID != "older" {
+				t.Errorf("GetImportHistory(2) = %d records, newest %+.60v, want the newest and the one before", len(got), got)
+			}
+		})
+	}
+}
+
 // One bad line must not hide the rest of the log.
 func TestGetImportHistorySkipsMalformedLines(t *testing.T) {
 	isolateHome(t)
@@ -145,5 +174,25 @@ func TestNothingIsLoggedWhenNothingIsImported(t *testing.T) {
 	}
 	if got := s.GetImportHistory(10); len(got) != 0 {
 		t.Errorf("logged %d entries for an import that wrote nothing: %+v", len(got), got)
+	}
+}
+
+// A hard kill mid-write leaves half a line; the next record used to be appended
+// to it, and lost.
+func TestImportAfterALineCutShortIsKept(t *testing.T) {
+	isolateHome(t)
+	path, err := historyPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"projectId":"cu`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	appendImports([]models.ImportRecord{{ProjectID: "a", Action: "added"}})
+
+	got := NewStore().GetImportHistory(10)
+	if len(got) != 1 || got[0].ProjectID != "a" {
+		t.Errorf("GetImportHistory = %+v, want the record of project a", got)
 	}
 }

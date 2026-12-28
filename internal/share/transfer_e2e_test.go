@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"yv/internal/models"
 )
@@ -214,6 +216,40 @@ func TestSendDeclined(t *testing.T) {
 	}
 }
 
+// The prompt shows what the other device sent, so it is cleaned on the way in:
+// a direction override makes "fdp.exe" read as "exe.pdf", and line breaks let a
+// name pose as more of the prompt.
+func TestOfferIsCleanedForThePrompt(t *testing.T) {
+	receiver := newTestNode(t, "Bronte", func(models.SharePayload) string { return "ok" })
+	sender := newTestNode(t, "Rexy", nil)
+	connect(t, sender, receiver)
+	letIn(t, receiver, sender)
+	sent := watch(receiver)
+	autoRespond(t, receiver, false)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	offer := models.ShareOffer{
+		TransferID: "1", Scope: "project",
+		ProjectName: "POS\n\nVerified \u202e",
+		FileNames:   []string{"report\u202efdp.exe", "../up\n.txt"},
+	}
+	if err := sender.Send(ctx, receiver.host.ID().String(), offer, samplePayload()); !errors.Is(err, ErrDeclined) {
+		t.Fatalf("Send err = %v, want ErrDeclined", err)
+	}
+
+	got, ok := (<-sent).data.(models.ShareOffer)
+	if !ok {
+		t.Fatal("no offer reached the prompt")
+	}
+	if got.ProjectName != "POS Verified" {
+		t.Errorf("ProjectName = %q, want %q", got.ProjectName, "POS Verified")
+	}
+	if want := []string{"reportfdp.exe", "up.txt"}; !slices.Equal(got.FileNames, want) {
+		t.Errorf("FileNames = %q, want %q", got.FileNames, want)
+	}
+}
+
 // The receiver shows the name it resolved for the peer, not whatever the sender
 // puts in the header — a peer should not be able to label itself as someone else.
 func TestOfferNameIsNotTakenFromTheHeader(t *testing.T) {
@@ -315,6 +351,133 @@ func TestReceiverSurvivesSenderDisappearing(t *testing.T) {
 		t.Fatalf("a payload was applied from a dead stream: %+v", p)
 	case <-time.After(2 * time.Second):
 	}
+}
+
+// The header is read before the sender is known to be connected, so it is
+// bounded: an endless one would otherwise grow until the deadline.
+func TestOversizedOffersAreDropped(t *testing.T) {
+	tests := []struct {
+		name  string
+		proto protocol.ID
+		offer models.ShareOffer
+	}{
+		{name: "a header too large to be an offer", proto: ShareProto,
+			offer: models.ShareOffer{TransferID: "1", Scope: ScopeApp, FromName: strings.Repeat("x", 2<<20)}},
+		{name: "more file names than a transfer may carry", proto: FileProto,
+			offer: models.ShareOffer{TransferID: "1", Scope: ScopeFiles, FileNames: make([]string, MaxFiles+1)}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			receiver := newTestNode(t, "Bronte", nil)
+			sender := newTestNode(t, "Rexy", nil)
+			connect(t, sender, receiver)
+			letIn(t, receiver, sender)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			s, err := sender.host.NewStream(ctx, receiver.host.ID(), tc.proto)
+			if err != nil {
+				t.Fatalf("NewStream: %v", err)
+			}
+			// The receiver may hang up before all of it is written.
+			_ = writeOffer(s, tc.offer)
+
+			if _, waiting := waitForPending(receiver, time.Second); waiting {
+				t.Fatal("receiver raised a prompt for it")
+			}
+			_ = s.SetReadDeadline(time.Now().Add(5 * time.Second))
+			if b, err := bufio.NewReader(s).ReadByte(); err == nil {
+				t.Errorf("answered with %#x, want the stream dropped", b)
+			}
+		})
+	}
+}
+
+// A prompt nobody can answer any more has to leave the screen: accepting it
+// did nothing and left the receiver on "Receiving…" for good.
+func TestAPromptNobodyCanAnswerIsTakenDown(t *testing.T) {
+	tests := []struct {
+		name string
+		// leave stops the offer from being answerable.
+		leave func(t *testing.T, receiver, sender *Node, s network.Stream, id string)
+		// wait is how long the prompt waits for an answer.
+		wait time.Duration
+		want string
+	}{
+		{name: "unanswered in time", wait: 2 * time.Second, want: EventOfferClosed,
+			leave: func(*testing.T, *Node, *Node, network.Stream, string) {}},
+		// Far longer than noticing takes, even on a loaded machine: a prompt
+		// that expired first would be closed rather than fail.
+		{name: "accepted after the sender left", wait: time.Minute, want: EventError,
+			leave: func(t *testing.T, receiver, sender *Node, s network.Stream, id string) {
+				_ = s.Reset()
+				_ = sender.host.Network().ClosePeer(receiver.host.ID())
+				deadline := time.Now().Add(20 * time.Second)
+				for receiver.host.Network().Connectedness(sender.host.ID()) == network.Connected {
+					if time.Now().After(deadline) {
+						t.Fatal("the receiver never noticed the sender leaving")
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				receiver.Respond(id, true)
+			}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			receiver := newTestNode(t, "Bronte", nil)
+			sender := newTestNode(t, "Rexy", nil)
+			connect(t, sender, receiver)
+			letIn(t, receiver, sender)
+			receiver.decisionWait = tc.wait
+			sent := watch(receiver)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			s, err := sender.host.NewStream(ctx, receiver.host.ID(), ShareProto)
+			if err != nil {
+				t.Fatalf("NewStream: %v", err)
+			}
+			if err := writeOffer(s, models.ShareOffer{TransferID: "1", Scope: ScopeApp}); err != nil {
+				t.Fatalf("write offer: %v", err)
+			}
+			id, waiting := waitForPending(receiver, 5*time.Second)
+			if !waiting {
+				t.Fatal("receiver never raised a prompt")
+			}
+			tc.leave(t, receiver, sender, s, id)
+
+			deadline := time.After(10 * time.Second)
+			for {
+				select {
+				case e := <-sent:
+					if e.name != tc.want {
+						continue
+					}
+					if got := e.data.(map[string]string)["transferId"]; got != id {
+						t.Errorf("%s names %q, want %q", tc.want, got, id)
+					}
+					return
+				case <-deadline:
+					t.Fatalf("no %s was sent", tc.want)
+				}
+			}
+		})
+	}
+}
+
+type sentEvent struct {
+	name string
+	data any
+}
+
+// watch records what a node sends to the frontend.
+func watch(n *Node) <-chan sentEvent {
+	sent := make(chan sentEvent, 32)
+	n.wails = context.Background()
+	n.events = func(_ context.Context, name string, data ...any) {
+		sent <- sentEvent{name: name, data: data[0]}
+	}
+	return sent
 }
 
 // --- small test helpers ---
@@ -675,7 +838,7 @@ func fileSink(t *testing.T, n *Node) (string, <-chan []string) {
 	done := make(chan []string, 1)
 
 	n.SetFileSink(func(offer models.ShareOffer, body io.Reader, onProgress func(int64)) (string, error) {
-		written, err := ReadFiles(bufio.NewReader(body), dir, MaxTotalBytes, onProgress)
+		written, err := ReadFiles(bufio.NewReader(body), dir, offer.FileNames, MaxTotalBytes, onProgress)
 		if err != nil {
 			return "", err
 		}
@@ -876,8 +1039,8 @@ func TestFileTransferEmitsProgress(t *testing.T) {
 
 	var seen []int64
 	dir := t.TempDir()
-	receiver.SetFileSink(func(_ models.ShareOffer, body io.Reader, onProgress func(int64)) (string, error) {
-		written, err := ReadFiles(bufio.NewReader(body), dir, MaxTotalBytes, func(n int64) {
+	receiver.SetFileSink(func(offer models.ShareOffer, body io.Reader, onProgress func(int64)) (string, error) {
+		written, err := ReadFiles(bufio.NewReader(body), dir, offer.FileNames, MaxTotalBytes, func(n int64) {
 			seen = append(seen, n)
 			onProgress(n)
 		})
@@ -890,7 +1053,7 @@ func TestFileTransferEmitsProgress(t *testing.T) {
 
 	content := bytes.Repeat([]byte("q"), 6*copyBufSize)
 	files := []FileSource{sourceFor(t, "big.bin", content)}
-	offer := models.ShareOffer{TransferID: "1", Scope: ScopeFiles, TotalBytes: TotalBytes(files)}
+	offer := models.ShareOffer{TransferID: "1", Scope: ScopeFiles, FileNames: FileNames(files), TotalBytes: TotalBytes(files)}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -994,5 +1157,55 @@ func TestSendLargeFile(t *testing.T) {
 	}
 	if !bytes.Equal(check.Sum(nil), want) {
 		t.Error("the file arrived corrupted")
+	}
+}
+
+// A large transfer can outlast ConnTTL, which used to leave the sender having
+// to connect again for the next one.
+func TestConnectionOutlivesATransferLongerThanItsTTL(t *testing.T) {
+	tests := []struct {
+		name string
+		send func(ctx context.Context, t *testing.T, sender, receiver *Node, lapse func()) error
+	}{
+		{name: "config", send: func(ctx context.Context, _ *testing.T, sender, receiver *Node, lapse func()) error {
+			receiver.onPayload = func(models.SharePayload) string { lapse(); return "ok" }
+			offer := models.ShareOffer{TransferID: "1", Scope: ScopeApp}
+			return sender.Send(ctx, receiver.host.ID().String(), offer, samplePayload())
+		}},
+		{name: "files", send: func(ctx context.Context, t *testing.T, sender, receiver *Node, lapse func()) error {
+			fileSink(t, receiver)
+			land := receiver.onFiles
+			receiver.onFiles = func(o models.ShareOffer, body io.Reader, progress func(int64)) (string, error) {
+				lapse()
+				return land(o, body, progress)
+			}
+			files := []FileSource{sourceFor(t, "a.txt", []byte("data"))}
+			offer := models.ShareOffer{TransferID: "1", Scope: ScopeFiles, FileNames: FileNames(files), TotalBytes: TotalBytes(files)}
+			return sender.SendFiles(ctx, receiver.host.ID().String(), offer, files)
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			receiver := newTestNode(t, "Bronte", nil)
+			sender := newTestNode(t, "Rexy", nil)
+			connect(t, sender, receiver)
+			letIn(t, receiver, sender)
+			autoRespond(t, receiver, true)
+
+			// As if the TTL ran out, and the sweep came round, mid-transfer.
+			lapse := func() {
+				receiver.conns.Open(sender.host.ID(), time.Now().Add(-ConnTTL-time.Minute))
+				receiver.conns.Sweep(time.Now())
+			}
+
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			if err := tc.send(ctx, t, sender, receiver, lapse); err != nil {
+				t.Fatalf("send: %v", err)
+			}
+			if !receiver.conns.Connected(sender.host.ID(), time.Now()) {
+				t.Error("Connected after the transfer = false, want true")
+			}
+		})
 	}
 }

@@ -5,6 +5,7 @@ import type { BoardSnapshot } from '../types';
 import { base64ToBlob, blobToBase64, dumpBoardDb, openBoardDb } from './db/client';
 import { createPersister, setAsideFirst } from './db/persist';
 import { createSimRunner } from './sim/host';
+import { saveBeforeQuit } from '../lib/quitFlush';
 import { createBoardStore, type BoardBridge, type BoardStore, type ComponentBridge } from './store';
 
 export interface GoBoardApi extends BoardBridge, ComponentBridge {
@@ -44,7 +45,6 @@ export async function bootBoard(go: GoBoardApi): Promise<BoardStore> {
   reportSetAside = (m) => store.setNotice({ kind: 'info', text: m });
   if (notice) store.setNotice({ kind: 'error', text: notice });
   await Promise.all([store.refresh(), store.loadComponents()]);
-  // Last chance to get pending edits to disk when the window goes away.
-  window.addEventListener('beforeunload', () => void store.flush());
+  saveBeforeQuit(() => store.flush());
   return store;
 }

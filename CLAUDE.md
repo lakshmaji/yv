@@ -32,7 +32,7 @@ What follows from being a specification rather than an app format:
   Import writes configuration; commands run when the user presses Run.
 - **A scan never imports.** Nothing is written until the user presses Import in
   the review dialog, which shows the full text of every command, `preCommands`
-  and `postCommands` included.
+  and `postCommands` included, and the folder of any that runs elsewhere.
 - Keys are named by the **json** struct tags (see `toYAML`/`fromYAML`), so the
   whole app has one set of field names. Matching is case-insensitive, which is
   what keeps pre-1.0 exports (`workingdir`, `precommands`) readable.
@@ -146,8 +146,8 @@ package or area changed.
 ## Shape of the system
 
 `app.go` is a facade: every Wails-bound method is a thin wrapper that delegates
-to an `internal/` package and returns a string error (`""` means success) or a
-model. Logic does not live there — if a wrapper is growing a branch, the branch
+to an `internal/` package and returns a status string (`"ok"` or `"error: …"`;
+the board component methods return `""` or the reasons) or a model. Logic does not live there — if a wrapper is growing a branch, the branch
 belongs in the package it calls.
 
 | Package | Owns |
@@ -163,6 +163,7 @@ belongs in the package it calls.
 | `internal/share` | mDNS/libp2p discovery, connect-by-code, config and file transfer |
 | `internal/updater`, `internal/updatesign` | check/download/verify/apply, signature format |
 | `internal/atomicfile` | write-beside-fsync-rename; every config write goes through it |
+| `internal/appendlog` | opens the append-only JSONL logs, ending a line a kill cut short |
 | `internal/board` | the board file format (`Parse`, `Validate`, `Marshal`) and the PGlite snapshot store |
 | `internal/jsonyaml` | YAML keyed by json tags; `config` and `board` both use it |
 
@@ -172,7 +173,7 @@ fullscreen loops. Never a `setInterval` in the frontend.
 
 The frontend calls Go through `frontend/src/wails.ts` and receives streamed
 output as Wails events keyed by command *and* run —
-`output:<cmdID>:<runID>`, `done:<cmdID>:<runID>`, `post-done:<cmdID>:<runID>`
+`output:<key>:<runID>`, `done:<key>:<runID>`, `post-done:<key>:<runID>`
 (see `frontend/src/lib/commands.ts`) — plus app-level
 `resource-stats`, `scan:new`, and the update state event. State is plain SolidJS
 signals in `store.ts`; there is no store framework and does not need to be one.
@@ -201,9 +202,12 @@ namespace. A new bound type needs an alias there and a mirror in
   its whole load → mutate → write cycle. `LoadProjects` deliberately takes no
   lock: atomic writes make a torn read impossible. The lock is never held across
   a file dialog.
-- Duplicate command ids are rejected outright: run state, terminal output and
-  metrics are all keyed by command id, so two commands sharing one cross-wire
-  their output.
+- Duplicate command ids are rejected outright: two commands in one project
+  sharing an id would cross-wire their output. Across projects they are normal
+  (every repo has an `up`), so run state, events, stdin and Stop are keyed by
+  project **and** command — `runner.Key` in Go, `lib/runKey.ts` in the
+  frontend, which must build the same string. A command id on its own names
+  nothing that is running. Metrics history keeps the plain command id.
 - The walk is bounded on every axis (entries, depth, hits, file size, deadline)
   because the root is a folder the user picked — possibly `$HOME` or a network
   mount — and it runs unattended. Hitting a bound sets `Truncated` and says which
@@ -277,6 +281,34 @@ namespace. A new bound type needs an alias there and a mirror in
 
 ### Frontend
 
+- **The project store ignores direct writes.** `projects` is a Solid store:
+  `p.name = x`, `p.shortcuts.push(…)` or `.splice` do nothing, silently, and
+  setting a nested object *merges* into it, so a removed key stays. Change
+  projects through `lib/projectEdits.ts` (`produce`). Shortcut create, edit
+  and delete and Change Path did nothing from the SolidJS migration until this.
+  Test such edits in a `*.int.test.tsx`: the node test projects load Solid's
+  server build, where direct writes work.
+- **A drag out of a dialog is a click on its backdrop** in every engine, and
+  closed dialogs mid-typing. `lib/backdrops.ts` drops such clicks for all of
+  them (`.modal-overlay`, `#spotlight-overlay`), so a new dialog only has to
+  use one of those.
+- **The page behind a dialog still takes focus**, and macOS does not Tab to
+  buttons at all. `lib/keepTabIn.ts` keeps Tab inside the front dialog, found
+  by the same two selectors.
+- **A dialog holding typed work asks before dropping it**:
+  `createDiscardGuard` (`lib/discardGuard.ts`) stops Escape (through
+  `appKeys`) and outside clicks; Cancel closes without asking.
+- **A key reaches every dialog's window listener**, whether another dialog is
+  drawn over it or the other tab is hiding it (hidden, not unmounted). A
+  dialog listens through `onDialogKey` (`lib/dialogs.ts`), which hears only
+  while it is on top, and `appKeys` answers (`preventDefault`) an Escape that
+  closes something, so nothing behind acts on it too.
+- **`window.alert` and `confirm` show nothing on macOS**: Wails implements no
+  dialog panel for its webview, so alert returns at once and confirm returns
+  false. Messages go through `notify()` (`lib/notify.ts`).
+- **Native dialogs from Go show your buttons on macOS only.** Windows and Linux
+  draw Yes and No and answer `"Yes"`/`"No"`; waiting for `"Quit"` meant the app
+  could not be quit while commands ran. Ask through `confirm` (`app_confirm.go`).
 - CSS keyframes are cancelled by `prefers-reduced-motion` and the `.no-motion`
   class. **WAAPI / script animations are not** — `Drone.tsx` and `Splash.tsx`
   check both by hand, including a `matchMedia` listener since the OS setting can
@@ -325,6 +357,15 @@ namespace. A new bound type needs an alias there and a mirror in
   reads but PGlite will not open (a newer build's schema): `bootBoard` starts
   empty and `setAsideFirst` has Go move the file aside before that session's
   first save — an older build must never overwrite a newer one's boards.
+  Nothing in the webview gets to finish once the window goes, so
+  `OnBeforeClose` holds the quit (`app_quit.go`) until the frontend has run
+  its `saveBeforeQuit` savers; anything else kept unsaved there registers one.
+- **The snapshot is the whole data directory**, so whatever Postgres would
+  clean up in the background has to be done by hand: `dumpBoardDb` runs
+  `VACUUM` and `CHECKPOINT` first (without them it doubled in a few hours of
+  editing), and gzips in slices because WebKit compresses on the UI thread.
+  The 1MB WAL segment settings are for new databases only: forced onto a
+  restored 16MB one, PGlite does not open it.
 - **Only `db/` writes SQL** — a board's contents in `repo.ts`, the folders it
   is filed in in `folders.ts` — and migrations in `db/migrations.ts` are
   append-only: an edited migration never runs on a database that already has it.
@@ -415,6 +456,9 @@ namespace. A new bound type needs an alias there and a mirror in
 - Secrets live in `environments.json` (mode 0600), deliberately a separate file
   from `projects.json` so no export, share or committed `yv.yaml` can carry them.
   Deleting a project deletes its environments.
+- A `projects.json` or `environments.json` that cannot be read is never written
+  over: loading returns the error and every writer loads first. Treating it as
+  empty once replaced every project with a sample on the next save.
 - New `models.Settings` fields keep zero-value-means-default — which is why the
   field that persists is `SoundMuted` rather than a sound-enabled flag, and why
   an empty `ScanDir` means scanning is off. Upgrading must never start walking

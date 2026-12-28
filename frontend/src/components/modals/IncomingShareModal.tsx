@@ -1,16 +1,16 @@
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import {
   incomingShare,
-  setIncomingShare,
   incomingBusy,
   setIncomingBusy,
   incomingResult,
-  setIncomingResult,
   incomingError,
-  setIncomingError,
   recvProgress,
-  setRecvProgress,
 } from '../../store';
+import { closeOffer, offerExpired } from '../../lib/incomingOffers';
+import { takeFocus } from '../../lib/takeFocus';
+import { secondClick } from '../../lib/secondClick';
+import { createArming } from '../../lib/createArming';
 import { go } from '../../wails';
 import { formatBytes } from '../../lib/utils';
 
@@ -30,20 +30,23 @@ export default function IncomingShareModal() {
   // need different things done about them.
   const [openError, setOpenError] = createSignal<string | null>(null);
 
-  let declineRef: HTMLButtonElement | undefined;
+  // Accept is where the last offer's Done was, and this prompt can take its
+  // place at any moment. The prompt is keyed per offer, so once is enough.
+  const { armed, arm } = createArming();
+  arm();
+  /** A button's click, unless it is the second of a double-click. */
+  const once = (act: () => void) => (e: MouseEvent) => {
+    if (!secondClick(e)) act();
+  };
 
   onMount(() => {
-    // Decline takes the focus, so a stray Return or Space does not import
-    // someone else's config.
-    declineRef?.focus();
-
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || incomingBusy()) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || incomingBusy()) return;
       e.preventDefault();
       // Once there is a result, Escape dismisses rather than declines — there is
       // nothing left to refuse, and the transfer has already happened.
       if (incomingResult() || incomingError()) {
-        close();
+        closeOffer();
         return;
       }
       void respond(false);
@@ -52,31 +55,26 @@ export default function IncomingShareModal() {
     onCleanup(() => window.removeEventListener('keydown', onKey));
   });
 
-  function close(): void {
-    setIncomingShare(null);
-    setIncomingBusy(false);
-    setIncomingResult(null);
-    setIncomingError(null);
-    setRecvProgress(null);
-  }
-
   async function respond(accept: boolean): Promise<void> {
     const cur = offer();
     if (!cur || incomingBusy()) return;
 
     setIncomingBusy(true);
+    let answer: string;
     try {
-      await go.RespondToShare(cur.transferId, accept);
+      answer = await go.RespondToShare(cur.transferId, accept);
     } catch {
       // The sender is gone; there is nothing left to accept either way.
-      close();
+      closeOffer();
       return;
     }
 
     // On acceptance the modal stays up until the user dismisses it. Nothing
     // closes it on a timer: the summary says where files landed, and a dialog
     // that vanishes on its own takes that away from anyone who looked up.
-    if (!accept) close();
+    if (!accept) closeOffer();
+    // Nothing is coming for one that had already expired.
+    else if (answer !== 'ok') offerExpired(cur.transferId);
   }
 
   async function showFolder(): Promise<void> {
@@ -111,7 +109,9 @@ export default function IncomingShareModal() {
 
   return (
     <div class="modal-overlay">
-      <div class="modal-box share-modal">
+      {/* The box holds the ref: the buttons give way to the result while the
+          prompt is still open, and the focus must not go back behind it. */}
+      <div class="modal-box share-modal" ref={takeFocus}>
         <Show when={incomingResult()}>
           <div class="modal-title">Received from {offer()?.fromName}</div>
           <div class="share-done">✓ {incomingResult()}</div>
@@ -130,7 +130,7 @@ export default function IncomingShareModal() {
                 Show downloaded folder
               </button>
             </Show>
-            <button class="btn-primary" onClick={close}>
+            <button class="btn-primary" onClick={once(closeOffer)}>
               Done
             </button>
           </div>
@@ -140,7 +140,7 @@ export default function IncomingShareModal() {
           <div class="modal-title">Transfer from {offer()?.fromName} failed</div>
           <div class="share-error">{incomingError()}</div>
           <div class="modal-footer">
-            <button class="btn-primary" onClick={close}>
+            <button class="btn-primary" onClick={once(closeOffer)}>
               Close
             </button>
           </div>
@@ -203,18 +203,20 @@ export default function IncomingShareModal() {
           </Show>
 
           <div class="modal-footer">
+            {/* Focused unless something is drawn over the prompt: Return or
+                Space must not import someone else's config. */}
             <button
-              ref={declineRef}
+              data-first-focus
               class="btn-cancel"
               disabled={incomingBusy()}
-              onClick={() => void respond(false)}
+              onClick={once(() => void respond(false))}
             >
               Decline
             </button>
             <button
               class="btn-primary"
-              disabled={incomingBusy()}
-              onClick={() => void respond(true)}
+              disabled={incomingBusy() || !armed()}
+              onClick={once(() => void respond(true))}
             >
               {incomingBusy() ? 'Receiving…' : 'Accept'}
             </button>

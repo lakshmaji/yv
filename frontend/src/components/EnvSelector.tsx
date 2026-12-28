@@ -1,10 +1,12 @@
-import { For, Show, createSignal, onCleanup } from 'solid-js';
+import { For, Show, createEffect, createSignal, on, onCleanup } from 'solid-js';
 import {
   projectEnvs, setProjectEnvs, setEnvModalOpen,
-  activeEnv, selectedId,
+  activeEnv, selectedId, loadProjectEnvs, appMode, activeView,
 } from '../store';
+import { anyModalOpen } from '../lib/appKeys';
 import { go } from '../wails';
 import { envChipStyle } from '../lib/envColors';
+import { notify } from '../lib/notify';
 
 /**
  * Top-right environment switcher. Picking an environment persists the choice
@@ -16,8 +18,24 @@ export default function EnvSelector() {
   function handleDocClick(e: MouseEvent) {
     if (!(e.target as HTMLElement).closest('#env-selector')) setOpen(false);
   }
+  // In the capture phase, so the app's Escape (restore a terminal) does not run
+  // too. A dialog or the search over the menu keeps its Escape.
+  function handleEscape(e: KeyboardEvent) {
+    if (!open() || e.key !== 'Escape') return;
+    setOpen(false);
+    if (anyModalOpen()) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
   document.addEventListener('click', handleDocClick);
-  onCleanup(() => document.removeEventListener('click', handleDocClick));
+  window.addEventListener('keydown', handleEscape, true);
+  onCleanup(() => {
+    document.removeEventListener('click', handleDocClick);
+    window.removeEventListener('keydown', handleEscape, true);
+  });
+  // Switched away by the keyboard, it would sit unseen and take an Escape.
+  createEffect(on([appMode, activeView], () => setOpen(false), { defer: true }));
 
   async function activate(envId: string) {
     const projectId = selectedId();
@@ -26,7 +44,11 @@ export default function EnvSelector() {
     setProjectEnvs(next);
     setOpen(false);
     const result = await go.SaveEnvironments(projectId, next);
-    if (result !== 'ok') alert('Save failed: ' + result);
+    if (result === 'ok') return;
+    notify('Save failed: ' + result);
+    // Commands run with what was saved, so show that, unless another project is
+    // showing by now.
+    if (selectedId() === projectId) await loadProjectEnvs(projectId, go.GetEnvironments);
   }
 
   const label = () => activeEnv()?.name ?? 'No environment';

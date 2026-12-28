@@ -43,8 +43,6 @@ func TestEighteenProjectsEndToEnd(t *testing.T) {
 	s := NewStore()
 	root := devTree(t, 18)
 
-	baseline := len(s.LoadProjects()) // a fresh install seeds a sample project
-
 	res := s.ScanForConfigs(context.Background(), root)
 	if res.Truncated != "" {
 		t.Fatalf("truncated: %s", res.Truncated)
@@ -72,8 +70,8 @@ func TestEighteenProjectsEndToEnd(t *testing.T) {
 	if _, err := s.ApplyScanned(usable); err != nil {
 		t.Fatalf("ApplyScanned: %v", err)
 	}
-	if got := len(s.LoadProjects()); got != baseline+18 {
-		t.Errorf("got %d projects, want %d", got, baseline+18)
+	if got := len(loaded(t, s)); got != 18 {
+		t.Errorf("got %d projects, want %d", got, 18)
 	}
 	s.MarkSeen(res.Hits)
 
@@ -119,7 +117,7 @@ func TestEighteenProjectsEndToEnd(t *testing.T) {
 	if len(got.Commands) != 1 {
 		t.Errorf("kept %d commands, want 1 — the removed one survived a replace", len(got.Commands))
 	}
-	if n := len(s.LoadProjects()); n != baseline+18 {
+	if n := len(loaded(t, s)); n != 18 {
 		t.Errorf("replacing changed the project count to %d", n)
 	}
 

@@ -1,6 +1,7 @@
 package board
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -93,7 +94,7 @@ func TestValidateRejects(t *testing.T) {
 		{"unknown node style", func(b *models.Board) { b.NodeStyle = "hexagon" }, `nodeStyle "hexagon"`},
 		{"bad board id", func(b *models.Board) { b.ID = "has space" }, `id "has space"`},
 		{"missing board name", func(b *models.Board) { b.Name = "" }, "board: name is required"},
-		{"long board name", func(b *models.Board) { b.Name = strings.Repeat("x", MaxTextLen+1) }, "name is 513 bytes"},
+		{"long board name", func(b *models.Board) { b.Name = strings.Repeat("x", MaxTextLen+1) }, "name is 513 characters"},
 		{"duplicate element", func(b *models.Board) { b.Elements = append(b.Elements, b.Elements[0]) }, `element "sys": duplicate id`},
 		{"element without name", func(b *models.Board) { b.Elements[0].Name = "" }, `element "sys": name is required`},
 		{"unknown level", func(b *models.Board) { b.Elements[0].Level = "galaxy" }, `level "galaxy"`},
@@ -140,7 +141,7 @@ func TestValidateRejects(t *testing.T) {
 		{"unknown op", func(b *models.Board) { b.Transforms[0].Ops[0].Op = "rm -rf" }, `unknown op "rm -rf"`},
 		{"empty transform", func(b *models.Board) { b.Transforms[0].Ops = nil }, "needs at least one op or a script"},
 		{"duplicate transform id across scopes", func(b *models.Board) { b.Elements[2].Transforms[0].ID = "t-board" }, "duplicate transform id"},
-		{"script too large", func(b *models.Board) { b.Transforms[0].Script = strings.Repeat("x", MaxScriptBytes+1) }, "script is"},
+		{"script too large", func(b *models.Board) { b.Transforms[0].Script = strings.Repeat("x", MaxScriptLen+1) }, "script is"},
 		{"when too large", func(b *models.Board) { b.Transforms[0].When = strings.Repeat("x", MaxWhenLen+1) }, "when is"},
 		{"too many ops", func(b *models.Board) {
 			b.Transforms[0].Ops = make([]models.TransformOp, MaxOpsPerTransform+1)
@@ -169,6 +170,40 @@ func TestValidateRejects(t *testing.T) {
 				}
 			}
 			t.Errorf("Validate errors %q do not mention %q", errs, tc.want)
+		})
+	}
+}
+
+// The app's fields stop at so many characters, so a file must hold that many in
+// any script: counted in bytes, an accented name that fit could not be exported.
+func TestValidateCountsCharacters(t *testing.T) {
+	tests := []struct {
+		name  string
+		limit int
+		set   func(b *models.Board, s string)
+	}{
+		{"board name", 512, func(b *models.Board, s string) { b.Name = s }},
+		{"box name", 512, func(b *models.Board, s string) { b.Elements[0].Name = s }},
+		{"technology", 512, func(b *models.Board, s string) { b.Elements[0].Technology = s }},
+		{"description", 2048, func(b *models.Board, s string) { b.Elements[0].Description = s }},
+		{"arrow label", 512, func(b *models.Board, s string) { b.Relations[0].Label = s }},
+		{"transform name", 512, func(b *models.Board, s string) { b.Transforms[0].Name = s }},
+		{"version name", 512, func(b *models.Board, s string) { b.Elements[0].VersionName = s }},
+		{"when", 512, func(b *models.Board, s string) { b.Transforms[0].When = s }},
+		{"script", 16384, func(b *models.Board, s string) { b.Transforms[0].Script = s }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := validBoard()
+			tc.set(&b, strings.Repeat("é", tc.limit))
+			if errs := Validate(&b); errs != nil {
+				t.Fatalf("%d characters = %v, want accepted", tc.limit, errs)
+			}
+			tc.set(&b, strings.Repeat("é", tc.limit+1))
+			want := fmt.Sprintf("%d characters, limit %d", tc.limit+1, tc.limit)
+			if errs := Validate(&b); len(errs) != 1 || !strings.Contains(errs[0], want) {
+				t.Fatalf("%d characters = %v, want %q", tc.limit+1, errs, want)
+			}
 		})
 	}
 }

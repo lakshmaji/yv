@@ -167,11 +167,76 @@ describe('copying and moving', () => {
     expect(store.folder()).toBe(folderId('Archive'));
   });
 
+  it('a moved folder takes what it holds with it, and can become a project again', async () => {
+    await store.createFolder('Payments');
+    await store.createFolder('v2');
+    await store.openFolder(null);
+    await store.createFolder('Shop');
+    await store.openFolder(folderId('v2'));
+    await store.createSample('aws');
+
+    await store.moveFolder(folderId('Shop'), folderId('Payments'));
+    await store.moveFolder(folderId('v2'), folderId('Shop'));
+    expect(tree()).toEqual(['Payments', 'Payments/Shop', 'Shop/v2']);
+    expect(filed()).toEqual(['v2/Shop on AWS']);
+
+    await store.moveFolder(folderId('v2'), null);
+    expect(tree()).toEqual(['Payments', 'Payments/Shop', 'v2']);
+  });
+
+  // It and everything inside would belong to no project, and be seen nowhere.
+  it('refuses to move a folder inside itself', async () => {
+    await store.createFolder('Payments');
+    await store.createFolder('checkout');
+    await store.moveFolder(folderId('Payments'), folderId('checkout'));
+    expect(tree()).toEqual(['Payments', 'Payments/checkout']);
+    expect(store.notice()?.text).toBe('that folder cannot be moved there');
+  });
+
   it('refuses a move into a folder that is gone', async () => {
     const b = (await store.create('Flow'))!;
     await store.moveBoard(b.id, 'nope');
     expect(filed()).toEqual(['Flow/Flow']);
     expect(store.notice()?.text).toBe('that folder no longer exists');
+  });
+});
+
+// Side by side there would be nothing to tell them apart by.
+describe('two folders side by side never share a name', () => {
+  const id = (path: string) => store.folders().find((f) => {
+    const parent = store.folders().find((p) => p.id === f.parentId);
+    return (parent ? `${parent.name}/${f.name}` : f.name) === path;
+  })!.id;
+
+  // Two projects, one of them holding a folder named like the other.
+  beforeEach(async () => {
+    await store.createFolder('Payments');
+    await store.createFolder('checkout');
+    await store.openFolder(null);
+    await store.createFolder('checkout');
+    await store.openFolder(null);
+  });
+
+  const refused: { name: string; act: () => Promise<unknown>; says: string }[] = [
+    { name: 'a new project', act: () => store.createFolder(' Payments '), says: 'A project named "Payments" already exists.' },
+    {
+      name: 'a new folder',
+      act: async () => { await store.openFolder(id('Payments')); await store.createFolder('checkout'); },
+      says: 'A folder named "checkout" is already there.',
+    },
+    { name: 'a rename', act: () => store.renameFolder(id('checkout'), 'Payments'), says: 'A project named "Payments" already exists.' },
+    { name: 'a move into a folder', act: () => store.moveFolder(id('checkout'), id('Payments')), says: 'A folder named "checkout" is already there.' },
+    { name: 'a move home', act: () => store.moveFolder(id('Payments/checkout'), null), says: 'A project named "checkout" already exists.' },
+  ];
+  it.each(refused)('refuses $name under a taken name', async ({ act, says }) => {
+    await act();
+    expect(store.notice()?.text).toBe(says);
+    expect(tree()).toEqual(['Payments', 'Payments/checkout', 'checkout']);
+  });
+
+  it('lets a folder be renamed to the name it has', async () => {
+    await store.renameFolder(id('checkout'), 'checkout');
+    expect(store.notice()).toBeNull();
   });
 });
 

@@ -7,29 +7,33 @@ import { isUnder, type FocusId } from '../model/hierarchy';
 import { newId } from '../model/ids';
 import { takenIds } from '../model/versions';
 import { getEntry } from '../catalog/registry';
-import { fitRect, identity, lerpCamera, pan, screenToWorld, zoomAt, type Camera } from '../render/camera';
+import { centerOn, fitClear, identity, lerpCamera, pan, reveal, screenToWorld, zoomAt, type Camera } from '../render/camera';
 import { chooseRenderMode } from '../render/detect';
 import {
   dragSegment, insertCorner, moveCorner, spanAt, nearestSpan, routeOf,
   type EdgeEdit, type Pins,
 } from '../render/connector';
-import { CARD, dropAt } from '../render/drop';
+import { dropAt } from '../render/drop';
 import { layoutOpen } from '../render/expand';
 import { center, type Point } from '../render/geometry';
 import { edgeAt } from '../render/hit';
 import { applyHighlight, highlightFor } from '../render/highlight';
 import { anchorBirdsEye } from '../render/anchor';
-import { buildBirdsEyeScene, buildScene, focusShowing } from '../render/scene';
-import { frameInterval } from '../replay/timeline';
+import { buildBirdsEyeScene, buildScene, focusShowing, type Scene } from '../render/scene';
 import { useBoard } from './context';
 import { createReducedMotion } from './motion';
-import Legend from './Legend';
+import Legend, { legendCorner } from './Legend';
+import { panelsOver } from './panelsOver';
 import RouteHandles, { type RouteShape } from './RouteHandles';
 import ArrowPanel from './ArrowPanel';
 import StylePanel from './StylePanel';
 import ToolStrip from './ToolStrip';
 import NodeCard from './NodeCard';
 import NodeMenu, { createNodeMenu } from './NodeMenu';
+import { createOpenEcho } from './openEcho';
+import { createPlayback } from './playback';
+import { leaveField } from './leaveField';
+import { clickSpot } from './clickPlacement';
 import { boxMenu } from './boxActions';
 import { DomOverlaySurface, HtmlInCanvasSurface } from './surfaces';
 
@@ -44,7 +48,7 @@ export default function BoardCanvas(props: { active: () => boolean }) {
   let host!: HTMLDivElement;
   const [size, setSize] = createSignal({ w: 0, h: 0 });
   const [camera, setCamera] = createSignal<Camera>(identity);
-  const [progress, setProgress] = createSignal(1);
+  const progress = createPlayback(s, props.active, reduced);
   const [connect, setConnect] = createSignal<{ from: string; to: Point } | null>(null);
   let userMoved = false;
 
@@ -89,27 +93,37 @@ export default function BoardCanvas(props: { active: () => boolean }) {
 
   // ── camera: fit on focus change, with a drill tween ───────────────────
   let raf = 0;
-  const cancelTween = () => raf && cancelAnimationFrame(raf);
+  let heading: Camera | undefined; // where a running tween ends
+  const cancelTween = () => {
+    if (raf) cancelAnimationFrame(raf);
+    heading = undefined;
+  };
   onCleanup(cancelTween);
 
   const tween = (from: Camera, to: Camera, ms = 320) => {
     cancelTween();
     if (reduced() || typeof requestAnimationFrame !== 'function') return setCamera(to);
+    heading = to;
     const start = performance.now();
     const step = (now: number) => {
       const t = Math.min(1, (now - start) / ms);
       setCamera(lerpCamera(from, to, t));
       if (t < 1) raf = requestAnimationFrame(step);
+      else heading = undefined;
     };
     setCamera(from);
     raf = requestAnimationFrame(step);
   };
 
+  /** The camera that shows the whole of sc, clear of the legend. */
+  const fitted = (sc: Scene, v: { w: number; h: number }) =>
+    fitClear(sc.bounds, sc.nodes.filter((n) => !n.frame).map((n) => n.rect), v, legendCorner(host));
+
   const fit = () => {
     const sc = untrack(scene);
     if (!sc || !size().w) return;
     userMoved = false;
-    setCamera(fitRect(sc.bounds, size()));
+    setCamera(fitted(sc, size()));
   };
 
   let lastFocus: FocusId | undefined;
@@ -123,7 +137,7 @@ export default function BoardCanvas(props: { active: () => boolean }) {
       const sc = untrack(scene);
       const v = untrack(size);
       if (!sc || !v.w) return;
-      const target = fitRect(sc.bounds, v);
+      const target = fitted(sc, v);
       const prev = lastFocus;
       const sameBoard = lastBoard === boardId;
       const viewChanged = lastView !== view;
@@ -150,30 +164,6 @@ export default function BoardCanvas(props: { active: () => boolean }) {
       fit();
     }
   }));
-
-  // ── playback ──────────────────────────────────────────────────────────
-  createEffect(() => {
-    if (!s.timeline().playing || typeof requestAnimationFrame !== 'function') {
-      setProgress(1);
-      return;
-    }
-    let start = performance.now();
-    let id = 0;
-    const loop = (now: number) => {
-      const t = (now - start) / frameInterval(untrack(s.timeline).speed);
-      if (t >= 1) {
-        start = now;
-        s.replay({ type: 'tick' });
-        setProgress(reduced() ? 1 : 0);
-      } else {
-        setProgress(reduced() ? 1 : t);
-      }
-      id = requestAnimationFrame(loop);
-    };
-    setProgress(reduced() ? 1 : 0);
-    id = requestAnimationFrame(loop);
-    onCleanup(() => cancelAnimationFrame(id));
-  });
 
   // ── pointer: pan, select edges ────────────────────────────────────────
   /**
@@ -236,7 +226,7 @@ export default function BoardCanvas(props: { active: () => boolean }) {
       userMoved = true;
     };
     follow(e, move, (ev) => {
-      if (moved || !ev) return;
+      if (moved || !ev || echo.swallows(ev)) return;
       const sc = scene();
       const hit = sc && edgeAt(sc, toWorld(ev), 8 / camera().k);
       s.setSelection(hit ? { kind: 'relation', id: hit.relationIds[0] } : null);
@@ -253,24 +243,26 @@ export default function BoardCanvas(props: { active: () => boolean }) {
 
   // ── nodes: open, select, move, connect ────────────────────────────────
   let suppressClick = false;
+  const echo = createOpenEcho();
 
-  const onActivate = (id: string) => {
+  const onActivate = (id: string, e: MouseEvent) => {
     if (suppressClick) {
       suppressClick = false;
       return;
     }
     const n = nodeById().get(id);
-    if (!n) return;
+    if (!n || echo.swallows(e)) return;
     // Bird's-eye shows every level already: a click only selects.
     if (s.view() === 'birdseye') return s.setSelection({ kind: 'element', id });
     if (n.ghost) {
       // A neighbour from outside: go to where it lives.
       s.focusTo(focusShowing(s.hierarchy(), id));
       s.setSelection({ kind: 'element', id });
-      return;
+      return echo.opened(e);
     }
     // An expanded box is already open where it is: a click on its strip selects it.
-    if (s.mode() === 'edit' || n.frame || !s.drill(id)) s.setSelection({ kind: 'element', id });
+    if (s.mode() !== 'edit' && !n.frame && s.drill(id)) return echo.opened(e);
+    s.setSelection({ kind: 'element', id });
   };
 
   // ── the right-click menu (levels view) ────────────────────────────────
@@ -283,9 +275,12 @@ export default function BoardCanvas(props: { active: () => boolean }) {
     () => [s.view(), boardId(), s.focus(), props.active()],
   );
 
-  const onOpen = (id: string) => {
-    if (s.view() === 'birdseye') return s.openFromBirdseye(id);
-    if (!s.drill(id)) s.setSelection({ kind: 'element', id });
+  // A double-click, or Enter.
+  const onOpen = (id: string, e?: MouseEvent) => {
+    if (e && echo.swallows(e)) return;
+    if (s.view() === 'birdseye') s.openFromBirdseye(id);
+    else if (!s.drill(id)) return s.setSelection({ kind: 'element', id });
+    if (e) echo.opened(e);
   };
 
   const onDragStart = (id: string, e: PointerEvent) => {
@@ -421,11 +416,22 @@ export default function BoardCanvas(props: { active: () => boolean }) {
     return dropAt(levels(), scene(), toWorld(c));
   });
 
-  // Where the palette's click-to-add puts things: the middle of the view.
   s.setPlacementHint(() => {
-    const v = size();
-    const p = screenToWorld(camera(), { x: v.w / 2, y: v.h / 2 });
-    return { x: p.x - CARD.w / 2 + Math.round(Math.random() * 40), y: p.y - CARD.h / 2 + Math.round(Math.random() * 40) };
+    const spot = clickSpot(host, camera(), size(), scene()?.nodes.map((n) => n.rect) ?? [], levels());
+    setCamera(spot.camera);
+    return spot.at;
+  });
+
+  s.setReveal((id, middle) => {
+    const node = untrack(scene)?.nodes.find((n) => n.id === id);
+    if (!node) return;
+    if (!middle) return void setCamera(reveal(camera(), node.rect, size()));
+    // Straight to where a level still opening would end, and there to stay:
+    // a later resize must not fit the box back under a panel.
+    const at = heading ?? camera();
+    cancelTween();
+    userMoved = true;
+    setCamera(centerOn(at, node.rect, size(), panelsOver(host)));
   });
 
   const surface = renderMode === 'html-in-canvas' ? HtmlInCanvasSurface : DomOverlaySurface;
@@ -435,6 +441,8 @@ export default function BoardCanvas(props: { active: () => boolean }) {
       class="board-canvas"
       classList={{ 'tool-line': s.tool() === 'line' }}
       ref={host}
+      // Ahead of every other handler: the field still belongs to what it did.
+      on:pointerdown={{ handleEvent: leaveField, capture: true }}
       onWheel={onWheel}
       // Every drag here is pointer events. A native drag (an image, or a text
       // selection that WebKit drags as a picture of everything selected, which

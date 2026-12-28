@@ -2,6 +2,7 @@
 // making or deleting one. Mounted once per box (keyed by the caller), so a
 // half-typed name stays with its box.
 import { For, onCleanup, Show } from 'solid-js';
+import { MAX_FIELD } from '../model/limits';
 import { MAX_VERSIONS, versionName, versionNames } from '../model/versions';
 import { newVersion, switchVersion } from './boxActions';
 import { useBoard } from './context';
@@ -52,6 +53,7 @@ export default function VersionsSection(p: { id: string }) {
         <input
           ref={input}
           value={current()}
+          maxLength={MAX_FIELD}
           onChange={() => rename(input.value.trim())}
           onKeyDown={(e) => {
             if (e.key === 'Enter') rename(input.value.trim());

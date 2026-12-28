@@ -2,6 +2,7 @@
 // the part that is easy to get subtly wrong — is covered by tests.
 
 import type { ActivityDay } from '../types';
+import { counted } from './counted';
 
 /**
  * Sequential ramp for the heatmap: a single blue hue stepping monotonically
@@ -38,6 +39,12 @@ export interface HeatmapGrid {
   maxCount: number;
   totalRuns: number;
   activeDays: number;
+}
+
+/** What the activity figures cover: the history is cut to the retention window. */
+export function coveredSpan(days: number): string {
+  if (days === 1) return 'last day';
+  return days > 1 && days < 365 ? `last ${days} days` : 'last year';
 }
 
 /** Local-time 'YYYY-MM-DD'. Local, not UTC, so "today" matches the wall clock. */
@@ -102,6 +109,10 @@ export function buildHeatmapGrid(days: ActivityDay[], today: Date, span = 365): 
 
     if (cursor.getMonth() !== lastMonth) {
       lastMonth = cursor.getMonth();
+      // A column is narrower than a name: a month with under two of them
+      // before the next one starts, only ever the first, goes unnamed.
+      const before = monthLabels[monthLabels.length - 1];
+      if (before && weeks.length - before.col < 2) monthLabels.pop();
       monthLabels.push({
         col: weeks.length,
         label: cursor.toLocaleString('en-US', { month: 'short' }),
@@ -133,6 +144,6 @@ export function cellTooltip(cell: HeatCell): string {
   if (day.fail) parts.push(`${day.fail} failed`);
   if (day.stopped) parts.push(`${day.stopped} stopped`);
 
-  const runs = day.total === 1 ? '1 run' : `${day.total} runs`;
+  const runs = counted(day.total, 'run');
   return parts.length > 0 ? `${runs} on ${date} — ${parts.join(', ')}` : `${runs} on ${date}`;
 }

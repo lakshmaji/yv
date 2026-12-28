@@ -2,75 +2,24 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
-	"regexp"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/creack/pty"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
-	"yv/internal/env"
+	"yv/internal/homedir"
 	"yv/internal/models"
 )
 
-// ansiRe matches ANSI/VT escape sequences emitted by PTY-attached processes.
-var ansiRe = regexp.MustCompile(`\x1b(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])`)
-
-// loginPath captures the user's full login-shell PATH exactly once at startup.
-// We run "zsh -l -c 'echo $PATH'" silently (stderr discarded) so the brew
-// shellenv warning never reaches any terminal row. The result gives every tool
-// the user has — Homebrew, Android SDK, rbenv, nvm, etc. — without needing to
-// hard-code individual tool directories.
-var (
-	loginPathOnce  sync.Once
-	loginPathValue string
-)
-
-// shellFallbacks are tried in order when $SHELL is unset, which happens for an
-// app launched from a desktop entry rather than a terminal.
-//
-// zsh first preserves the macOS behaviour this was written for — it is the
-// default shell there and the one whose login files hold the user's PATH. bash
-// and sh follow for Linux, where zsh usually is not installed at all: without
-// them, a GUI launch with no $SHELL would fail every single command with
-// "executable file not found".
-var shellFallbacks = []string{"zsh", "bash", "sh"}
-
-// defaultShell resolves the shell to run commands with. $SHELL is honoured as-is
-// when set — it is the user's own choice and may be a path we would not guess.
-func defaultShell() string {
-	if sh := os.Getenv("SHELL"); sh != "" {
-		return sh
-	}
-	for _, name := range shellFallbacks {
-		if path, err := exec.LookPath(name); err == nil {
-			return path
-		}
-	}
-	// Nothing found. /bin/sh is required by POSIX, so it is the least-worst
-	// guess and gives a clearer failure than an empty string.
-	return "/bin/sh"
-}
-
-func resolveLoginPath() string {
-	loginPathOnce.Do(func() {
-		shell := defaultShell()
-		// stderr goes to /dev/null so the brew CWD warning is never visible.
-		cmd := exec.Command(shell, "-l", "-i", "-c", "echo $PATH")
-		cmd.Stderr = nil
-		if out, err := cmd.Output(); err == nil {
-			loginPathValue = strings.TrimSpace(string(out))
-		}
-		if loginPathValue == "" {
-			loginPathValue = os.Getenv("PATH")
-		}
-	})
-	return loginPathValue
-}
+// paneSize is about what the output pane shows at the default window. A PTY
+// left at 0×0 has tools lay out to nothing.
+var paneSize = pty.Winsize{Rows: 40, Cols: 100}
 
 // ptmxBufPool reuses 32 KB read buffers across PTY sessions to reduce allocations.
 var ptmxBufPool = sync.Pool{New: func() any { return make([]byte, 32*1024) }}
@@ -89,8 +38,9 @@ type Runner struct {
 	ptmxMu      sync.RWMutex
 	cmdMeta     map[string]models.CmdMeta
 	cmdMetaMu   sync.RWMutex
-	stopped     map[string]bool // cmdIDs the user stopped, cleared when the run ends
-	stoppedMu   sync.Mutex
+	runs        map[string]*run // Key → the command's latest run, until that ends
+	runsMu      sync.Mutex
+	grace       time.Duration // between SIGTERM and SIGKILL
 	runSink     atomic.Pointer[RunSink]
 	wg          sync.WaitGroup // tracks live ExecuteCommand goroutines for clean shutdown
 }
@@ -100,7 +50,8 @@ func NewRunner() *Runner {
 		processes:   make(map[string]*exec.Cmd),
 		ptmxWriters: make(map[string]*os.File),
 		cmdMeta:     make(map[string]models.CmdMeta),
-		stopped:     make(map[string]bool),
+		runs:        make(map[string]*run),
+		grace:       stopGrace,
 	}
 }
 
@@ -114,32 +65,36 @@ func (r *Runner) SetRunSink(s RunSink) {
 	r.runSink.Store(&s)
 }
 
-// GetProcessSnapshot returns a point-in-time copy of all non-post running processes
-// with their attribution. Used by the monitor without holding runner's internal locks.
+// GetProcessSnapshot returns a point-in-time copy of the running commands'
+// processes with their attribution. Used by the monitor without holding runner's
+// internal locks.
 //
-// It also prunes metadata for commands that have exited. Pruning happens here,
+// It also prunes metadata for commands whose runs are over. Pruning happens here,
 // rather than in the exit path, because metadata must outlive the process entry:
 // if it were deleted on exit, a monitor tick could observe a live process whose
-// metadata had already gone and attribute its sample to nothing. The map stays
-// bounded by (live commands + those that died since the last 3-second tick).
+// metadata had already gone and attribute its sample to nothing. A run with no
+// process keeps its metadata too: it is stored before the process is there, and
+// there is none between the pre-commands and the command. The map stays bounded
+// by (current runs + those that ended since the last 3-second tick).
 func (r *Runner) GetProcessSnapshot() []models.ProcessEntry {
 	r.processesMu.RLock()
 	live := make(map[string]struct{}, len(r.processes))
 	entries := make([]models.ProcessEntry, 0, len(r.processes))
 	for id, cmd := range r.processes {
 		live[id] = struct{}{}
-		if strings.HasSuffix(id, ":post") {
-			continue
-		}
 		if cmd.Process != nil {
-			entries = append(entries, models.ProcessEntry{PID: cmd.Process.Pid, CmdID: id, Label: id})
+			entries = append(entries, models.ProcessEntry{PID: cmd.Process.Pid, Key: id, CmdID: id, Label: id})
 		}
 	}
 	r.processesMu.RUnlock()
 
 	r.cmdMetaMu.Lock()
 	for i := range entries {
-		if m, ok := r.cmdMeta[entries[i].CmdID]; ok {
+		if m, ok := r.cmdMeta[entries[i].Key]; ok {
+			// A command without a label goes by its id, not its key.
+			if m.CmdID != "" {
+				entries[i].CmdID, entries[i].Label = m.CmdID, m.CmdID
+			}
 			if m.Label != "" {
 				entries[i].Label = m.Label
 			}
@@ -147,33 +102,35 @@ func (r *Runner) GetProcessSnapshot() []models.ProcessEntry {
 			entries[i].Group = m.Group
 		}
 	}
+	// Looked up with cmdMetaMu held: a run is in r.runs before its meta is
+	// stored, so none can be stored for a run this does not see.
+	r.runsMu.Lock()
 	for id := range r.cmdMeta {
-		if _, still := live[strings.TrimSuffix(id, ":post")]; !still {
+		if _, still := live[id]; !still && r.runs[id] == nil {
 			delete(r.cmdMeta, id)
 		}
 	}
+	r.runsMu.Unlock()
 	r.cmdMetaMu.Unlock()
 
 	return entries
 }
 
-// GetRunningCommands returns the IDs of all currently running command processes.
+// GetRunningCommands returns the Key of every running command.
 func (r *Runner) GetRunningCommands() []string {
 	r.processesMu.RLock()
 	defer r.processesMu.RUnlock()
 	ids := make([]string, 0, len(r.processes))
 	for id := range r.processes {
-		if !strings.HasSuffix(id, ":post") {
-			ids = append(ids, id)
-		}
+		ids = append(ids, id)
 	}
 	return ids
 }
 
 // SendInput writes text to the stdin of a running interactive command.
-func (r *Runner) SendInput(cmdID string, text string) string {
+func (r *Runner) SendInput(key string, text string) string {
 	r.ptmxMu.RLock()
-	ptmx, ok := r.ptmxWriters[cmdID]
+	ptmx, ok := r.ptmxWriters[key]
 	r.ptmxMu.RUnlock()
 	if !ok {
 		return "not running"
@@ -184,107 +141,38 @@ func (r *Runner) SendInput(cmdID string, text string) string {
 	return "ok"
 }
 
-// StopCommand kills the process group (SIGTERM → SIGKILL after 3s).
-// Using process group (-pgid) ensures child processes spawned by the shell are also terminated.
-func (r *Runner) StopCommand(cmdID string) string {
-	r.processesMu.RLock()
-	c, ok := r.processes[cmdID]
-	r.processesMu.RUnlock()
-	if !ok {
-		return "not running"
-	}
-
-	r.markStopped(cmdID)
-
-	pgid := c.Process.Pid // PTY Setsid guarantees pgid == pid
-	if err := terminateGroup(pgid); err != nil {
-		_ = killGroup(pgid)
-		return "killed"
-	}
-
-	go func() {
-		time.Sleep(3 * time.Second)
-		r.processesMu.RLock()
-		_, stillRunning := r.processes[cmdID]
-		r.processesMu.RUnlock()
-		if stillRunning {
-			_ = killGroup(pgid)
-		}
-	}()
-
-	return "stopping"
-}
-
-// StopAll sends SIGTERM to all running processes, waits 3s, then SIGKILLs any survivors.
-// It also waits for all ExecuteCommand goroutines to finish before returning.
-func (r *Runner) StopAll() {
-	type entry struct {
-		id  string
-		pid int
-	}
-
-	r.processesMu.RLock()
-	snapshot := make([]entry, 0, len(r.processes))
-	for id, cmd := range r.processes {
-		if cmd.Process != nil {
-			snapshot = append(snapshot, entry{id: id, pid: cmd.Process.Pid})
-		}
-	}
-	r.processesMu.RUnlock()
-
-	if len(snapshot) == 0 {
-		r.wg.Wait()
-		return
-	}
-
-	for _, e := range snapshot {
-		r.markStopped(e.id)
-		_ = terminateGroup(e.pid)
-	}
-	time.Sleep(3 * time.Second)
-
-	r.processesMu.RLock()
-	for _, e := range snapshot {
-		if _, still := r.processes[e.id]; still {
-			_ = killGroup(e.pid)
-		}
-	}
-	r.processesMu.RUnlock()
-
-	r.wg.Wait()
-}
-
 // ExecuteCommand starts a command (after running any pre-hooks) and streams stdout+stderr as Wails events.
 // runID scopes all events to this specific invocation so stale events from a prior run can never
 // clear the Stop button while a new run is still active.
 // envVars are the active environment's variables; they are layered on top of the
 // process environment (and can override PATH) for this command and its hooks.
+// Running a command that is already running stops that run first, and starts
+// the new one once it has exited.
+//
 // Events emitted:
 //
-//	"output:<cmdID>:<runID>"    string        — one line of output
-//	"done:<cmdID>:<runID>"      CommandResult — main process exit info
-//	"post-done:<cmdID>:<runID>" CommandResult — post-hooks exit info (only if PostCommands set)
+//	"output:<key>:<runID>"    string        — one line of output
+//	"done:<key>:<runID>"      CommandResult — main process exit info
+//	"post-done:<key>:<runID>" CommandResult — post-hooks exit info (only if PostCommands set)
+//
+// key is Key(projectID, cmd.ID), which also names the run to StopCommand and
+// SendInput.
 func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, workingDir string, runID string, envVars []models.EnvVar, projectID string) string {
-	meta := models.CmdMeta{Label: cmd.Label, ProjectID: projectID, Group: cmd.Group}
-	r.storeCmdMeta(cmd.ID, meta)
-
-	// Kill any prior run of this command (process-group kill to include children).
-	r.processesMu.Lock()
-	if prior, ok := r.processes[cmd.ID]; ok {
-		_ = terminateGroup(prior.Process.Pid)
-	}
-	r.processesMu.Unlock()
+	key := Key(projectID, cmd.ID)
+	meta := models.CmdMeta{CmdID: cmd.ID, Label: cmd.Label, ProjectID: projectID, Group: cmd.Group}
+	runCtx, current, replaced := r.startRun(key)
 
 	workDir := cmd.WorkingDir
 	if workDir == "" {
 		workDir = workingDir
 	}
+	workDir = homedir.Expand(workDir)
 
 	environ := buildEnv(envVars)
 
-	outEvent := "output:" + cmd.ID + ":" + runID
-	doneEvent := "done:" + cmd.ID + ":" + runID
-	postDoneEvent := "post-done:" + cmd.ID + ":" + runID
+	outEvent := "output:" + key + ":" + runID
+	doneEvent := "done:" + key + ":" + runID
+	postDoneEvent := "post-done:" + key + ":" + runID
 
 	emit := func(line string) {
 		if ctx != nil {
@@ -295,23 +183,27 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
+		defer r.endRun(key, current)
 
+		r.awaitReplaced(replaced)
+		if runCtx.Err() != nil {
+			// Stopped while it waited, so it never ran.
+			if ctx != nil {
+				result := models.CommandResult{ExitCode: -1}
+				wailsRuntime.EventsEmit(ctx, doneEvent, result)
+				if len(cmd.PostCommands) > 0 {
+					wailsRuntime.EventsEmit(ctx, postDoneEvent, result)
+				}
+			}
+			return
+		}
+		r.storeCmdMeta(key, meta)
 		start := time.Now()
 
 		if len(cmd.PostCommands) == 0 {
 			// Pre-hooks + main command in one PTY session so that environment changes
 			// in pre-hooks (eval, export, source, direnv) carry into the main command.
-			var script strings.Builder
-			script.WriteString("set -e\n")
-			for i, preCmd := range cmd.PreCommands {
-				escaped := strings.ReplaceAll(preCmd, "'", `'\''`)
-				fmt.Fprintf(&script, "echo '[PRE] %d/%d: %s'\n", i+1, len(cmd.PreCommands), escaped)
-				script.WriteString(preCmd + "\n")
-				script.WriteString("wait\n")
-			}
-			script.WriteString(cmd.Command + "\n")
-
-			exitCode, err := r.runShellCommand(cmd.ID, script.String(), workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, shellScript(defaultShell(), cmd.PreCommands, cmd.Command), workDir, environ, emit)
 			result := models.CommandResult{}
 			if err != nil {
 				result.ExitCode = -1
@@ -319,7 +211,7 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			} else {
 				result.ExitCode = exitCode
 			}
-			r.recordRun(meta, cmd.ID, runID, start, result)
+			r.recordRun(meta, cmd.ID, runID, start, result, runCtx.Err() != nil)
 			if ctx != nil {
 				wailsRuntime.EventsEmit(ctx, doneEvent, result)
 			}
@@ -331,22 +223,14 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 
 		// 1. Pre-hooks (if any) — separate PTY session
 		if len(cmd.PreCommands) > 0 {
-			var preScript strings.Builder
-			preScript.WriteString("set -e\n")
-			for i, preCmd := range cmd.PreCommands {
-				escaped := strings.ReplaceAll(preCmd, "'", `'\''`)
-				fmt.Fprintf(&preScript, "echo '[PRE] %d/%d: %s'\n", i+1, len(cmd.PreCommands), escaped)
-				preScript.WriteString(preCmd + "\n")
-				preScript.WriteString("wait\n")
-			}
-			exitCode, err := r.runShellCommand(cmd.ID, preScript.String(), workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, shellScript(defaultShell(), cmd.PreCommands, ""), workDir, environ, emit)
 			if err != nil || exitCode != 0 {
 				result := models.CommandResult{ExitCode: exitCode}
 				if err != nil {
 					result.ExitCode = -1
 					result.Error = err.Error()
 				}
-				r.recordRun(meta, cmd.ID, runID, start, result)
+				r.recordRun(meta, cmd.ID, runID, start, result, runCtx.Err() != nil)
 				if ctx != nil {
 					wailsRuntime.EventsEmit(ctx, doneEvent, result)
 					wailsRuntime.EventsEmit(ctx, postDoneEvent, result)
@@ -355,112 +239,76 @@ func (r *Runner) ExecuteCommand(ctx context.Context, cmd models.CommandConfig, w
 			}
 		}
 
+		// The post-commands also end when the run is stopped.
+		postCtx, cancelPost := context.WithCancel(runCtx)
+		defer cancelPost()
+
 		// 2. Start main command in a background goroutine (may run forever, e.g. emulator).
-		mainFailed := make(chan struct{}, 1)
+		mainDone := make(chan struct{})
 		go func() {
+			defer close(mainDone)
 			// The main command begins after the pre-hooks, so it is timed
 			// separately from the outer run.
 			mainStart := time.Now()
-			exitCode, err := r.runShellCommand(cmd.ID, cmd.Command, workDir, environ, emit)
+			exitCode, err := r.runShellCommand(runCtx, key, shellScript(defaultShell(), nil, cmd.Command), workDir, environ, emit)
 			result := models.CommandResult{ExitCode: exitCode}
 			if err != nil {
 				result.ExitCode = -1
 				result.Error = err.Error()
 			}
-			r.recordRun(meta, cmd.ID, runID, mainStart, result)
+			r.recordRun(meta, cmd.ID, runID, mainStart, result, runCtx.Err() != nil)
 			if result.ExitCode != 0 {
-				select {
-				case mainFailed <- struct{}{}:
-				default:
-				}
+				cancelPost()
 			}
 			if ctx != nil {
 				wailsRuntime.EventsEmit(ctx, doneEvent, result)
 			}
 		}()
 
-		// 3. Cancel post-hooks when main fails/stops.
-		postCtx, cancelPost := context.WithCancel(context.Background())
-		defer cancelPost()
-		go func() {
-			select {
-			case <-mainFailed:
-				cancelPost()
-			case <-postCtx.Done():
-			}
-		}()
-
-		// 4. Run post-hooks sequentially with timeout.
-		const defaultTimeoutSec = 120
-		postExitCode := 0
-		postErrStr := ""
-
-		for i, postCmd := range cmd.PostCommands {
-			if postCtx.Err() != nil {
-				postExitCode = -1
-				postErrStr = "main command failed or stopped"
-				break
-			}
-
-			timeoutSec := postCmd.Timeout
-			if timeoutSec <= 0 {
-				timeoutSec = defaultTimeoutSec
-			}
-
-			emit(fmt.Sprintf("[POST] %d/%d: %s", i+1, len(cmd.PostCommands), postCmd.Command))
-
-			tCtx, cancel := context.WithTimeout(postCtx, time.Duration(timeoutSec)*time.Second)
-			exitCode, err := r.runShellCommandCtx(tCtx, cmd.ID+":post", postCmd.Command, workDir, environ, emit)
-			cancel()
-
-			if postCtx.Err() != nil {
-				postExitCode = -1
-				postErrStr = "main command failed or stopped"
-				break
-			}
-			if err != nil {
-				postExitCode = -1
-				postErrStr = err.Error()
-				break
-			}
-			if exitCode != 0 {
-				postExitCode = exitCode
-				break
-			}
-		}
-
+		// 3. Run post-hooks in turn.
+		postResult := r.runPostCommands(postCtx, cmd.PostCommands, workDir, environ, emit)
 		if ctx != nil {
-			result := models.CommandResult{ExitCode: postExitCode}
-			if postErrStr != "" {
-				result.Error = postErrStr
-			}
-			wailsRuntime.EventsEmit(ctx, postDoneEvent, result)
+			wailsRuntime.EventsEmit(ctx, postDoneEvent, postResult)
 		}
+		<-mainDone // the run lasts as long as its command
 	}()
 
 	return "started"
 }
 
-// buildEnv layers the active environment's variables on top of the process
-// environment, with PATH replaced by the full login-shell PATH first so every
-// user tool (adb, emulator, gradlew, brew, rbenv, nvm…) stays reachable whether
-// the app was launched from a terminal or a DMG. Because the merge happens after
-// that, an environment variable named PATH still wins — which is intentional.
-func buildEnv(vars []models.EnvVar) []string {
-	base := env.Merge(os.Environ(), []models.EnvVar{{Key: "PATH", Value: resolveLoginPath()}})
-	return env.Merge(base, vars)
+// checkFolder names a folder that cannot be run in: left to exec, it is reported
+// as a failure to run the shell ("fork/exec /bin/zsh: no such file").
+func checkFolder(dir string) error {
+	if dir == "" {
+		return nil // the app's own
+	}
+	info, err := os.Stat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("folder %s does not exist", dir)
+	case err != nil:
+		return fmt.Errorf("cannot run in %s: %w", dir, err)
+	case !info.IsDir():
+		return fmt.Errorf("%s is not a folder", dir)
+	}
+	return nil
 }
 
-func (r *Runner) runShellCommand(cmdID, shellCmd, workDir string, environ []string, emit func(string)) (int, error) {
-	return r.runShellCommandCtx(context.Background(), cmdID, shellCmd, workDir, environ, emit)
-}
-
-// runShellCommandCtx runs one shell command synchronously, streaming output via emit.
+// runShellCommand runs one shell command synchronously, streaming output via emit.
 // It uses a PTY so the child process sees a terminal and stays line-buffered.
-// Cancelling ctx sends SIGTERM to the process (used for post-hook timeouts).
+// Cancelling ctx sends SIGTERM to its process group, and SIGKILL if that has not
+// ended it within the grace period.
 // environ is the fully-resolved "KEY=value" environment (see buildEnv); an empty
 // slice falls back to buildEnv with no extra variables.
-func (r *Runner) runShellCommandCtx(ctx context.Context, cmdID, shellCmd, workDir string, environ []string, emit func(string)) (exitCode int, err error) {
+// While it runs, a command is listed and typed into by key. A post-command has
+// none (""): any key made from its command's could be another command's.
+func (r *Runner) runShellCommand(ctx context.Context, key, shellCmd, workDir string, environ []string, emit func(string)) (exitCode int, err error) {
+	if errors.Is(context.Cause(ctx), errStopped) {
+		return -1, nil // stopped before it could start
+	}
+	if err := checkFolder(workDir); err != nil {
+		return -1, err
+	}
 	shell := defaultShell()
 	// Use a non-login shell so ~/.zprofile is never sourced during command
 	// execution — that's what triggered the brew CWD warning in terminal output.
@@ -471,75 +319,57 @@ func (r *Runner) runShellCommandCtx(ctx context.Context, cmdID, shellCmd, workDi
 	}
 	c.Env = environ
 
-	ptmx, startErr := pty.Start(c)
+	ptmx, startErr := pty.StartWithSize(c, &paneSize)
 	if startErr != nil {
 		return -1, fmt.Errorf("pty start: %w", startErr)
 	}
 	defer ptmx.Close()
 
-	r.ptmxMu.Lock()
-	r.ptmxWriters[cmdID] = ptmx
-	r.ptmxMu.Unlock()
-	defer func() {
-		r.ptmxMu.Lock()
-		if r.ptmxWriters[cmdID] == ptmx {
-			delete(r.ptmxWriters, cmdID)
-		}
-		r.ptmxMu.Unlock()
-	}()
+	if key != "" {
+		defer r.register(key, c, ptmx)()
+	}
 
-	r.processesMu.Lock()
-	r.processes[cmdID] = c
-	r.processesMu.Unlock()
-	defer func() {
-		r.processesMu.Lock()
-		if r.processes[cmdID] == c {
-			delete(r.processes, cmdID)
-		}
-		r.processesMu.Unlock()
-		// cmdMeta is deliberately NOT deleted here — it must outlive the process
-		// entry so a concurrent monitor tick cannot see a live process with no
-		// attribution. GetProcessSnapshot prunes it instead.
-	}()
-
-	// Kill process when ctx is cancelled (timeout or main-command failure).
-	killerCtx, stopKiller := context.WithCancel(context.Background())
-	defer stopKiller()
+	// Stop the process group when ctx is cancelled (Stop, a new run, a timeout,
+	// or the main command failing), killing it if SIGTERM is not enough. This
+	// lasts until the process is waited for, so it covers one that has closed
+	// the terminal but not exited.
+	exited := make(chan struct{})
+	defer close(exited)
 	go func() {
 		select {
+		case <-exited:
+			return
 		case <-ctx.Done():
-			_ = terminateGroup(c.Process.Pid)
-		case <-killerCtx.Done():
+		}
+		_ = terminateGroup(c.Process.Pid)
+		select {
+		case <-exited:
+		case <-time.After(r.grace):
+			_ = killGroup(c.Process.Pid)
 		}
 	}()
 
-	// PTY merges stdout+stderr; read raw bytes so prompts without a trailing
-	// newline (e.g. "[y/N] ") are emitted immediately instead of blocking.
+	// PTY merges stdout+stderr; read raw bytes rather than scanning for newlines,
+	// so a prompt without one (e.g. "[y/N] ") still reaches the screen.
 	buf := ptmxBufPool.Get().([]byte)
 	defer ptmxBufPool.Put(buf)
 
+	out := newLineWriter(emit)
 	for {
 		n, readErr := ptmx.Read(buf)
 		if n > 0 {
-			text := strings.ReplaceAll(string(buf[:n]), "\r", "")
-			text = ansiRe.ReplaceAllString(text, "")
-			parts := strings.Split(text, "\n")
-			for i, part := range parts {
-				if i < len(parts)-1 {
-					emit(part) // complete line
-				} else if part != "" {
-					emit(part) // partial line / prompt (no trailing \n)
-				}
-			}
+			out.write(buf[:n])
 		}
 		if readErr != nil {
 			break
 		}
 	}
-	stopKiller() // process exited naturally; stop killer goroutine
+	out.close()
 
 	waitErr := c.Wait()
-	if ctx.Err() != nil {
+	// A stopped command reports how it exited; only a timeout or a failed main
+	// command replaces that.
+	if ctx.Err() != nil && !errors.Is(context.Cause(ctx), errStopped) {
 		return -1, fmt.Errorf("timed out or cancelled")
 	}
 	if waitErr != nil {
@@ -551,36 +381,47 @@ func (r *Runner) runShellCommandCtx(ctx context.Context, cmdID, shellCmd, workDi
 	return 0, nil
 }
 
-func (r *Runner) storeCmdMeta(cmdID string, meta models.CmdMeta) {
+// register makes a running command's process and terminal known by its key,
+// until the returned func is called.
+func (r *Runner) register(key string, c *exec.Cmd, ptmx *os.File) (unregister func()) {
+	r.ptmxMu.Lock()
+	r.ptmxWriters[key] = ptmx
+	r.ptmxMu.Unlock()
+	r.processesMu.Lock()
+	r.processes[key] = c
+	r.processesMu.Unlock()
+
+	return func() {
+		r.processesMu.Lock()
+		if r.processes[key] == c {
+			delete(r.processes, key)
+		}
+		r.processesMu.Unlock()
+		// cmdMeta is deliberately NOT deleted here — it must outlive the process
+		// entry so a concurrent monitor tick cannot see a live process with no
+		// attribution. GetProcessSnapshot prunes it instead.
+		r.ptmxMu.Lock()
+		if r.ptmxWriters[key] == ptmx {
+			delete(r.ptmxWriters, key)
+		}
+		r.ptmxMu.Unlock()
+	}
+}
+
+func (r *Runner) storeCmdMeta(key string, meta models.CmdMeta) {
 	r.cmdMetaMu.Lock()
-	r.cmdMeta[cmdID] = meta
+	r.cmdMeta[key] = meta
 	r.cmdMetaMu.Unlock()
 }
 
-// markStopped records that the user stopped a command, so the run is reported
-// as stopped rather than failed — a SIGTERMed dev server is not an error.
-func (r *Runner) markStopped(cmdID string) {
-	r.stoppedMu.Lock()
-	r.stopped[cmdID] = true
-	r.stoppedMu.Unlock()
-}
-
-// takeStopped reads and clears the stopped flag for a command.
-func (r *Runner) takeStopped(cmdID string) bool {
-	r.stoppedMu.Lock()
-	was := r.stopped[cmdID]
-	delete(r.stopped, cmdID)
-	r.stoppedMu.Unlock()
-	return was
-}
-
 // recordRun forwards one completed run to the sink, if any is installed.
-func (r *Runner) recordRun(meta models.CmdMeta, cmdID, runID string, start time.Time, res models.CommandResult) {
+// A stopped run is recorded as stopped rather than failed: a SIGTERMed dev
+// server is not an error.
+func (r *Runner) recordRun(meta models.CmdMeta, cmdID, runID string, start time.Time, res models.CommandResult, stopped bool) {
 	sink := r.runSink.Load()
 	if sink == nil || *sink == nil {
 		return
 	}
-	stopped := r.takeStopped(cmdID)
 	(*sink).RecordRun(models.RunRecord{
 		T:        start.Unix(),
 		DurMS:    time.Since(start).Milliseconds(),

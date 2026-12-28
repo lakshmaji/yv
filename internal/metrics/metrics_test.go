@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -206,6 +207,29 @@ func TestDisableDropsPartialBucket(t *testing.T) {
 	}
 }
 
+// Every settings save tells the store again whether it is on, whatever setting
+// changed: the minute being collected must survive that.
+func TestEnablingAgainKeepsThePartialBucket(t *testing.T) {
+	s := newTestStore(t, 365)
+	s.SetEnabled(true)
+
+	start := recentMinute(10)
+	s.Observe(start, sampleStats("c1", "Build", "p1", "g", 100, 1))
+	s.SetEnabled(true)
+	s.Observe(start.Add(3*time.Second), sampleStats("c1", "Build", "p1", "g", 100, 1))
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	res := s.Query(models.MetricsQuery{From: start.Unix(), To: start.Add(time.Minute).Unix(), GroupBy: "command"})
+	if len(res.Series) != 1 || len(res.Series[0].Points) != 1 {
+		t.Fatalf("Query() series = %+v, want one point", res.Series)
+	}
+	if n := res.Series[0].Points[0].N; n != 2 {
+		t.Errorf("N = %d, want 2: the sample from before the second enable is gone", n)
+	}
+}
+
 func TestPartialBucketFlushedOnClose(t *testing.T) {
 	s := newTestStore(t, 365)
 	s.SetEnabled(true)
@@ -231,13 +255,13 @@ func TestQueryIncludesUnflushedMinute(t *testing.T) {
 	s := newTestStore(t, 365)
 	s.SetEnabled(true)
 
-	now := time.Now()
+	at := recentMinute(1)
 	for i := 0; i < 3; i++ {
-		s.Observe(now, sampleStats("c1", "Build", "p1", "g", 500, 1))
+		s.Observe(at, sampleStats("c1", "Build", "p1", "g", 500, 1))
 	}
 
 	// Nothing has been flushed yet; the live dashboard must still see it.
-	res := s.Query(models.MetricsQuery{From: now.Add(-time.Hour).Unix(), To: now.Unix() + 1, GroupBy: "command"})
+	res := s.Query(models.MetricsQuery{From: at.Add(-time.Hour).Unix(), To: at.Unix() + 60, GroupBy: "command"})
 	if len(res.Series) != 1 {
 		t.Fatalf("want the in-memory minute folded in, got %d series", len(res.Series))
 	}
@@ -273,7 +297,7 @@ func TestSkipsCorruptLines(t *testing.T) {
 	s := newTestStore(t, 365)
 	s.SetEnabled(true)
 
-	start := time.Now().Truncate(time.Minute)
+	start := recentMinute(10)
 	dir, err := Dir()
 	if err != nil {
 		t.Fatalf("Dir: %v", err)
@@ -445,6 +469,32 @@ func TestQueryGroupByProject(t *testing.T) {
 	}
 }
 
+// Two projects' `up` running together were averaged into one of them.
+func TestSamplesOfTheSameCommandIDStayWithTheirProject(t *testing.T) {
+	s := newTestStore(t, 365)
+	s.SetEnabled(true)
+
+	start := recentMinute(10)
+	for i := 0; i < 20; i++ {
+		s.Observe(start.Add(time.Duration(i)*3*time.Second), models.ResourceStats{
+			Commands: []models.ProcessStats{
+				{CmdID: "up", Label: "Up", ProjectID: "shop", RSS: 100, CPU: 1},
+				{CmdID: "up", Label: "Up", ProjectID: "docs", RSS: 300, CPU: 3},
+			},
+		})
+	}
+	s.Close()
+
+	res := s.Query(models.MetricsQuery{From: start.Unix(), To: start.Add(2 * time.Minute).Unix(), GroupBy: "project"})
+	got := make(map[string]int64)
+	for _, ser := range res.Series {
+		got[ser.Key] = ser.Points[0].RSSAvg
+	}
+	if want := map[string]int64{"shop": 100, "docs": 300}; !maps.Equal(got, want) {
+		t.Errorf("memory by project = %v, want %v", got, want)
+	}
+}
+
 func withGroupBy(q models.MetricsQuery, groupBy string) models.MetricsQuery {
 	q.GroupBy = groupBy
 	return q
@@ -484,19 +534,42 @@ func TestEnableAfterDisableResumes(t *testing.T) {
 	s := newTestStore(t, 365)
 
 	s.SetEnabled(true)
-	s.Observe(time.Now(), sampleStats("c1", "Build", "p1", "g", 100, 1))
+	start := recentMinute(10)
+	s.Observe(start, sampleStats("c1", "Build", "p1", "g", 100, 1))
 	s.SetEnabled(false)
 
 	// Existing data survives a disable.
 	s.SetEnabled(true)
-	s.Observe(time.Now(), sampleStats("c1", "Build", "p1", "g", 200, 1))
+	s.Observe(start.Add(3*time.Second), sampleStats("c1", "Build", "p1", "g", 200, 1))
 	if err := s.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 
-	now := time.Now()
-	res := s.Query(models.MetricsQuery{From: now.Add(-time.Hour).Unix(), To: now.Unix() + 60, GroupBy: "command"})
+	res := s.Query(models.MetricsQuery{From: start.Unix(), To: start.Add(time.Minute).Unix(), GroupBy: "command"})
 	if len(res.Series) != 1 {
 		t.Fatalf("want data after re-enabling, got %d series", len(res.Series))
+	}
+}
+
+// A hard kill mid-write leaves half a line; the next run used to be appended
+// to it, and lost.
+func TestRunAfterALineCutShortIsKept(t *testing.T) {
+	s := newTestStore(t, 365)
+	s.SetEnabled(true)
+	now := time.Now()
+	dir, err := Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, fmt.Sprintf("%s-%s.jsonl", runKind, now.Format(dayLayout)))
+	if err := os.WriteFile(path, []byte(`{"t":12`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	s.RecordRun(models.RunRecord{T: now.Unix(), CmdID: "c1", OK: true})
+	s.Close()
+
+	if got := s.ActivityHeatmap(1).Days[0].Total; got != 1 {
+		t.Errorf("runs today = %d, want 1", got)
 	}
 }

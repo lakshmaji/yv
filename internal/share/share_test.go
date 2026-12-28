@@ -93,6 +93,9 @@ func TestNormalizeName(t *testing.T) {
 		{"whitespace falls back to peer ID", "   ", id, "device 123456"},
 		{"empty hostname and empty ID", "", "", "unknown device"},
 		{"short peer ID used whole", "", "abc", "abc"},
+		{"line breaks and tabs become spaces", "Rexy\n\tLab", id, "Rexy Lab"},
+		{"direction overrides are dropped", "Rexy\u202egpj", id, "Rexygpj"},
+		{"a very long name is cut to 64 characters", strings.Repeat("é", 70), id, strings.Repeat("é", 64)},
 	}
 
 	for _, tc := range tests {
@@ -597,6 +600,40 @@ func TestConnTable(t *testing.T) {
 
 		if tab.Connected(id, now) {
 			t.Error("still connected after Forget")
+		}
+	})
+
+	t.Run("a held connection does not lapse, and release restarts its clock", func(t *testing.T) {
+		tab := newConnTable()
+		tab.Open(id, now)
+		first, second := tab.Hold(id), tab.Hold(id)
+
+		after := now.Add(ConnTTL + time.Minute)
+		tab.Sweep(after)
+		first(after)
+		tab.Sweep(after.Add(ConnTTL + time.Minute))
+		if !tab.Connected(id, after.Add(ConnTTL+time.Minute)) {
+			t.Error("lapsed with a transfer still running")
+		}
+
+		second(after)
+		if !tab.Connected(id, after.Add(ConnTTL-time.Second)) {
+			t.Error("release did not restart the clock")
+		}
+		if tab.Connected(id, after.Add(ConnTTL+time.Second)) {
+			t.Error("still connected a TTL after the last release")
+		}
+	})
+
+	t.Run("release does not reopen a forgotten connection", func(t *testing.T) {
+		tab := newConnTable()
+		tab.Open(id, now)
+		release := tab.Hold(id)
+		tab.Forget(id)
+		release(now)
+
+		if tab.Connected(id, now) {
+			t.Error("release reopened a forgotten connection")
 		}
 	})
 

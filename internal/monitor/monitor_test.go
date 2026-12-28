@@ -1,6 +1,8 @@
 package monitor
 
 import (
+	"context"
+	"maps"
 	"sync"
 	"testing"
 	"time"
@@ -22,7 +24,7 @@ func TestParsePsOutput(t *testing.T) {
 	}{
 		{
 			name:    "single process",
-			input:   "  1234  4096  0.5",
+			input:   "  1234  1234  4096  0.5",
 			wantLen: 1,
 			checks: []struct {
 				pid      int
@@ -34,7 +36,7 @@ func TestParsePsOutput(t *testing.T) {
 		},
 		{
 			name:    "multiple processes",
-			input:   "  1  2048  1.0\n  2  8192  2.5\n  3  512   0.0",
+			input:   "  1  1  2048  1.0\n  2  1  8192  2.5\n  3  3  512   0.0",
 			wantLen: 3,
 			checks: []struct {
 				pid      int
@@ -53,13 +55,13 @@ func TestParsePsOutput(t *testing.T) {
 		},
 		{
 			name:    "header-only line skipped",
-			input:   "  PID   RSS  %CPU\n  99  1024  0.1",
+			input:   "  PID  PGID   RSS  %CPU\n  99  99  1024  0.1",
 			wantLen: 1, // PID line fails Atoi, only pid 99 parsed
 		},
 		{
 			name:    "short line skipped",
-			input:   "  1234  4096\n  5678  1024  0.3",
-			wantLen: 1, // first line has only 2 fields
+			input:   "  1234  1234  4096\n  5678  5678  1024  0.3",
+			wantLen: 1, // first line has only 3 fields
 			checks: []struct {
 				pid      int
 				rssBytes int64
@@ -137,4 +139,66 @@ func TestNilSinkIsSafe(t *testing.T) {
 	if stats := m.GetResourceStats(); stats.AppRSS == 0 {
 		t.Log("app RSS unavailable in this environment; the point is that it did not panic")
 	}
+}
+
+func TestByGroup(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  map[int]psRow
+	}{
+		{name: "nothing running", input: "", want: map[int]psRow{}},
+		{
+			name:  "children count towards their leader's group",
+			input: "10 10 1 1.0\n11 10 100 40.0\n12 10 200 2.5\n20 20 5 0.0",
+			want: map[int]psRow{
+				10: {pgid: 10, rss: 301 * 1024, cpu: 43.5},
+				20: {pgid: 20, rss: 5 * 1024},
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := byGroup(parsePsOutput(tc.input)); !maps.Equal(got, tc.want) {
+				t.Errorf("byGroup() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A command whose work is done by children, as most dev servers' is, must be
+// measured with them.
+func TestACommandIsMeasuredWithItsChildren(t *testing.T) {
+	r := runner.NewRunner()
+	var noWails context.Context
+	cmd := models.CommandConfig{ID: "grouped", Label: "Grouped", Command: "sleep 30 & sleep 30 & wait"}
+	r.ExecuteCommand(noWails, cmd, t.TempDir(), "run", nil, "p")
+	defer r.StopAll()
+
+	m := NewMonitor(r, nil)
+	var measured, leader int64
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		entries := r.GetProcessSnapshot()
+		if len(entries) == 1 {
+			rows, err := m.procs.processes()
+			if err != nil {
+				t.Fatal(err)
+			}
+			leader = rows[entries[0].PID].rss
+			if stats := m.GetResourceStats(); len(stats.Commands) == 1 {
+				got := stats.Commands[0]
+				if got.Key != runner.Key("p", "grouped") || got.CmdID != "grouped" {
+					t.Fatalf("stats are for key %q, command %q", got.Key, got.CmdID)
+				}
+				measured = got.RSS
+			}
+			// The two sleeps take a moment to start.
+			if leader > 0 && measured > leader+512*1024 {
+				return
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Errorf("command measured at %d bytes, its shell alone at %d; want the children counted", measured, leader)
 }

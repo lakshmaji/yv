@@ -3,32 +3,31 @@
 // person who opens the file sees plain boxes where those icons were. Saying
 // so before the file leaves is the point: finding out from a colleague is
 // worse. Uploading the images somewhere a recipient can reach is future work.
-import { For, onCleanup, onMount } from 'solid-js';
+import { For } from 'solid-js';
+import { onDialogKey } from '../../lib/dialogs';
+import { takeFocus } from '../../lib/takeFocus';
 
 export default function ExportDialog(p: {
   components: { id: string; label: string }[];
   onExport: () => void;
   onCancel: () => void;
 }) {
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        p.onCancel();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => window.removeEventListener('keydown', onKey));
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    p.onCancel();
   });
 
   return (
     <div
       class="modal-overlay"
+      ref={overlay}
       onClick={(e) => {
         if (e.target === e.currentTarget) p.onCancel();
       }}
     >
-      <div class="modal-box export-warning" role="dialog" aria-label="Export with your own components">
+      <div class="modal-box export-warning" role="dialog" aria-label="Export with your own components" tabindex="-1" ref={takeFocus}>
         <div class="modal-title">This board uses your own components</div>
         <p>Their images are stored on this computer only and are not part of the exported file:</p>
         <ul>

@@ -1,29 +1,30 @@
 import { onMount, onCleanup, createEffect, createSignal, lazy, Match, Show, Suspense, Switch } from 'solid-js';
 import {
   projects, setProjects,
-  selectedId, setSelectedId, setSelectedGroup,
-  sidebarWidth, groupsWidth, sidebarCollapsed, setSidebarCollapsed, groupsCollapsed,
-  setEditingCmd, setPreviewingCmd, setEditingShortcut, setSettingsProjectId,
-  updateCmdState, setSearchQuery, setEnvModalOpen, loadProjectEnvs,
-  spotlightOpen, setSpotlightOpen,
-  editingCmd, editingShortcut, settingsProjectId, envModalOpen, previewingCmd,
-  maximizedCmd, setMaximizedCmd, filteredCommands,
-  shortcutsModalOpen, setShortcutsModalOpen,
-  aboutModalOpen, setAboutModalOpen,
-  updateModalOpen, setUpdateModalOpen, setUpdateState,
-  activeView, setActiveView,
-  appMode, setAppMode,
-  settingsModalOpen, setSettingsModalOpen, loadAppSettings,
-  scanModalOpen, setScanModalOpen, setScanHits,
+  selectedId,
+  sidebarWidth, groupsWidth, sidebarCollapsed, groupsCollapsed,
+  updateCmdState, loadProjectEnvs,
+  spotlightOpen,
+  maximizedCmd, setMaximizedCmd, filteredCommands, rowKey,
+  setShortcutsModalOpen,
+  setAboutModalOpen,
+  setUpdateModalOpen, setUpdateState,
+  activeView,
+  appMode,
+  setSettingsModalOpen, loadAppSettings,
+  setScanModalOpen, setScanHits,
   splashDone,
+  incomingConnect,
+  incomingShare,
 } from './store';
 import { go, runtime } from './wails';
-import { stopAllCommands } from './lib/commands';
+import { anyModalOpen, appKeydown, dialogHeld, openDashboard } from './lib/appKeys';
+import { keepAProjectSelected } from './lib/keepSelection';
+import { loadStoredProjects } from './lib/loadProjects';
 import Sidebar from './components/Sidebar';
 import GroupsPanel from './components/GroupsPanel';
 import MainPanel from './components/MainPanel';
 import StatusBar from './components/StatusBar';
-import ResizeHandle from './components/ResizeHandle';
 import Spotlight from './components/Spotlight';
 import Splash from './components/Splash';
 import EnvironmentsModal from './components/modals/EnvironmentsModal';
@@ -40,41 +41,36 @@ import IncomingShareModal from './components/modals/IncomingShareModal';
 import IncomingConnectModal from './components/modals/IncomingConnectModal';
 import DashboardPanel from './components/DashboardPanel';
 import DiscoveryPanel from './components/DiscoveryPanel';
+import Notice from './components/Notice';
 import AppTabs from './components/AppTabs';
 
 // Lazy so the command runner never downloads PGlite's WASM unless the Board
 // tab is opened.
 const BoardView = lazy(() => import('./board/components/BoardView'));
 import {
-  setSidebarWidth, setGroupsWidth, setResourceStats,
+  setResourceStats,
 } from './store';
 import type {
   ResourceStats,
   ProcessStats,
   PeerInfo,
   ScanHit,
-  IncomingShare,
-  IncomingConnect,
   ShareProgress,
   UpdateState,
 } from './types';
 import {
   setPeers,
   setSharePeer,
-  setIncomingConnect,
   shareBusy,
   setSendProgress,
   setRecvProgress,
-  incomingConnect,
-  setShareBusy,
-  setShareError,
-  incomingShare,
-  setIncomingShare,
   setIncomingResult,
-  incomingBusy,
-  setIncomingBusy,
-  setIncomingError,
 } from './store';
+import { offerArrived, offerExpired, offerFailed } from './lib/incomingOffers';
+import { connectAsked, connectClosed, connectLost } from './lib/incomingConnects';
+import { runKey } from './lib/runKey';
+import { flushBeforeQuit } from './lib/quitFlush';
+import { guardBackdrops } from './lib/backdrops';
 
 /**
  * Pushes the current column widths onto the body grid.
@@ -102,16 +98,7 @@ function applyColumnWidths() {
 
 export default function App() {
   onMount(async () => {
-    try {
-      const loaded = await go.LoadProjects();
-      setProjects(loaded as any);
-    } catch {
-      setProjects([]);
-    }
-
-    if (projects.length > 0) {
-      setSelectedId(projects[0].id);
-    }
+    await loadStoredProjects();
 
     // Re-sync running state from Go backend
     try {
@@ -119,19 +106,22 @@ export default function App() {
       const runningSet = new Set(runningIds || []);
       for (const proj of projects) {
         for (const cmd of proj.commands) {
-          if (runningSet.has(cmd.id)) {
-            updateCmdState(cmd.id, { running: true });
+          const key = runKey(proj.id, cmd.id);
+          if (runningSet.has(key)) {
+            updateCmdState(key, { running: true });
           }
         }
       }
     } catch { /* ignore */ }
   });
 
+  keepAProjectSelected();
+
   // Switching project or group unmounts the maximized row — drop the focus
   // rather than leaving an invisible one latched.
   createEffect(() => {
     const id = maximizedCmd();
-    if (id && !filteredCommands().some(c => c.id === id)) setMaximizedCmd(null);
+    if (id && !filteredCommands().some(c => rowKey(c.id) === id)) setMaximizedCmd(null);
   });
 
   // Keep the environment panel in sync with the selected project.
@@ -145,62 +135,6 @@ export default function App() {
     void loadAppSettings(go.GetSettings);
   });
 
-  // Whether anything is stacked over the app. Two callers ask: Escape, deciding
-  // whether it should un-maximize a terminal or close a modal, and the
-  // background scan, deciding whether it may open its dialog unprompted.
-  const anyModalOpen = () =>
-    !!(editingCmd() || previewingCmd() || editingShortcut() || settingsProjectId() || envModalOpen() ||
-      settingsModalOpen() || shortcutsModalOpen() || aboutModalOpen() ||
-      updateModalOpen() || scanModalOpen());
-
-  function handleKeydown(e: KeyboardEvent) {
-    // ⌘1 / ⌘2 switch between the command runner and the board.
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '1' || e.key === '2')) {
-      e.preventDefault();
-      setAppMode(e.key === '1' ? 'commands' : 'board');
-      return;
-    }
-    // ⌘K / ⌘F open the global Spotlight search from anywhere in the app.
-    if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f')) {
-      e.preventDefault();
-      setSearchQuery('');
-      setSpotlightOpen(true);
-      return;
-    }
-    // ⌘B toggles the main project sidebar, VSCode-style.
-    if ((e.metaKey || e.ctrlKey) && e.key === 'b') {
-      e.preventDefault();
-      setSidebarCollapsed(!sidebarCollapsed());
-      return;
-    }
-    // ⌘. (the macOS cancel gesture) stops every running command at once.
-    if ((e.metaKey || e.ctrlKey) && e.key === '.') {
-      e.preventDefault();
-      stopAllCommands();
-      return;
-    }
-    if (e.key === 'Escape') {
-      // A maximized terminal is below any modal, so it only yields to Esc
-      // once nothing is stacked on top of it.
-      if (maximizedCmd() && !anyModalOpen()) {
-        setMaximizedCmd(null);
-        return;
-      }
-      setEditingCmd(null);
-      setPreviewingCmd(null);
-      setEditingShortcut(null);
-      setSettingsProjectId(null);
-      setEnvModalOpen(false);
-      setShortcutsModalOpen(false);
-      setSettingsModalOpen(false);
-      setAboutModalOpen(false);
-      setUpdateModalOpen(false);
-      // Deliberately leaves scanHits alone: dismissing without deciding is not
-      // an answer, so the prompt returns on the next scan.
-      setScanModalOpen(false);
-    }
-  }
-
   let unsubFullscreen: (() => void) | undefined;
   let unsubResources: (() => void) | undefined;
   let unsubShortcuts: (() => void) | undefined;
@@ -211,17 +145,19 @@ export default function App() {
   let unsubDashboard: (() => void) | undefined;
   let unsubScan: (() => void) | undefined;
   let unsubScanNew: (() => void) | undefined;
+  let unsubFlush: (() => void) | undefined;
   let unsubPeers: Array<() => void> = [];
 
   onMount(() => {
-    document.addEventListener('keydown', handleKeydown);
+    onCleanup(guardBackdrops());
+    document.addEventListener('keydown', appKeydown);
     unsubFullscreen = runtime.EventsOn('fullscreen-changed', (isFs: boolean) => {
       document.body.classList.toggle('fullscreen', isFs);
     });
     unsubResources = runtime.EventsOn('resource-stats', (stats: ResourceStats) => {
       const map = new Map<string, ProcessStats>();
       for (const p of (stats.commands || [])) {
-        map.set(p.cmdId, p);
+        map.set(p.key, p);
       }
       setResourceStats(map);
     });
@@ -252,16 +188,17 @@ export default function App() {
     });
     // ⌘, and ⌘D are native menu accelerators — macOS swallows them before they
     // reach the webview, so they arrive only as these events.
+    // Not over a dialog: drawn over an editor, Escape would then ask about
+    // discarding in the one underneath, out of sight.
     unsubSettings = runtime.EventsOn('open-settings', () => {
-      setSettingsModalOpen(true);
+      if (!anyModalOpen()) setSettingsModalOpen(true);
     });
-    unsubDashboard = runtime.EventsOn('open-dashboard', () => {
-      setAppMode('commands');
-      setActiveView('dashboard');
-    });
+    unsubDashboard = runtime.EventsOn('open-dashboard', openDashboard);
     unsubScan = runtime.EventsOn('open-scan', () => {
-      setScanModalOpen(true);
+      if (!anyModalOpen()) setScanModalOpen(true);
     });
+    // Go is holding the quit until what only this webview holds is saved.
+    unsubFlush = runtime.EventsOn('app:flush', () => void flushBeforeQuit().then(() => go.FlushDone()));
 
     // The background scan found configs the user has not been asked about.
     // This is the one dialog that can appear unprompted, so it holds back when
@@ -270,7 +207,7 @@ export default function App() {
     unsubScanNew = runtime.EventsOn('scan:new', (hits: ScanHit[]) => {
       if (!hits?.length) return;
       setScanHits(hits);
-      if (!anyModalOpen() && splashDone()) setScanModalOpen(true);
+      if (!dialogHeld() && splashDone()) setScanModalOpen(true);
     });
 
     // Peer and share events are wired here rather than in DiscoveryPanel on
@@ -287,7 +224,7 @@ export default function App() {
       runtime.EventsOn('peer:lost', (e: { id: string }) => {
         setPeers(prev => prev.filter(x => x.id !== e.id));
         // A peer that vanished mid-connect cannot be let in.
-        setIncomingConnect(cur => (cur?.peerId === e.id ? null : cur));
+        connectLost(e.id);
         // ...but a transfer in flight is not interrupted just because discovery
         // stopped hearing about the device. Go now holds a peer alive while it
         // is streaming, so this is a backstop: the transfer owns its own errors,
@@ -295,18 +232,14 @@ export default function App() {
         if (shareBusy()) return;
         setSharePeer(cur => (cur?.id === e.id ? null : cur));
       }),
-      runtime.EventsOn('share:connect-request', (req: IncomingConnect) => {
-        setIncomingConnect(req);
-      }),
+      runtime.EventsOn('share:connect-request', connectAsked),
       // Emitted however the request ended — accepted, refused, or timed out —
       // so a prompt is never left on screen for a stream that has gone.
       runtime.EventsOn('share:connect-closed', (e: { requestId: string }) => {
-        setIncomingConnect(cur => (cur?.requestId === e.requestId ? null : cur));
+        connectClosed(e.requestId);
       }),
-      runtime.EventsOn('share:incoming', (offer: IncomingShare) => {
-        setIncomingResult(null);
-        setIncomingShare(offer);
-      }),
+      runtime.EventsOn('share:incoming', offerArrived),
+      runtime.EventsOn('share:offer-closed', (e: { transferId: string }) => offerExpired(e.transferId)),
       // Throttled on the Go side, so this fires a few times a second rather
       // than once per chunk.
       runtime.EventsOn('share:progress', (p: ShareProgress) => {
@@ -322,23 +255,12 @@ export default function App() {
           .then(loaded => setProjects(loaded as any))
           .catch(() => { /* it is on disk either way */ });
       }),
-      // Both ends emit this. A receiver mid-transfer owns the failure — its
-      // dialog is the one on screen, and without this it would sit on
-      // "Receiving…" forever now that nothing closes it on a timer.
-      runtime.EventsOn('share:error', (e: { message: string }) => {
-        if (incomingBusy()) {
-          setIncomingBusy(false);
-          setIncomingError(e.message);
-          setRecvProgress(null);
-          return;
-        }
-        setShareBusy(false);
-        setShareError(e.message);
-      }),
+      // Only a receiver emits this; a failed send is what SendToPeer returns.
+      runtime.EventsOn('share:error', offerFailed),
     ];
   });
   onCleanup(() => {
-    document.removeEventListener('keydown', handleKeydown);
+    document.removeEventListener('keydown', appKeydown);
     unsubFullscreen?.();
     unsubResources?.();
     unsubShortcuts?.();
@@ -347,6 +269,7 @@ export default function App() {
     unsubUpdateState?.();
     unsubSettings?.();
     unsubDashboard?.();
+    unsubFlush?.();
     unsubScan?.();
     unsubScanNew?.();
     unsubPeers.forEach(off => off());
@@ -392,21 +315,24 @@ export default function App() {
       <ShortcutModal />
       <ProjectSettingsModal />
       <EnvironmentsModal />
+      <SettingsModal />
+      <ScanModal />
+      {/* After the editors, so they are drawn over one (see appKeys). */}
       <KeyboardShortcutsModal />
       <AboutModal />
       <UpdateModal />
-      <SettingsModal />
-      <ScanModal />
       {/* Global, not inside DiscoveryPanel: a request can arrive on any view. */}
-      <Show when={incomingConnect()}>
+      {/* Keyed, so each request starts with an empty form. */}
+      <Show when={incomingConnect()?.requestId} keyed>
         <IncomingConnectModal />
       </Show>
-      <Show when={incomingShare()}>
+      <Show when={incomingShare()?.transferId} keyed>
         <IncomingShareModal />
       </Show>
       <Show when={spotlightOpen()}>
         <Spotlight />
       </Show>
+      <Notice />
       {/* Last, so it covers everything. It is fixed-position, so it takes no
           column in the body grid — boot carries on underneath it. */}
       <Show when={!splashDone()}>

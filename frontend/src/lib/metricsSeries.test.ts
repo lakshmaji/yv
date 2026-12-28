@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  nameSeries,
   foldSeries,
   bucketLabel,
   toChartData,
@@ -32,6 +33,34 @@ describe('pointValue', () => {
   it('reads cpu', () => expect(pointValue(p, 'cpu')).toBe(12));
 });
 
+describe('nameSeries', () => {
+  const names = new Map([['shop', 'Shop'], ['docs', 'Docs']]);
+  const cases: { name: string; groupBy: 'command' | 'project' | 'group'; series: { key: string; label: string; project?: string }[]; want: string[] }[] = [
+    {
+      name: 'commands with one name take their project',
+      groupBy: 'command',
+      series: [
+        { key: 'shop-up', label: 'Up', project: 'shop' },
+        { key: 'docs-up', label: 'Up', project: 'docs' },
+        { key: 'shop-test', label: 'Test', project: 'shop' },
+      ],
+      want: ['Up · Shop', 'Up · Docs', 'Test'],
+    },
+    {
+      name: 'a removed project is said to be',
+      groupBy: 'command',
+      series: [{ key: 'a', label: 'Up', project: 'gone' }, { key: 'b', label: 'Up', project: 'shop' }],
+      want: ['Up · removed project', 'Up · Shop'],
+    },
+    { name: 'a project series takes its name', groupBy: 'project', series: [{ key: 'docs', label: 'docs' }, { key: 'x', label: 'x' }], want: ['Docs', 'x'] },
+    { name: 'groups keep theirs', groupBy: 'group', series: [{ key: 'web', label: 'web' }], want: ['web'] },
+  ];
+
+  it.each(cases)('$name', ({ groupBy, series, want }) => {
+    expect(nameSeries(series, groupBy, names).map((s) => s.label)).toEqual(want);
+  });
+});
+
 describe('foldSeries', () => {
   it('passes through a list under the cap, unchanged and in order', () => {
     const input = [series('a', [pt(0, 1)]), series('b', [pt(0, 2)])];
@@ -62,6 +91,14 @@ describe('foldSeries', () => {
     expect(got[0].key).toBe('big');
     expect(got[1].label).toBe(OTHER_LABEL);
     expect(got[1].points[0].rssAvg).toBe(6); // 1 + 2 + 3
+  });
+
+  it('never gives Other a peak below its total', () => {
+    const input = [series('big', [pt(0, 1000)]), ...['a', 'b', 'c'].map((key) => series(key, [pt(0, 100, 10)]))];
+    const other = foldSeries(input, 'memory', 2)[1];
+    // Each peaks at 200 (and 20% CPU); together they average 300 (and 30%).
+    expect(other.points[0]).toMatchObject({ rssAvg: 300, rssPeak: 300, cpuAvg: 30, cpuPeak: 30 });
+    expect([other.peakRss, other.peakCpu]).toEqual([300, 30]);
   });
 
   it('preserves incoming order for the kept series, so colours do not shift', () => {

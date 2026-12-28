@@ -1,13 +1,16 @@
 package runner
 
 import (
+	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
-	"os"
-	"path/filepath"
 	"yv/internal/models"
 )
 
@@ -30,7 +33,7 @@ func (r *Runner) metaLen() int {
 	return len(r.cmdMeta)
 }
 
-func TestGetRunningCommandsExcludesPost(t *testing.T) {
+func TestGetRunningCommands(t *testing.T) {
 	cases := []struct {
 		name    string
 		inject  []string
@@ -47,14 +50,9 @@ func TestGetRunningCommandsExcludesPost(t *testing.T) {
 			wantIDs: []string{"cmd-1", "cmd-2"},
 		},
 		{
-			name:    "post suffix excluded",
+			name:    "an id ending in :post is a command like any other",
 			inject:  []string{"cmd-1", "cmd-1:post"},
-			wantIDs: []string{"cmd-1"},
-		},
-		{
-			name:    "all post excluded",
-			inject:  []string{"cmd-1:post", "cmd-2:post"},
-			wantIDs: []string{},
+			wantIDs: []string{"cmd-1", "cmd-1:post"},
 		},
 	}
 
@@ -121,7 +119,7 @@ func TestSendInputNotRunning(t *testing.T) {
 	}
 }
 
-func TestGetProcessSnapshotFiltersPostAndMapsMeta(t *testing.T) {
+func TestGetProcessSnapshotMapsMeta(t *testing.T) {
 	r := NewRunner()
 
 	// Start a real background process so cmd.Process != nil.
@@ -132,12 +130,10 @@ func TestGetProcessSnapshotFiltersPostAndMapsMeta(t *testing.T) {
 	defer realCmd.Process.Kill() //nolint:errcheck
 
 	r.injectProcess("cmd-1", realCmd)
-	r.injectProcess("cmd-1:post", &exec.Cmd{}) // nil Process, :post suffix
 	r.injectMeta("cmd-1", models.CmdMeta{Label: "My Command", ProjectID: "proj-1", Group: "Android"})
 
 	snapshot := r.GetProcessSnapshot()
 
-	// Only cmd-1 should appear (cmd-1:post filtered out; &exec.Cmd{} has nil Process)
 	if len(snapshot) != 1 {
 		t.Fatalf("snapshot len = %d, want 1; got %+v", len(snapshot), snapshot)
 	}
@@ -180,6 +176,37 @@ func TestGetProcessSnapshotPrunesDeadMeta(t *testing.T) {
 	snapshot := r.GetProcessSnapshot()
 	if len(snapshot) != 1 || snapshot[0].Label != "Live" {
 		t.Errorf("live metadata was pruned: %+v", snapshot)
+	}
+}
+
+// A run's meta is stored before its process is there to be listed, and there is
+// none between its pre-commands and its command: a monitor tick falls in both.
+func TestGetProcessSnapshotPrunesMetaOnlyOnceTheRunIsOver(t *testing.T) {
+	tests := []struct {
+		name  string
+		ended bool   // the run is over before the tick
+		want  string // the label once a process is listed
+	}{
+		{name: "a run with no process yet keeps its meta", want: "Build"},
+		{name: "an ended run's meta goes", ended: true, want: "c"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := NewRunner()
+			_, current, _ := r.startRun("c")
+			r.injectMeta("c", models.CmdMeta{Label: "Build"})
+			if tc.ended {
+				r.endRun("c", current)
+			}
+
+			r.GetProcessSnapshot() // the tick
+
+			r.injectProcess("c", &exec.Cmd{Process: &os.Process{Pid: 1}})
+			snapshot := r.GetProcessSnapshot()
+			if len(snapshot) != 1 || snapshot[0].Label != tc.want {
+				t.Errorf("GetProcessSnapshot() = %+v, want one entry labelled %q", snapshot, tc.want)
+			}
+		})
 	}
 }
 
@@ -265,22 +292,6 @@ func TestNilRunSinkIsSafe(t *testing.T) {
 	r.wg.Wait()
 }
 
-func TestStoppedFlagRoundTrip(t *testing.T) {
-	r := NewRunner()
-
-	if r.takeStopped("cmd-1") {
-		t.Error("a command nobody stopped should not be flagged")
-	}
-
-	r.markStopped("cmd-1")
-	if !r.takeStopped("cmd-1") {
-		t.Error("markStopped was not observed")
-	}
-	if r.takeStopped("cmd-1") {
-		t.Error("the flag must be cleared once taken, so the next run is not mislabelled")
-	}
-}
-
 func TestGetProcessSnapshotWithoutProcess(t *testing.T) {
 	// Entries whose cmd.Process == nil should be excluded from the snapshot.
 	r := NewRunner()
@@ -345,7 +356,7 @@ func TestPtmxBufPool(t *testing.T) {
 func TestRunShellCommandSimple(t *testing.T) {
 	r := NewRunner()
 	var lines []string
-	code, err := r.runShellCommand("test-cmd", "echo hello", "/tmp", nil, func(line string) {
+	code, err := r.runShellCommand(context.Background(), "test-cmd", "echo hello", "/tmp", nil, func(line string) {
 		lines = append(lines, line)
 	})
 	if err != nil {
@@ -372,6 +383,13 @@ func TestBuildEnv(t *testing.T) {
 		{
 			name:     "no vars keeps login path",
 			vars:     nil,
+			wantKV:   map[string]string{"TERM": "dumb", "PAGER": "cat", "GIT_PAGER": "cat"},
+			wantPath: "login",
+		},
+		{
+			name:     "the environment's pager wins",
+			vars:     []models.EnvVar{{Key: "PAGER", Value: "less"}},
+			wantKV:   map[string]string{"PAGER": "less"},
 			wantPath: "login",
 		},
 		{
@@ -430,6 +448,17 @@ func TestBuildEnv(t *testing.T) {
 	}
 }
 
+// Tools ask the terminal how wide it is.
+func TestRunShellCommandHasASizedTerminal(t *testing.T) {
+	var out []string
+	code, err := NewRunner().runShellCommand(context.Background(), "size", "stty size", t.TempDir(), []string{"PATH=/usr/bin:/bin"}, func(s string) {
+		out = append(out, s)
+	})
+	if err != nil || code != 0 || len(out) != 1 || out[0] != "40 100" {
+		t.Errorf("stty size = %d, %v, %q, want 40 100", code, err, out)
+	}
+}
+
 // Variables passed to a command must actually reach the child shell.
 func TestRunShellCommandUsesEnv(t *testing.T) {
 	cases := []struct {
@@ -462,7 +491,7 @@ func TestRunShellCommandUsesEnv(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := NewRunner()
 			var lines []string
-			code, err := r.runShellCommand("env-test", tc.script, "/tmp", buildEnv(tc.vars), func(line string) {
+			code, err := r.runShellCommand(context.Background(), "env-test", tc.script, "/tmp", buildEnv(tc.vars), func(line string) {
 				lines = append(lines, line)
 			})
 			if err != nil {
@@ -513,5 +542,72 @@ func TestDefaultShellCanRunACommand(t *testing.T) {
 	}
 	if strings.TrimSpace(string(out)) != "ok" {
 		t.Errorf("got %q, want %q", strings.TrimSpace(string(out)), "ok")
+	}
+}
+
+// A read from the PTY ends wherever the kernel cut it, so a large output used to
+// show about one line in twenty as two.
+func TestRunShellCommandKeepsLinesWhole(t *testing.T) {
+	dir := t.TempDir()
+	const line = "line 000000 0123456789012345678901234567890123456789"
+	if err := os.WriteFile(filepath.Join(dir, "log.txt"), []byte(strings.Repeat(line+"\n", 2000)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	code, err := NewRunner().runShellCommand(context.Background(), "cat", "cat log.txt", dir, []string{"PATH=/usr/bin:/bin"}, func(s string) {
+		got = append(got, s)
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("cat log.txt = %d, %v", code, err)
+	}
+	if len(got) != 2000 {
+		t.Errorf("got %d lines, want 2000", len(got))
+	}
+	for i, s := range got {
+		if s != line {
+			t.Fatalf("line %d = %q, want %q", i, s, line)
+		}
+	}
+}
+
+// Node's cursorTo(0) moves to the first column instead of sending a carriage
+// return, so its progress bars used to pile up on one line.
+func TestRunShellCommandRewindsAProgressBar(t *testing.T) {
+	var got []string
+	code, err := NewRunner().runShellCommand(context.Background(), "bar", `printf '\033[1G10%%\033[0K\033[1G20%%\033[0K\n'`, t.TempDir(), []string{"PATH=/usr/bin:/bin"}, func(s string) {
+		got = append(got, s)
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("runShellCommand(printf) = %d, %v", code, err)
+	}
+	if want := []string{"10%", "20%"}; !slices.Equal(got, want) {
+		t.Errorf("runShellCommand(printf) emitted %q, want %q", got, want)
+	}
+}
+
+func TestRunShellCommandShowsAPromptWhileItWaits(t *testing.T) {
+	r := NewRunner()
+	out := make(chan string, 8)
+	done := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		defer close(done)
+		_, _ = r.runShellCommand(ctx, "ask", "printf 'name? '; sleep 30", t.TempDir(), []string{"PATH=/usr/bin:/bin"}, func(s string) {
+			out <- s
+		})
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	select {
+	case got := <-out:
+		if got != "name? " {
+			t.Errorf("first output = %q, want %q", got, "name? ")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the prompt never appeared while the command waited")
 	}
 }

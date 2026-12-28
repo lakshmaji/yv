@@ -10,7 +10,8 @@ import type { EditOp } from '../model/edits';
 import { newId } from '../model/ids';
 import { sampleBoard, SAMPLES, type SampleId } from '../sample';
 import type { BoardBridge, Notice } from '../store';
-import { boardsIn, freeName } from './tree';
+import { copyName } from '../model/names';
+import { boardsIn } from './tree';
 
 export interface BoardLibraryDeps {
   db: PGliteInterface;
@@ -45,6 +46,8 @@ export function createBoardLibrary(deps: BoardLibraryDeps) {
 
   const open = async (id: string) => {
     await flush();
+    // The board left behind has its new size in the list.
+    await refresh();
     const b = await repo.loadBoard(db, id);
     if (!b) return fail(`board ${id} no longer exists`);
     await onOpen(id);
@@ -53,6 +56,7 @@ export function createBoardLibrary(deps: BoardLibraryDeps) {
 
   const close = async () => {
     await flush();
+    await refresh();
     await show(null);
   };
 
@@ -69,7 +73,7 @@ export function createBoardLibrary(deps: BoardLibraryDeps) {
     let fresh = b;
     if (taken.has(b.id)) {
       const names = new Set(boardsIn(await repo.listBoards(db), folderId).map((x) => x.name));
-      fresh = { ...b, id: newId(b.id, taken), name: names.has(b.name) ? freeName(`${b.name} (copy)`, names) : b.name };
+      fresh = { ...b, id: newId(b.id, taken), name: names.has(b.name) ? copyName(b.name, names) : b.name };
     }
     await repo.insertBoard(db, fresh, folderId);
     persister.schedule();

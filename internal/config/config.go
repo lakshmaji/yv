@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"yv/internal/atomicfile"
-	"yv/internal/jsonyaml"
+	"yv/internal/homedir"
 	"yv/internal/logger"
 	"yv/internal/models"
 )
@@ -52,38 +53,45 @@ type Store struct {
 
 func NewStore() *Store { return &Store{} }
 
-// LoadProjects reads the stored projects.
+// LoadProjects reads the stored projects; a new install has none.
+//
+// A file that cannot be read is an error, and every writer loads first, so it
+// is never written over: it holds projects the app has not seen.
 //
 // Deliberately takes no lock: writeProjects renames a fully-written file into
 // place, so a reader observes either the previous file or the next one and can
 // never see a torn write. Taking the lock here would only make an ordinary read
 // wait behind an unrelated save.
-func (s *Store) LoadProjects() []models.Project { return loadProjects() }
+func (s *Store) LoadProjects() ([]models.Project, error) { return loadProjects() }
 
-func loadProjects() []models.Project {
+func loadProjects() ([]models.Project, error) {
 	path, err := configPath()
 	if err != nil {
-		logger.Error("LoadProjects", err)
-		return defaultProjects()
+		return nil, err
 	}
 
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		defaults := defaultProjects()
-		_ = writeProjects(path, defaults)
-		return defaults
+		return []models.Project{}, nil
 	}
 	if err != nil {
-		logger.Error("LoadProjects: read", err)
-		return defaultProjects()
+		return nil, unreadable(path, err)
 	}
 
 	var projects []models.Project
 	if err := json.Unmarshal(data, &projects); err != nil {
-		logger.Error("LoadProjects: parse", err)
-		return defaultProjects()
+		return nil, unreadable(path, err)
 	}
-	return projects
+	// Never nil: it crosses to the frontend, which wants a list.
+	if projects == nil {
+		projects = []models.Project{}
+	}
+	return projects, nil
+}
+
+func unreadable(path string, err error) error {
+	logger.Error("LoadProjects", err)
+	return fmt.Errorf("%s cannot be read, so nothing is written over it; fix or move it: %w", path, err)
 }
 
 func (s *Store) SaveProjects(projects []models.Project) string {
@@ -92,6 +100,11 @@ func (s *Store) SaveProjects(projects []models.Project) string {
 
 	path, err := configPath()
 	if err != nil {
+		return "error: " + err.Error()
+	}
+	// The list being saved came from a load, which cannot have seen a file that
+	// does not read.
+	if _, err := loadProjects(); err != nil {
 		return "error: " + err.Error()
 	}
 	if err := writeProjects(path, projects); err != nil {
@@ -109,7 +122,10 @@ func (s *Store) UpdateProject(projectID, name, workingDir, labelBgColor, labelTx
 		return "error: " + err.Error()
 	}
 
-	projects := loadProjects()
+	projects, err := loadProjects()
+	if err != nil {
+		return "error: " + err.Error()
+	}
 	for i, p := range projects {
 		if p.ID == projectID {
 			projects[i].Name = name
@@ -131,8 +147,12 @@ func (s *Store) UpdateProject(projectID, name, workingDir, labelBgColor, labelTx
 // point of exporting one project is to drop it into that project's repository,
 // where the scanner will find it.
 func (s *Store) ExportProject(ctx context.Context, projectID string) (string, error) {
+	projects, err := s.LoadProjects()
+	if err != nil {
+		return "", err
+	}
 	var p *models.Project
-	for _, proj := range s.LoadProjects() {
+	for _, proj := range projects {
 		if proj.ID == projectID {
 			p = &proj
 			break
@@ -142,11 +162,7 @@ func (s *Store) ExportProject(ctx context.Context, projectID string) (string, er
 		return "", fmt.Errorf("project not found")
 	}
 
-	path, err := wailsRuntime.SaveFileDialog(ctx, wailsRuntime.SaveDialogOptions{
-		Title:           "Export Project",
-		DefaultFilename: ConfigFileName,
-		Filters:         []wailsRuntime.FileFilter{yamlFilter},
-	})
+	path, err := wailsRuntime.SaveFileDialog(ctx, exportDialog(*p))
 	if err != nil {
 		return "", err
 	}
@@ -154,11 +170,26 @@ func (s *Store) ExportProject(ctx context.Context, projectID string) (string, er
 		return "", nil
 	}
 
-	out, err := toYAML(p)
+	out, err := marshalForFile(*p, path)
 	if err != nil {
 		return "", err
 	}
 	return path, os.WriteFile(path, out, 0o644)
+}
+
+// exportDialog starts in the project's folder, where the file belongs.
+func exportDialog(p models.Project) wailsRuntime.SaveDialogOptions {
+	options := wailsRuntime.SaveDialogOptions{
+		Title:           "Export Project",
+		DefaultFilename: ConfigFileName,
+		Filters:         []wailsRuntime.FileFilter{yamlFilter},
+	}
+	// Wails refuses to open a dialog on a folder that is not there.
+	dir := homedir.Expand(p.WorkingDir)
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		options.DefaultDirectory = dir
+	}
+	return options
 }
 
 // ExportProjects opens a save dialog and writes all projects to the chosen file (JSON or YAML).
@@ -175,7 +206,11 @@ func (s *Store) ExportProjects(ctx context.Context) (string, error) {
 		return "", nil
 	}
 
-	out, err := marshalProjects(s.LoadProjects())
+	projects, err := s.LoadProjects()
+	if err != nil {
+		return "", err
+	}
+	out, err := marshalProjects(projects)
 	if err != nil {
 		return "", err
 	}
@@ -195,7 +230,7 @@ func (s *Store) ImportProjects(ctx context.Context) (string, error) {
 		return "", nil
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := readBounded(path, maxImportSize)
 	if err != nil {
 		return "", err
 	}
@@ -204,13 +239,17 @@ func (s *Store) ImportProjects(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("parse: %w", err)
 	}
+	for i := range incoming {
+		fromFile(&incoming[i], path)
+	}
 
 	return s.importSlice(incoming, path)
 }
 
 // ImportProjectsFromSlice merges projects into the stored config by ID: a
 // project with an unseen ID is appended, one whose ID already exists is skipped
-// rather than overwritten. Returns a human-readable summary.
+// rather than overwritten, and one that fails checkImported is refused. Returns
+// a human-readable summary.
 //
 // Separate from ImportProjects because the merge is also the landing point for
 // projects arriving over the network from another device — one implementation
@@ -226,7 +265,10 @@ func (s *Store) importSlice(incoming []models.Project, source string) (string, e
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	existing := loadProjects()
+	existing, err := loadProjects()
+	if err != nil {
+		return "", err
+	}
 	seen := make(map[string]bool, len(existing))
 	for _, p := range existing {
 		seen[p.ID] = true
@@ -234,8 +276,13 @@ func (s *Store) importSlice(incoming []models.Project, source string) (string, e
 
 	added, skipped := 0, 0
 	var records []models.ImportRecord
+	var refused []string
 	for _, p := range incoming {
-		if p.ID == "" || seen[p.ID] {
+		if err := checkImported(p); err != nil {
+			refused = append(refused, fmt.Sprintf("%q (%v)", p.Name, err))
+			continue
+		}
+		if seen[p.ID] {
 			skipped++
 			continue
 		}
@@ -261,10 +308,14 @@ func (s *Store) importSlice(incoming []models.Project, source string) (string, e
 	}
 	appendImports(records)
 
+	summary := fmt.Sprintf("Imported %d project(s)", added)
 	if skipped > 0 {
-		return fmt.Sprintf("Imported %d project(s), skipped %d (already exist)", added, skipped), nil
+		summary += fmt.Sprintf(", skipped %d (already exist)", skipped)
 	}
-	return fmt.Sprintf("Imported %d project(s)", added), nil
+	if len(refused) > 0 {
+		summary += ", refused " + strings.Join(refused, ", ")
+	}
+	return summary, nil
 }
 
 // ImportProject opens a file dialog and imports exactly one project from JSON or YAML.
@@ -282,14 +333,18 @@ func (s *Store) ImportProject(ctx context.Context) (string, error) {
 		return "", nil
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := readBounded(path, maxImportSize)
 	if err != nil {
 		return "", err
 	}
 
 	p, err := unmarshalOneProject(data)
 	if err != nil {
-		return "", fmt.Errorf("parse: %w", err)
+		return "", err
+	}
+	fromFile(&p, path)
+	if err := checkImported(p); err != nil {
+		return "", fmt.Errorf("project %q: %w", p.Name, err)
 	}
 
 	// The lock is taken here, not around the dialog: a file picker sitting open
@@ -297,10 +352,13 @@ func (s *Store) ImportProject(ctx context.Context) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	existing := loadProjects()
+	existing, err := loadProjects()
+	if err != nil {
+		return "", err
+	}
 	for _, e := range existing {
 		if e.ID == p.ID {
-			return fmt.Sprintf("Skipped: project %q already exists", p.Name), nil
+			return skippedImport(p.Name, path), nil
 		}
 	}
 
@@ -321,6 +379,16 @@ func (s *Store) ImportProject(ctx context.Context) (string, error) {
 		Commands:    len(p.Commands),
 	}})
 	return fmt.Sprintf("Imported project %q", p.Name), nil
+}
+
+// skippedImport says a picked file's project is already there, and how a
+// committed config updates it: only the scan's review replaces.
+func skippedImport(name, path string) string {
+	msg := fmt.Sprintf("Skipped: project %q already exists", name)
+	if isConfigName(filepath.Base(path)) {
+		msg += ". Use Scan folder to update it."
+	}
+	return msg
 }
 
 // importSource distinguishes a file the user chose from a project pushed over
@@ -350,83 +418,4 @@ func writeProjects(path string, projects []models.Project) error {
 		return err
 	}
 	return atomicfile.Write(path, data, 0o644)
-}
-
-// toYAML and fromYAML keep their names inside this package; the encoding
-// itself is jsonyaml's, shared with the board file format.
-func toYAML(v any) ([]byte, error) { return jsonyaml.Marshal(v) }
-
-func fromYAML(data []byte, out any) error { return jsonyaml.Unmarshal(data, out) }
-
-func marshalProjects(projects []models.Project) ([]byte, error) {
-	return toYAML(projects)
-}
-
-func unmarshalProjects(data []byte) ([]models.Project, error) {
-	var projects []models.Project
-	err := fromYAML(data, &projects)
-	return projects, err
-}
-
-// unmarshalOneProject parses a single Project, accepting either a lone object
-// or a list (taking the first entry).
-func unmarshalOneProject(data []byte) (models.Project, error) {
-	var p models.Project
-	if err := fromYAML(data, &p); err == nil && p.ID != "" {
-		return p, nil
-	}
-	var ps []models.Project
-	if err := fromYAML(data, &ps); err == nil && len(ps) > 0 {
-		return ps[0], nil
-	}
-	return models.Project{}, fmt.Errorf("no project found in file")
-}
-
-func defaultProjects() []models.Project {
-	return []models.Project{
-		{
-			ID:         "pos",
-			Name:       "POS",
-			WorkingDir: "/Users/lakshmaji/conductor/workspaces/pos-redeem-gf-v1/hot-updater-integration/pos-app/android",
-			Groups:     []string{"Android"},
-			Commands: []models.CommandConfig{
-				{
-					ID:      "pos-1",
-					Label:   "Clean & Build Release APK",
-					Command: "./gradlew clean && ./gradlew app:assembleRelease",
-					Group:   "Android",
-				},
-				{
-					ID:      "pos-2",
-					Label:   "Install APK",
-					Command: "adb install -r app/build/outputs/apk/release/app-release.apk",
-					Group:   "Android",
-				},
-				{
-					ID:      "pos-3",
-					Label:   "Launch App",
-					Command: "adb shell am start -n au.oolio.pos/.MainActivity",
-					Group:   "Android",
-				},
-				{
-					ID:      "pos-4",
-					Label:   "Force Stop App",
-					Command: "adb shell am force-stop au.oolio.pos",
-					Group:   "Android",
-				},
-				{
-					ID:      "pos-5",
-					Label:   "Start Pixel Tablet Emulator",
-					Command: "emulator -avd Pixel_Tablet -no-snapshot-load",
-					Group:   "Android",
-				},
-				{
-					ID:      "pos-6",
-					Label:   "List AVDs",
-					Command: "emulator -list-avds",
-					Group:   "Android",
-				},
-			},
-		},
-	}
 }

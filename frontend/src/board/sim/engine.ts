@@ -12,8 +12,9 @@
 //      nearest ancestor's — running relation transforms first, starting a
 //      lane for async relations, and merging each response's meta back so
 //      later calls see e.g. meta.cacheHit. enqueue / fanOut answer 202 now
-//      and deliver to one consumer / every subscriber on async lanes; a
-//      relation's group makes the subscribers sharing it compete
+//      and deliver to one consumer / every subscriber on async lanes, each
+//      through its relation's transforms; a relation's group makes the
+//      subscribers sharing it compete
 //
 // Each lane is simulated whole, async lanes after the request lane, but the
 // trace is then ordered by simulated time: lanes running at the same moment
@@ -61,7 +62,11 @@ interface PendingLane {
   rel: BoardRelation;
   packet: SimPacket;
   t: number;
+  /** A queue's or topic's delivery that its arrow's transforms failed. */
+  fail?: Fail;
 }
+
+type Fail = Extract<Effect, { type: 'fail' }>;
 
 export function simulate(board: Board, workflow: Workflow, opts: SimOptions): Trace {
   return new Sim(board, workflow, opts).run();
@@ -207,28 +212,28 @@ class Sim {
       // stream delivers to every subscriber — and subscribers sharing a
       // group (a NATS queue group, a Kafka consumer group) compete within it.
       const targets = fanOut ? this.subscribers(outgoing) : [this.pick(outgoing)];
-      for (const rel of targets) this.startLane(lane, at, rel, packet, t);
+      let delivering = 0;
+      for (const rel of targets) {
+        // The arrow's transforms are the subscription: they can filter the
+        // message, delay it or fail it, and the publisher is answered anyway.
+        const { sent, delay, skipped, fail } = this.cross(rel, packet, at, lane, t, false);
+        if (skipped) continue;
+        this.startLane(lane, at, rel, sent, t, delay, fail);
+        delivering++;
+      }
       const res = this.response(packet, 202, { accepted: true });
-      this.frame({ kind: 'respond', lane, t, at, packet: res, message: fanOut ? `published to ${targets.length}` : 'queued' });
+      this.frame({ kind: 'respond', lane, t, at, packet: res, message: fanOut ? `published to ${delivering}` : 'queued' });
       return { res, t };
     }
 
     for (const rel of outgoing) {
       // Relation transforms see the packet as the caller sends it.
-      let sent = packet;
-      let skipped = false;
-      for (const rt of relationTransforms(this.board, rel.id)) {
-        const r = this.runTransform(rt, sent, at, lane, t, rel);
-        sent = r.packet;
-        for (const e of r.effects) if (e.type === 'delay') t += e.ms;
-        if (r.effects.some((e) => e.type === 'skip')) skipped = true;
-        const relFail = r.effects.find((e) => e.type === 'fail');
-        if (relFail && relFail.type === 'fail') {
-          const res = this.response(sent, relFail.status, { error: relFail.message });
-          this.frame({ kind: 'error', lane, t, at, to: rel.to, relationId: rel.id, packet: res, message: relFail.message, error: true });
-          return { res, t };
-        }
-        if (r.effects.some(isTerminal)) break;
+      const { sent, delay, skipped, fail } = this.cross(rel, packet, at, lane, t, true);
+      t += delay;
+      if (fail) {
+        const res = this.response(sent, fail.status, { error: fail.message });
+        this.frame({ kind: 'error', lane, t, at, to: rel.to, relationId: rel.id, packet: res, message: fail.message, error: true });
+        return { res, t };
       }
       if (skipped) continue;
 
@@ -253,6 +258,28 @@ class Sim {
     const res = this.response(packet, 200);
     this.frame({ kind: 'respond', lane, t, at, packet: res, message: 'answered 200' });
     return { res, t };
+  }
+
+  /**
+   * Runs a relation's transforms on a packet about to cross it. `waits` is
+   * whether the sender's clock waits for their delays.
+   */
+  private cross(rel: BoardRelation, packet: SimPacket, at: string, lane: number, t: number, waits: boolean) {
+    let sent = packet;
+    let delay = 0;
+    let skipped = false;
+    let fail: Fail | undefined;
+    for (const rt of relationTransforms(this.board, rel.id)) {
+      const r = this.runTransform(rt, sent, at, lane, waits ? t + delay : t, rel);
+      sent = r.packet;
+      for (const e of r.effects) {
+        if (e.type === 'delay') delay += e.ms;
+        else if (e.type === 'skip') skipped = true;
+        else if (e.type === 'fail') fail ??= e;
+      }
+      if (r.effects.some(isTerminal)) break;
+    }
+    return { sent, delay, skipped, fail };
   }
 
   private pick<T>(xs: readonly T[]): T {
@@ -363,18 +390,24 @@ class Sim {
 
   // ── async lanes ───────────────────────────────────────────────────────
 
-  private startLane(parent: number, from: string, rel: BoardRelation, packet: SimPacket, t: number) {
+  private startLane(parent: number, from: string, rel: BoardRelation, packet: SimPacket, t: number, delay = 0, fail?: Fail) {
     const id = this.lanes.length;
     this.lanes.push({ id, parent, origin: from, kind: 'async' });
     const msg: SimPacket = { ...structuredClone(packet), id: this.nextPacketId(), lane: id, kind: 'message' };
     this.frame({ kind: 'enqueue', lane: parent, t, at: from, to: rel.to, relationId: rel.id, packet: msg, message: `lane ${id} → ${this.name(rel.to)}` });
-    this.pending.push({ parent, from, rel, packet: msg, t });
+    this.pending.push({ parent, from, rel, packet: msg, t: t + delay, fail });
   }
 
   private drainAsync() {
     while (this.pending.length) {
       const job = this.pending.shift()!;
       const lane = job.packet.lane;
+      if (job.fail) {
+        const res = this.response(job.packet, job.fail.status, { error: job.fail.message });
+        this.frame({ kind: 'error', lane, t: job.t, at: job.from, to: job.rel.to, relationId: job.rel.id, packet: res, message: job.fail.message, error: true });
+        this.frame({ kind: 'end', lane, t: job.t, at: job.from, packet: res, message: `lane ${lane} done (${job.fail.status})`, error: true });
+        continue;
+      }
       let t = job.t + NETWORK_MS;
       this.frame({ kind: 'send', lane, t, at: job.from, to: job.rel.to, relationId: job.rel.id, packet: job.packet });
       const v = this.visit(job.rel.to, job.packet, lane, t, 1, new Set());

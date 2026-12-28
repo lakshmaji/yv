@@ -14,6 +14,7 @@ import (
 	"yv/internal/board"
 	"yv/internal/config"
 	"yv/internal/env"
+	"yv/internal/homedir"
 	"yv/internal/logger"
 	"yv/internal/metrics"
 	"yv/internal/models"
@@ -44,6 +45,7 @@ type App struct {
 	dialogs fileDialogs
 
 	components *board.ComponentStore
+	quitting   quitFlush
 }
 
 func NewApp(version string) *App {
@@ -135,7 +137,7 @@ func (a *App) CheckPath(path string) bool {
 	if path == "" {
 		return true
 	}
-	info, err := os.Stat(path)
+	info, err := os.Stat(homedir.Expand(path))
 	return err == nil && info.IsDir()
 }
 
@@ -153,7 +155,7 @@ func (a *App) PickFolder() string {
 
 // --- Config delegation ---
 
-func (a *App) LoadProjects() []models.Project {
+func (a *App) LoadProjects() ([]models.Project, error) {
 	return a.cfg.LoadProjects()
 }
 
@@ -219,7 +221,7 @@ func (a *App) GetImportHistory(limit int) []models.ImportRecord {
 
 // GetEnvironments returns every environment defined for a project, plus the
 // active one. Values are included so the frontend can display and edit them.
-func (a *App) GetEnvironments(projectID string) models.ProjectEnvs {
+func (a *App) GetEnvironments(projectID string) (models.ProjectEnvs, error) {
 	return a.envs.Get(projectID)
 }
 
@@ -256,12 +258,13 @@ func (a *App) GetRunningCommands() []string {
 	return a.runner.GetRunningCommands()
 }
 
-func (a *App) SendInput(cmdID string, text string) string {
-	return a.runner.SendInput(cmdID, text)
+// SendInput and StopCommand name a run by its key: runner.Key.
+func (a *App) SendInput(key string, text string) string {
+	return a.runner.SendInput(key, text)
 }
 
-func (a *App) StopCommand(cmdID string) string {
-	return a.runner.StopCommand(cmdID)
+func (a *App) StopCommand(key string) string {
+	return a.runner.StopCommand(key)
 }
 
 // --- Monitor delegation ---
@@ -375,6 +378,13 @@ func (a *App) ConnectToPeer(peerID, code string) string {
 	if err := a.share.RequestConnect(ctx, peerID, code); err != nil {
 		return "error: " + err.Error()
 	}
+	return "ok"
+}
+
+// CancelConnect withdraws the connection request waiting on code, so the other
+// device stops asking its user for it.
+func (a *App) CancelConnect(code string) string {
+	a.share.CancelConnect(code)
 	return "ok"
 }
 
@@ -502,7 +512,10 @@ const connectTimeout = 3 * time.Minute
 // Environments are deliberately not included. Secrets live in a separate file
 // precisely so they never travel with shared config.
 func (a *App) buildShare(scope, projectID string) (models.SharePayload, models.ShareOffer, error) {
-	all := a.cfg.LoadProjects()
+	all, err := a.cfg.LoadProjects()
+	if err != nil {
+		return models.SharePayload{}, models.ShareOffer{}, err
+	}
 
 	var picked []models.Project
 	var projectName string
@@ -572,7 +585,7 @@ func (a *App) receiveSharedFiles(offer models.ShareOffer, body io.Reader, onProg
 		limit = share.MaxTotalBytes
 	}
 
-	written, err := share.ReadFiles(br, dir, limit, onProgress)
+	written, err := share.ReadFiles(br, dir, offer.FileNames, limit, onProgress)
 	if err != nil {
 		// Say what did land. "Transfer failed" on its own would leave the user
 		// wondering whether the files in their Downloads folder are real.

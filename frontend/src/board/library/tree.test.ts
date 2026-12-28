@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Folder } from '../db/folders';
 import {
-  boardsIn, childFolders, contentsLabel, contentsOf, destinations, folderPath, freeName, planFolderCopy, subtree, type Filed,
+  boardsIn, childFolders, contentsLabel, contentsOf, destinations, folderDestinations, folderNameError, folderPath,
+  planFolderCopy, subtree, type Filed,
 } from './tree';
 
 // pay ─┬─ checkout ── retries
@@ -96,14 +97,29 @@ describe('destinations', () => {
   });
 });
 
-describe('freeName', () => {
-  const cases: { name: string; taken: string[]; want: string }[] = [
-    { name: 'a free name is kept', taken: ['Other'], want: 'Shop' },
-    { name: 'a taken one is numbered', taken: ['Shop'], want: 'Shop 2' },
-    { name: 'past every taken number', taken: ['Shop', 'Shop 2', 'Shop 3'], want: 'Shop 4' },
+describe('folderDestinations', () => {
+  const cases: { name: string; id: string; want: (string | null)[] }[] = [
+    { name: 'a folder can go home, or into any folder outside it but its own', id: 'checkout', want: [null, 'refunds', 'shop'] },
+    { name: 'the innermost can also go up past its folder', id: 'retries', want: [null, 'pay', 'refunds', 'shop'] },
+    { name: 'a project can go into another, not into itself', id: 'pay', want: ['shop'] },
+    { name: 'a folder that is gone goes nowhere', id: 'nope', want: [] },
   ];
-  it.each(cases)('$name', ({ taken, want }) => {
-    expect(freeName('Shop', new Set(taken))).toBe(want);
+  it.each(cases)('$name', ({ id, want }) => {
+    expect(folderDestinations(folders, id).map((d) => d.id)).toEqual(want);
+  });
+});
+
+describe('folderNameError', () => {
+  const cases: { name: string; called: string; parent: string | null; self?: string; want: string }[] = [
+    { name: 'a free name', called: 'billing', parent: 'pay', want: '' },
+    { name: 'a name taken in the folder', called: 'refunds', parent: 'pay', want: 'A folder named "refunds" is already there.' },
+    { name: 'a name taken by a project', called: 'Shop', parent: null, want: 'A project named "Shop" already exists.' },
+    { name: 'a name taken only elsewhere', called: 'refunds', parent: null, want: '' },
+    { name: "a folder's own name", called: 'refunds', parent: 'pay', self: 'refunds', want: '' },
+    { name: 'a name differing by case', called: 'shop', parent: null, want: '' },
+  ];
+  it.each(cases)('$name', ({ called, parent, self, want }) => {
+    expect(folderNameError(folders, called, parent, self)).toBe(want);
   });
 });
 

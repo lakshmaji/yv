@@ -1,13 +1,21 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createMemo, on, onMount } from 'solid-js';
 import {
-  projects, spotlightOpen, setSpotlightOpen,
+  projects, setSpotlightOpen,
   searchQuery, setSearchQuery,
   setSelectedId, setSelectedGroup, setHighlightedCmd,
-  maximizedCmd, setMaximizedCmd,
+  maximizedCmd, setMaximizedCmd, setActiveView, setAppMode,
 } from '../store';
 import { searchAllProjects, hasHooks } from '../lib/search';
 import { runCommand } from '../lib/commands';
+import { runKey } from '../lib/runKey';
+import { commandName } from '../lib/commandName';
+import { createListCursor } from '../lib/listCursor';
 import type { CommandConfig } from '../types';
+import { platform } from '../lib/platform';
+import { onDialogKey } from '../lib/dialogs';
+
+// Listed at most, so that a one-letter query does not render thousands of rows.
+const LISTED = 50;
 
 /**
  * macOS Spotlight-style global command palette. Searches every command of every
@@ -17,26 +25,18 @@ import type { CommandConfig } from '../types';
  * ↑ / ↓ move · ↵ reveal the command · ⌘↵ reveal and run · Esc close
  */
 export default function Spotlight() {
-  const [cursor, setCursor] = createSignal(0);
   let inputRef: HTMLInputElement | undefined;
   let listRef: HTMLDivElement | undefined;
 
-  const results = createMemo(() => searchAllProjects(projects, searchQuery()));
+  const matches = createMemo(() => searchAllProjects(projects, searchQuery()));
+  const results = createMemo(() => matches().slice(0, LISTED));
+
+  const list = createListCursor(() => results().length, () => listRef);
 
   // Any new query starts from the top result.
-  createEffect(() => {
-    searchQuery();
-    setCursor(0);
-  });
+  createEffect(on(searchQuery, list.reset));
 
   onMount(() => inputRef?.focus());
-
-  // Keep the highlighted row scrolled into view while arrowing through results.
-  createEffect(() => {
-    const index = cursor();
-    const row = listRef?.querySelector<HTMLElement>(`[data-index="${index}"]`);
-    row?.scrollIntoView({ block: 'nearest' });
-  });
 
   function close() {
     setSpotlightOpen(false);
@@ -46,7 +46,10 @@ export default function Spotlight() {
   /** Navigates to a command so its row is visible in the main panel. */
   function reveal(projectId: string, cmd: CommandConfig) {
     // A maximized terminal would hide whatever we reveal, unless it *is* the hit.
-    if (maximizedCmd() && maximizedCmd() !== cmd.id) setMaximizedCmd(null);
+    if (maximizedCmd() && maximizedCmd() !== runKey(projectId, cmd.id)) setMaximizedCmd(null);
+    // The row is only there in the runner's command view.
+    setAppMode('commands');
+    setActiveView('commands');
     setSelectedId(projectId);
     setSelectedGroup(cmd.group || 'All');
     setHighlightedCmd(cmd.id);
@@ -57,27 +60,19 @@ export default function Spotlight() {
     const hit = results()[index];
     if (!hit) return;
     reveal(hit.projectId, hit.cmd);
-    if (run) runCommand(hit.cmd);
+    if (run) void runCommand(hit.cmd, hit.projectId);
   }
 
   function handleKeyDown(e: KeyboardEvent) {
-    const count = results().length;
+    if (list.key(e)) return;
     switch (e.key) {
       case 'Escape':
         e.preventDefault();
         close();
         return;
-      case 'ArrowDown':
-        e.preventDefault();
-        if (count) setCursor((cursor() + 1) % count);
-        return;
-      case 'ArrowUp':
-        e.preventDefault();
-        if (count) setCursor((cursor() - 1 + count) % count);
-        return;
       case 'Enter':
         e.preventDefault();
-        activate(cursor(), e.metaKey || e.ctrlKey);
+        activate(list.cursor(), e.metaKey || e.ctrlKey);
         return;
     }
   }
@@ -87,15 +82,17 @@ export default function Spotlight() {
   }
 
   // Escape must work even when focus has left the input (e.g. after a click).
-  function handleWindowKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && spotlightOpen()) close();
-  }
-  window.addEventListener('keydown', handleWindowKey);
-  onCleanup(() => window.removeEventListener('keydown', handleWindowKey));
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    close();
+  });
 
   return (
-    <div id="spotlight-overlay" onClick={handleOverlayClick}>
-      <div id="spotlight-panel">
+    <div id="spotlight-overlay" ref={overlay} onClick={handleOverlayClick} onMouseMove={list.track}>
+      {/* A click on the panel keeps the typing, and ↑ ↓ ↵, in the field. */}
+      <div id="spotlight-panel" onClick={() => inputRef?.focus()}>
         <div class="spotlight-search">
           <span class="spotlight-icon">⌕</span>
           <input
@@ -110,7 +107,9 @@ export default function Spotlight() {
             onKeyDown={handleKeyDown}
           />
           <Show when={searchQuery()}>
-            <span class="spotlight-count">{results().length}</span>
+            <span class="spotlight-count">
+              {matches().length > LISTED ? `${LISTED} of ${matches().length}` : matches().length}
+            </span>
           </Show>
         </div>
 
@@ -120,13 +119,13 @@ export default function Spotlight() {
               {(hit, i) => (
                 <div
                   class="spotlight-row"
-                  classList={{ selected: i() === cursor() }}
+                  classList={{ selected: i() === list.cursor() }}
                   data-index={i()}
-                  onMouseEnter={() => setCursor(i())}
+                  onMouseMove={e => list.point(e, i())}
                   onClick={e => activate(i(), e.metaKey || e.ctrlKey)}
                 >
                   <div class="spotlight-row-main">
-                    <span class="spotlight-row-label">{hit.cmd.label}</span>
+                    <span class="spotlight-row-label">{commandName(hit.cmd)}</span>
                     <span class="spotlight-row-cmd">{hit.cmd.command}</span>
                   </div>
                   <div class="spotlight-row-meta">
@@ -151,7 +150,7 @@ export default function Spotlight() {
         <div class="spotlight-footer">
           <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
           <span><kbd>↵</kbd> reveal</span>
-          <span><kbd>⌘</kbd><kbd>↵</kbd> run</span>
+          <span><kbd>{platform === 'mac' ? '⌘' : 'Ctrl'}</kbd><kbd>↵</kbd> run</span>
           <span><kbd>esc</kbd> close</span>
         </div>
       </div>

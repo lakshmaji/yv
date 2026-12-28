@@ -279,6 +279,51 @@ func TestDownloadHonoursCancellation(t *testing.T) {
 	}
 }
 
+// A connection that goes quiet used to hang the download until yv was
+// restarted: the check for silence ran only after a read returned.
+func TestAStalledDownloadGivesUp(t *testing.T) {
+	tests := []struct {
+		name string
+		send int // bytes before going quiet; none leaves the request unanswered
+	}{
+		{name: "before the response"},
+		{name: "halfway through the body", send: 1000},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateHome(t)
+			release := make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.send > 0 {
+					w.Header().Set("Content-Length", "1000000")
+					_, _ = w.Write(make([]byte, tc.send))
+					w.(http.Flusher).Flush()
+				}
+				<-release
+			}))
+			t.Cleanup(srv.Close)
+			t.Cleanup(func() { close(release) })
+
+			a := signedArtifact(t, srv, []byte("unused"))
+			a.rel.DownloadURL = srv.URL
+			a.rel.AssetSize = 1000000
+			u := New("0.1.0")
+			u.stall = 100 * time.Millisecond
+
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, err := u.Download(ctx, a.rel, nil)
+			if err == nil || !strings.Contains(err.Error(), "stalled") {
+				t.Fatalf("err = %v, want a stall", err)
+			}
+			dir, _ := UpdateDir()
+			if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+				t.Errorf("a stalled download left %d file(s) behind", len(entries))
+			}
+		})
+	}
+}
+
 // A stale .part from a process that died mid-write must not be resumed: the
 // prefix was never verified, and trusting it reintroduces exactly the
 // uncertainty the checksum exists to remove.

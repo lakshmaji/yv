@@ -33,6 +33,15 @@ func newShareTestApp(t *testing.T, projects []models.Project) *App {
 	return &App{cfg: cfg}
 }
 
+func storedProjects(t *testing.T, a *App) []models.Project {
+	t.Helper()
+	projects, err := a.LoadProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return projects
+}
+
 func sampleProjects() []models.Project {
 	return []models.Project{
 		{
@@ -177,7 +186,7 @@ func TestApplySharedPayloadMerges(t *testing.T) {
 		t.Errorf("summary = %q, want it to report 1 skip", summary)
 	}
 
-	after := a.cfg.LoadProjects()
+	after := storedProjects(t, a)
 	if len(after) != 3 {
 		t.Fatalf("have %d projects after merge, want 3", len(after))
 	}
@@ -203,7 +212,7 @@ func TestApplySharedPayloadEmptyIsHarmless(t *testing.T) {
 	if summary := a.applySharedPayload(models.SharePayload{Scope: "app"}); summary == "" {
 		t.Error("applySharedPayload returned no summary for an empty payload")
 	}
-	if got := len(a.cfg.LoadProjects()); got != 2 {
+	if got := len(storedProjects(t, a)); got != 2 {
 		t.Errorf("have %d projects after an empty merge, want the original 2", got)
 	}
 }
@@ -218,7 +227,7 @@ func TestApplySharedPayloadSkipsIDLessProjects(t *testing.T) {
 		Projects: []models.Project{{Name: "No ID"}, {Name: "Also No ID"}},
 	})
 
-	if got := len(a.cfg.LoadProjects()); got != 2 {
+	if got := len(storedProjects(t, a)); got != 2 {
 		t.Errorf("have %d projects, want the original 2 — id-less projects should be skipped", got)
 	}
 }
@@ -284,7 +293,7 @@ func TestReceiveSharedFilesWritesToDiskOnly(t *testing.T) {
 		t.Fatalf("saved file = %q, %v", got, err)
 	}
 
-	if n := len(a.cfg.LoadProjects()); n != 2 {
+	if n := len(storedProjects(t, a)); n != 2 {
 		t.Errorf("have %d projects, want the original 2 — a file transfer must not touch config", n)
 	}
 }

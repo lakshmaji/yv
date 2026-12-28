@@ -128,6 +128,22 @@ describe('dragging from the palette', () => {
 
 });
 
+// Each click used to add its box at the middle of the view, within 40px of
+// the last, so three of them looked like one.
+it('components added by click, one after another, do not cover each other', () => {
+  for (const name of ['Redis', 'Redis', 'Redis']) fireEvent.click(item(name), { detail: 1 });
+  const added = redises();
+  expect(added).toHaveLength(3);
+  const boxes = store.board()!.elements.filter((e) => (e.parentId ?? null) === null);
+  for (const a of added) {
+    for (const b of boxes) {
+      if (a.id === b.id) continue;
+      const apart = Math.abs((a.x ?? 0) - (b.x ?? 0)) >= 200 || Math.abs((a.y ?? 0) - (b.y ?? 0)) >= 96;
+      expect(apart, `${a.id} covers ${b.id}`).toBe(true);
+    }
+  }
+});
+
 describe('what is under a drop', () => {
   // jsdom has no hit testing: the element "under the pointer" is the test's.
   let under: () => Element | null = () => null;

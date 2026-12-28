@@ -1,6 +1,9 @@
 package config
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"strings"
 	"testing"
 
@@ -135,23 +138,24 @@ func TestUnmarshalOneProject(t *testing.T) {
 		name    string
 		input   string
 		wantID  string
-		wantErr bool
+		wantErr string // substring; empty means it parses
 	}{
 		{name: "yaml single object", input: "id: p1\nname: Test\n", wantID: "p1"},
 		{name: "yaml list takes first", input: "- id: p1\n  name: First\n- id: p2\n", wantID: "p1"},
 		// JSON is valid YAML, so an export from an older build still reads.
 		{name: "json single object", input: `{"id":"p1","name":"Test"}`, wantID: "p1"},
 		{name: "json array takes first", input: `[{"id":"p1"},{"id":"p2"}]`, wantID: "p1"},
-		{name: "not parseable", input: "\tid: [unclosed", wantErr: true},
-		{name: "empty object has no id", input: `{}`, wantErr: true},
+		{name: "not parseable", input: "\tid: [unclosed", wantErr: "cannot parse"},
+		{name: "empty object has no id", input: `{}`, wantErr: "no id"},
+		{name: "an unquoted number for an id", input: "id: 42\n", wantErr: "cannot parse: id must be text: put it in quotes"},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := unmarshalOneProject([]byte(tc.input))
-			if tc.wantErr {
-				if err == nil {
-					t.Errorf("expected error, got project %+v", got)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Errorf("unmarshalOneProject(%q) = %+v, %v; want an error containing %q", tc.input, got, err, tc.wantErr)
 				}
 				return
 			}
@@ -182,24 +186,19 @@ func TestConfigPath(t *testing.T) {
 	}
 }
 
-func TestDefaultProjects(t *testing.T) {
-	projects := defaultProjects()
-	if len(projects) == 0 {
-		t.Fatal("defaultProjects returned empty slice")
+// A new install used to be given a sample project with one developer's own
+// folder and commands in it.
+func TestANewInstallHasNoProjects(t *testing.T) {
+	isolateHome(t)
+	got := loaded(t, NewStore())
+	if got == nil || len(got) != 0 {
+		t.Errorf("projects = %#v, want an empty list", got)
 	}
-	pos := projects[0]
-	if pos.ID != "pos" {
-		t.Errorf("ID: got %q, want %q", pos.ID, "pos")
+	path, err := configPath()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if pos.Name != "POS" {
-		t.Errorf("Name: got %q, want %q", pos.Name, "POS")
-	}
-	if len(pos.Commands) == 0 {
-		t.Error("POS project has no commands")
-	}
-	for _, cmd := range pos.Commands {
-		if cmd.Group == "" {
-			t.Errorf("command %q has empty group", cmd.Label)
-		}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("loading wrote %s", path)
 	}
 }

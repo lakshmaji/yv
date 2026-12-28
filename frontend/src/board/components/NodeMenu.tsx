@@ -2,6 +2,7 @@
 // says what is in it.
 import { createEffect, createSignal, For, on, onCleanup, onMount } from 'solid-js';
 import type { Point } from '../render/geometry';
+import { topDialog } from '../../lib/dialogs';
 
 /**
  * Which box the menu is open on, and the handler a box's right-click calls.
@@ -51,12 +52,14 @@ export default function NodeMenu(p: NodeMenuProps) {
       if (!el.contains(e.target as Node)) p.onClose();
     };
     // Escape closes the menu and only that: in the capture phase, so the
-    // board's own Escape (leave the level) never sees it.
+    // board's own Escape (leave the level) never sees it. Under a dialog or
+    // the search, that keeps its Escape.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      p.onClose();
+      if (topDialog()) return;
       e.stopPropagation();
       e.preventDefault();
-      p.onClose();
     };
     window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('keydown', onKey, true);

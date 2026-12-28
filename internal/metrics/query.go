@@ -63,7 +63,8 @@ func autoResolution(from, to int64, maxPoints int) int {
 // finest grouping and therefore never loses information.
 //
 // Samples and runs share this so the two charts always agree on what a
-// "series" is.
+// "series" is. A command id names a command only within its project, so the
+// per-command key carries both.
 func groupKey(cmdID, label, project, group, groupBy string) (key, lbl string) {
 	switch groupBy {
 	case "project":
@@ -80,8 +81,20 @@ func groupKey(cmdID, label, project, group, groupBy string) (key, lbl string) {
 		if label == "" {
 			label = cmdID
 		}
+		if project != "" {
+			return project + "\x1f" + cmdID, label
+		}
 		return cmdID, label
 	}
+}
+
+// seriesProject is the project of a series that is one command, so that two of
+// the same name can be told apart.
+func seriesProject(project, groupBy string) string {
+	if groupBy == "project" || groupBy == "group" {
+		return ""
+	}
+	return project
 }
 
 func seriesKey(rec models.SampleRecord, groupBy string) (key, label string) {
@@ -108,21 +121,22 @@ func runMatchesFilter(rec models.RunRecord, req models.MetricsQuery) bool {
 
 // FoldRunFrequency counts runs per series per time bucket.
 //
-// Unlike the resource fold, absent buckets are filled with an explicit zero:
-// "this command was not run in that window" is real information, and a gap
-// would misread as missing data on a stacked chart.
-func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resolution int) []models.FrequencySeries {
+// Unlike the resource fold, every bucket of the range is there, with an explicit
+// zero where nothing ran: "this command was not run in that window" is real
+// information, a gap would misread as missing data on a stacked chart, and a
+// bucket left out would draw two runs hours apart side by side.
+func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resolution int, loc *time.Location) []models.FrequencySeries {
 	if resolution < minResolution {
 		resolution = minResolution
 	}
 
 	type seriesData struct {
 		label   string
+		project string
 		buckets map[int64]int
 		total   int
 	}
 	byKey := make(map[string]*seriesData)
-	slotSeen := make(map[int64]bool)
 
 	for _, rec := range records {
 		if rec.T < req.From || rec.T >= req.To {
@@ -135,21 +149,21 @@ func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resol
 		key, label := runSeriesKey(rec, req.GroupBy)
 		sd, ok := byKey[key]
 		if !ok {
-			sd = &seriesData{label: label, buckets: make(map[int64]int)}
+			sd = &seriesData{label: label, project: seriesProject(rec.Project, req.GroupBy), buckets: make(map[int64]int)}
 			byKey[key] = sd
 		}
 
-		slot := rec.T - rec.T%int64(resolution)
-		sd.buckets[slot]++
+		sd.buckets[bucketStart(rec.T, resolution, loc)]++
 		sd.total++
-		slotSeen[slot] = true
 	}
 
-	slots := make([]int64, 0, len(slotSeen))
-	for slot := range slotSeen {
+	// A bucket and a half on lands inside the next bucket, whatever a day of
+	// the range lasts where the clocks change.
+	var slots []int64
+	step := int64(resolution) * 3 / 2
+	for slot := bucketStart(req.From, resolution, loc); slot < req.To; slot = bucketStart(slot+step, resolution, loc) {
 		slots = append(slots, slot)
 	}
-	sort.Slice(slots, func(i, j int) bool { return slots[i] < slots[j] })
 
 	keys := make([]string, 0, len(byKey))
 	for k := range byKey {
@@ -165,7 +179,7 @@ func FoldRunFrequency(records []models.RunRecord, req models.MetricsQuery, resol
 			points = append(points, models.FrequencyPoint{T: slot, Count: sd.buckets[slot]})
 		}
 		out = append(out, models.FrequencySeries{
-			Key: key, Label: sd.label, Points: points, Total: sd.total,
+			Key: key, Label: sd.label, Project: sd.project, Points: points, Total: sd.total,
 		})
 	}
 	return out
@@ -235,12 +249,14 @@ type minuteAgg struct {
 //     is the total of its concurrently running commands, not their average.
 //  2. Across minutes within one output bucket, values are AVERAGED, weighted by
 //     each minute's sample count N, so a partial minute (say 4 samples at
-//     shutdown) does not count the same as a full 20-sample one. Peaks are
-//     maxed at both stages.
+//     shutdown) does not count the same as a full 20-sample one.
+//
+// Peaks are maxed at both stages. Commands may not peak together, so theirs are
+// not added up, but a minute's peak is never below what they averaged together.
 //
 // Minutes with no data produce no point, so a chart shows a gap rather than a
 // misleading zero.
-func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int) []models.MetricsSeries {
+func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int, loc *time.Location) []models.MetricsSeries {
 	if resolution < minResolution {
 		resolution = minResolution
 	}
@@ -248,6 +264,7 @@ func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int
 	// Stage 1: (series, minute) → summed values.
 	type seriesData struct {
 		label   string
+		project string
 		minutes map[int64]*minuteAgg
 	}
 	byKey := make(map[string]*seriesData)
@@ -264,7 +281,7 @@ func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int
 		key, label := seriesKey(rec, req.GroupBy)
 		sd, ok := byKey[key]
 		if !ok {
-			sd = &seriesData{label: label, minutes: make(map[int64]*minuteAgg)}
+			sd = &seriesData{label: label, project: seriesProject(rec.Project, req.GroupBy), minutes: make(map[int64]*minuteAgg)}
 			byKey[key] = sd
 			order = append(order, key)
 		}
@@ -307,7 +324,7 @@ func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int
 		}
 		buckets := make(map[int64]*bucketAgg, len(sd.minutes))
 		for minute, agg := range sd.minutes {
-			slot := minute - minute%int64(resolution)
+			slot := bucketStart(minute, resolution, loc)
 			b, ok := buckets[slot]
 			if !ok {
 				b = &bucketAgg{}
@@ -320,12 +337,8 @@ func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int
 			b.weight += w
 			b.rssWSum += float64(agg.rssSum) * float64(w)
 			b.cpuWSum += agg.cpuSum * float64(w)
-			if agg.rssPeak > b.rssPeak {
-				b.rssPeak = agg.rssPeak
-			}
-			if agg.cpuPeak > b.cpuPeak {
-				b.cpuPeak = agg.cpuPeak
-			}
+			b.rssPeak = max(b.rssPeak, agg.rssPeak, agg.rssSum)
+			b.cpuPeak = max(b.cpuPeak, agg.cpuPeak, agg.cpuSum)
 		}
 
 		slots := make([]int64, 0, len(buckets))
@@ -335,9 +348,10 @@ func Fold(records []models.SampleRecord, req models.MetricsQuery, resolution int
 		sort.Slice(slots, func(i, j int) bool { return slots[i] < slots[j] })
 
 		series := models.MetricsSeries{
-			Key:    key,
-			Label:  sd.label,
-			Points: make([]models.MetricsPoint, 0, len(slots)),
+			Key:     key,
+			Label:   sd.label,
+			Project: sd.project,
+			Points:  make([]models.MetricsPoint, 0, len(slots)),
 		}
 		for _, slot := range slots {
 			b := buckets[slot]

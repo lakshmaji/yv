@@ -8,7 +8,8 @@ import * as sql from '../db/folders';
 import type { Persister } from '../db/persist';
 import type { BoardSummary } from '../db/repo';
 import { newId } from '../model/ids';
-import { boardsIn, folderNames, freeName, planFolderCopy, subtree } from './tree';
+import { copyName, freeName } from '../model/names';
+import { boardsIn, folderDestinations, folderNameError, folderNames, planFolderCopy, subtree } from './tree';
 
 export interface FolderLibraryDeps {
   db: PGliteInterface;
@@ -49,6 +50,8 @@ export function createFolderLibrary({ db, persister, boards, refreshBoards, boar
     const trimmed = name.trim();
     if (!trimmed) return fail('a folder needs a name');
     const parent = folder();
+    const taken = folderNameError(folders(), trimmed, parent);
+    if (taken) return fail(taken);
     const id = await insert(trimmed, parent);
     // Its samples are waiting in it.
     if (parent === null) await openFolder(id);
@@ -73,6 +76,9 @@ export function createFolderLibrary({ db, persister, boards, refreshBoards, boar
   const renameFolder = async (id: string, name: string) => {
     const trimmed = name.trim();
     if (!trimmed) return fail('a folder needs a name');
+    const parent = folders().find((f) => f.id === id)?.parentId ?? null;
+    const taken = folderNameError(folders(), trimmed, parent, id);
+    if (taken) return fail(taken);
     if (!(await sql.renameFolder(db, id, trimmed))) return fail('that folder no longer exists');
     await changed();
   };
@@ -108,10 +114,20 @@ export function createFolderLibrary({ db, persister, boards, refreshBoards, boar
     if (!source) return fail(`board ${id} no longer exists`);
     const copy = newId(source.name, new Set(boards().map((b) => b.id)));
     const taken = new Set(boardsIn(boards(), source.folderId).map((b) => b.name));
-    const name = freeName(`${source.name} (copy)`, taken);
+    const name = copyName(source.name, taken);
     await sql.copyInto(db, { folders: [], boards: [{ from: id, id: copy, name, folderId: source.folderId }] });
     await changed();
     return copy;
+  };
+
+  /** Moves a folder, with everything in it, into another; null makes it a project. */
+  const moveFolder = async (id: string, parentId: string | null) => {
+    if (!folderDestinations(folders(), id).some((d) => d.id === parentId)) return fail('that folder cannot be moved there');
+    const name = folders().find((f) => f.id === id)?.name ?? '';
+    const taken = folderNameError(folders(), name, parentId, id);
+    if (taken) return fail(taken);
+    await sql.moveFolder(db, id, parentId);
+    await changed();
   };
 
   const moveBoard = async (boardId: string, folderId: string) => {
@@ -123,6 +139,6 @@ export function createFolderLibrary({ db, persister, boards, refreshBoards, boar
 
   return {
     folders, folder, refresh, folderFor, followBoard,
-    openFolder, createFolder, renameFolder, removeFolder, duplicateFolder, duplicateBoard, moveBoard,
+    openFolder, createFolder, renameFolder, removeFolder, duplicateFolder, duplicateBoard, moveFolder, moveBoard,
   };
 }

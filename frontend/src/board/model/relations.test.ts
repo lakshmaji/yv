@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildHierarchy, type FocusId } from './hierarchy';
-import { edgeLabel, groupName, rollUp, type VisibleEdge } from './relations';
+import { edgeLabel, groupName, protocolName, rollUp, type VisibleEdge } from './relations';
 import { fixtureBoard } from './fixtures';
 
 const b = fixtureBoard();
@@ -75,4 +75,18 @@ describe('groupName', () => {
     { raw: 'g'.repeat(80), want: 'g'.repeat(64) },
   ];
   it.each(cases)('$raw → $want', ({ raw, want }) => expect(groupName(raw)).toBe(want));
+});
+
+describe('protocolName', () => {
+  const cases: { raw: string; want: string | undefined }[] = [
+    { raw: 'http', want: 'http' },
+    { raw: 'HTTP/2', want: 'http2' },
+    { raw: 'gRPC-web', want: 'grpc-web' },
+    { raw: 'amqp+tls', want: 'amqp+tls' },
+    { raw: 'web socket', want: 'websocket' },
+    { raw: '//', want: undefined },
+    { raw: '', want: undefined },
+    { raw: 'p'.repeat(30), want: 'p'.repeat(16) },
+  ];
+  it.each(cases)('$raw → $want', ({ raw, want }) => expect(protocolName(raw)).toBe(want));
 });

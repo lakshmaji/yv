@@ -315,6 +315,9 @@ anything inside it. A relation's transforms run when a packet crosses it.
 | `skip` | | Ends this visit without calling anything further. |
 | `log` | `message` | Adds a line to the frame log. |
 
+On a relation, `route`, `fanOut`, `enqueue`, `respond` and `cacheLookup`'s
+`respondOnHit` do nothing: they decide what an element does next.
+
 Randomness (`hitRate`, `probability`, `weights`, `jitter`) is drawn from the
 workflow's seed, so a replay is reproducible.
 
@@ -362,7 +365,10 @@ How a request moves:
    lane begins when it was started and runs on its own clock, so lanes overlap
    in time: the replay orders every frame by simulated time, and consumers of
    one fan-out are seen working **in parallel**, alongside a request that is
-   still running.
+   still running. A queue's or topic's arrow runs its transforms on the
+   delivery, as a subscription would: `skip` keeps the message from that
+   consumer, `delay` holds back its delivery and `fail` loses it. The publisher
+   is answered 202 either way.
 
 A loop, or nesting deeper than 32 calls, ends the request with 508.
 
@@ -377,8 +383,9 @@ A board file may have come from anyone, so import validates every axis and
 | Elements / relations / workflows | 2000 / 5000 / 200 |
 | Nesting depth | 8 |
 | Transforms per place / ops per transform | 32 / 32 |
-| Script / `when` | 16 KiB / 512 bytes |
-| Names, labels, technology, version names | 512 bytes |
+| Script / `when` | 16384 / 512 characters |
+| Box, board and transform names, arrow labels, technology, version names | 512 characters |
+| Box descriptions | 2048 characters |
 | Versions of one box | 20 |
 
 Also rejected: duplicate ids (elements, relations, workflows, and transforms

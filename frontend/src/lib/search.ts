@@ -9,6 +9,8 @@
 
 /** Minimal shape needed to search — any CommandConfig satisfies it. */
 export interface Searchable {
+  /** Searched as the label when a command has none, since it goes by it. */
+  id?: string;
   label: string;
   command: string;
   group?: string;
@@ -46,7 +48,7 @@ export function queryTokens(query: string): string[] {
 export function scoreCommand(cmd: Searchable, tokens: string[]): number {
   if (tokens.length === 0) return 0;
 
-  const label = (cmd.label || '').toLowerCase();
+  const label = (cmd.label || cmd.id || '').toLowerCase();
   const command = (cmd.command || '').toLowerCase();
   const group = (cmd.group || '').toLowerCase();
   const project = (cmd.project || '').toLowerCase();
@@ -104,13 +106,11 @@ export interface GlobalResult<C extends Searchable> {
 
 /**
  * Searches every command of every project, ranked highest-first.
- * A blank query returns no results (the Spotlight panel shows a hint instead).
- * `limit` caps the list so a one-letter query can't render thousands of rows.
+ * A blank query returns no results.
  */
 export function searchAllProjects<C extends Searchable>(
   projects: readonly SearchableProject<C>[],
   query: string,
-  limit = 50,
 ): GlobalResult<C>[] {
   const tokens = queryTokens(query);
   if (tokens.length === 0) return [];
@@ -135,6 +135,5 @@ export function searchAllProjects<C extends Searchable>(
 
   return scored
     .sort((a, b) => b.score - a.score || a.index - b.index)
-    .slice(0, limit)
     .map(entry => entry.result);
 }

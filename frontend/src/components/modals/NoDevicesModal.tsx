@@ -1,4 +1,4 @@
-import { createMemo, onCleanup, onMount, For, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import {
   appSettings,
   droneVariant,
@@ -10,6 +10,8 @@ import {
 import { DRONE_VARIANTS, dronePatrol, droneExtent, type DroneVariant } from '../../lib/drone';
 import { go } from '../../wails';
 import DroneGlyph from '../discovery/DroneGlyph';
+import { onDialogKey } from '../../lib/dialogs';
+import { takeFocus } from '../../lib/takeFocus';
 import { logWarn } from '../../lib/logger';
 
 /**
@@ -28,15 +30,11 @@ import { logWarn } from '../../lib/logger';
 const PREVIEW_SIZE = 26;
 
 export default function NoDevicesModal() {
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setNoDevicesOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => window.removeEventListener('keydown', onKey));
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    setNoDevicesOpen(false);
   });
 
   /**
@@ -73,7 +71,8 @@ export default function NoDevicesModal() {
     // Persisted immediately: picking an airframe is a decision, not a draft, and
     // there is no Save button on this dialog.
     try {
-      await go.SaveSettings(next);
+      const result = await go.SaveSettings(next);
+      if (result !== 'ok') logWarn('[discovery] could not save drone variant', result);
     } catch (e) {
       logWarn('[discovery] could not save drone variant', e);
     }
@@ -84,11 +83,12 @@ export default function NoDevicesModal() {
   return (
     <div
       class="modal-overlay"
+      ref={overlay}
       onClick={(e) => {
         if (e.target === e.currentTarget) setNoDevicesOpen(false);
       }}
     >
-      <div class="modal-box nodev-modal">
+      <div class="modal-box nodev-modal" tabindex="-1" ref={takeFocus}>
         <div class="modal-title">No devices nearby</div>
 
         <div class="nodev-lead">

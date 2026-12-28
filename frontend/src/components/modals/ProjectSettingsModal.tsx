@@ -1,7 +1,16 @@
-import { Show, createSignal, createEffect, For } from 'solid-js';
-import { projects, setProjects, settingsProjectId, setSettingsProjectId, setSelectedId } from '../../store';
+import { Show, createSignal, createEffect, on, For, untrack } from 'solid-js';
+import {
+  projects, setProjects, settingsProjectId, setSettingsProjectId,
+  selectedId, setSelectedId, setSelectedGroup, projectRunningCount,
+} from '../../store';
+import { deleteProject } from '../../lib/projectEdits';
+import { notify } from '../../lib/notify';
 import { go } from '../../wails';
 import { ENV_BG_PRESETS, ENV_TEXT_PRESETS } from '../../lib/envColors';
+import { createDiscardGuard } from '../../lib/discardGuard';
+import DiscardConfirm from './DiscardConfirm';
+import { takeFocus } from '../../lib/takeFocus';
+import { firstChars } from '../../lib/firstChars';
 
 export default function ProjectSettingsModal() {
   const [name, setName] = createSignal('');
@@ -15,23 +24,33 @@ export default function ProjectSettingsModal() {
     return id ? projects.find(p => p.id === id) || null : null;
   };
 
-  createEffect(() => {
+  // What Save would write, to ask before Escape drops changes to it.
+  const form = () => JSON.stringify([name(), dir(), labelBgColor(), labelTxColor()]);
+  let loaded = '';
+  const guard = createDiscardGuard(() => !!settingsProjectId(), () => form() !== loaded);
+
+  // Loaded when the dialog opens: an import that reloads the projects while it
+  // is open must not replace what has been typed.
+  createEffect(on(settingsProjectId, () => {
+    // Reset here, not on close: Escape closes the dialog without it, and the
+    // question must not wait for the next project opened.
+    setConfirmingDelete(false);
     const p = project();
     if (p) {
       setName(p.name || '');
       setDir(p.workingDir || '');
       setLabelBgColor(p.labelBgColor || '');
       setLabelTxColor(p.labelTxColor || '');
+      loaded = untrack(form);
     }
-  });
+  }));
 
   function close() {
-    setConfirmingDelete(false);
     setSettingsProjectId(null);
   }
 
   function handleOverlayClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
+    if (e.target === e.currentTarget && guard.mayClose()) close();
   }
 
   async function handleSave() {
@@ -39,9 +58,12 @@ export default function ProjectSettingsModal() {
     if (!id) return;
     const n = name().trim();
     const d = dir().trim();
-    if (!n) return;
+    if (!n) {
+      notify('Enter a project name.');
+      return;
+    }
     const result = await go.UpdateProject(id, n, d, labelBgColor(), labelTxColor());
-    if (result !== 'ok') { alert('Save failed: ' + result); return; }
+    if (result !== 'ok') { notify('Save failed: ' + result); return; }
     setProjects(await go.LoadProjects() as any);
     close();
   }
@@ -52,15 +74,13 @@ export default function ProjectSettingsModal() {
   }
 
   async function handleDelete() {
-    const p = project();
-    if (!p) return;
-    const id = p.id;
-    const filtered = projects.filter(pr => pr.id !== id);
-    setProjects(filtered as any);
-    await go.SaveProjects(filtered as any);
-    await go.DeleteEnvironments(id);
+    const id = project()?.id;
+    if (!id || !(await deleteProject(id))) return;
     close();
-    setSelectedId(filtered[0]?.id ?? null);
+    if (selectedId() === id) {
+      setSelectedId(projects[0]?.id ?? null);
+      setSelectedGroup('All');
+    }
   }
 
   async function handleExport() {
@@ -68,8 +88,8 @@ export default function ProjectSettingsModal() {
     if (!id) return;
     try {
       const path = await go.ExportProject(id);
-      if (path) alert('Exported to ' + path);
-    } catch (err) { alert('Export failed: ' + err); }
+      if (path) notify('Exported to ' + path);
+    } catch (err) { notify('Export failed: ' + err); }
   }
 
   const previewStyle = () => {
@@ -81,12 +101,12 @@ export default function ProjectSettingsModal() {
     return style;
   };
 
-  const initials = () => name().trim().slice(0, 2).toUpperCase() || '??';
+  const initials = () => firstChars(name().trim(), 2).toUpperCase() || '??';
 
   return (
     <Show when={settingsProjectId()}>
       <div class="modal-overlay" onClick={handleOverlayClick}>
-        <div class="modal-box">
+        <div class="modal-box" tabindex="-1" ref={takeFocus}>
           <div class="modal-title">Project Settings</div>
           <div class="modal-field-label">Name</div>
           <input
@@ -170,15 +190,18 @@ export default function ProjectSettingsModal() {
             </Show>
             <Show when={confirmingDelete()}>
               <div class="delete-confirm-row">
-                <span class="delete-confirm-label">Delete project "{project()?.name}"?</span>
+                <span class="delete-confirm-label">
+                  Delete project "{project()?.name}"?{projectRunningCount(project()?.id ?? '') > 0 && ' Its running commands will be stopped.'}
+                </span>
                 <button class="btn-cancel" onClick={() => setConfirmingDelete(false)}>Cancel</button>
                 <button class="btn-danger" onClick={handleDelete}>Yes, delete</button>
               </div>
             </Show>
           </div>
+          <DiscardConfirm guard={guard} onDiscard={close} />
           <div class="modal-footer">
             <button class="btn-cancel" onClick={close}>Cancel</button>
-            <button class="btn-primary" onClick={handleSave}>Save</button>
+            <button class="btn-primary" data-save onClick={handleSave}>Save</button>
           </div>
         </div>
       </div>

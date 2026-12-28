@@ -1,12 +1,23 @@
-import { Show, Index, createSignal, createEffect } from 'solid-js';
-import { projects, setProjects, selectedProject, selectedId, editingCmd, setEditingCmd } from '../../store';
+import { Show, Index, createSignal, createEffect, on } from 'solid-js';
+import { selectedProject, editingCmd, setEditingCmd, getCmdState, rowKey } from '../../store';
+import { deleteCommand, insertCommand, saveCommand } from '../../lib/projectEdits';
+import { copyLabel } from '../../lib/commandCopy';
+import { uid } from '../../lib/utils';
+import { fitHeight } from '../../lib/fitHeight';
 import { go } from '../../wails';
-import { applyMarkdownOp, type MarkdownOp } from '../../lib/markdownEditor';
-import type { CommandConfig, PostCommand } from '../../types';
+import { applyMarkdownOp, shortcutOp, type MarkdownOp } from '../../lib/markdownEditor';
+import { platform, withMod } from '../../lib/platform';
+import { replaceText } from '../../lib/textareaEdit';
+import { commandName } from '../../lib/commandName';
+import { createDiscardGuard } from '../../lib/discardGuard';
+import DiscardConfirm from './DiscardConfirm';
+import { focusLast } from '../../lib/focusLast';
+import { takeFocus } from '../../lib/takeFocus';
+import type { CommandConfig } from '../../types';
 
 const TOOLBAR_OPS: Array<{ op: MarkdownOp; label: string; title: string }> = [
-  { op: 'bold', label: 'B', title: 'Bold' },
-  { op: 'italic', label: 'I', title: 'Italic' },
+  { op: 'bold', label: 'B', title: `Bold (${withMod('B')})` },
+  { op: 'italic', label: 'I', title: `Italic (${withMod('I')})` },
   { op: 'link', label: '🔗', title: 'Link' },
   { op: 'list', label: '•', title: 'List' },
   { op: 'code', label: '</>', title: 'Code' },
@@ -20,9 +31,13 @@ export default function EditCommandModal() {
   const [description, setDescription] = createSignal('');
   const [interactive, setInteractive] = createSignal(false);
   let descriptionRef: HTMLTextAreaElement | undefined;
+  let labelRef: HTMLInputElement | undefined;
+  let duplicating = false;
+  let box: HTMLDivElement | undefined;
   const [preHooks, setPreHooks] = createSignal<string[]>([]);
   const [postHooks, setPostHooks] = createSignal<{ command: string; timeout: string }[]>([]);
   const [confirmingDelete, setConfirmingDelete] = createSignal(false);
+  const [problem, setProblem] = createSignal('');
 
   const cmd = (): CommandConfig | null => {
     const proj = selectedProject();
@@ -31,8 +46,19 @@ export default function EditCommandModal() {
     return proj.commands.find(c => c.id === id) || null;
   };
 
-  createEffect(() => {
+  const form = () =>
+    JSON.stringify([label(), group(), command(), workingDir(), description(), interactive(), preHooks(), postHooks()]);
+  let loaded = '';
+  const guard = createDiscardGuard(() => !!editingCmd(), () => form() !== loaded);
+
+  // Loaded when a command is opened, not when it changes underneath: a save
+  // that fails puts the command back, and must not put the form back with it.
+  createEffect(on(editingCmd, () => {
     const c = cmd();
+    setProblem('');
+    // Reset here, not on close: Escape closes the editor without it, and the
+    // question must not wait for the next command opened.
+    setConfirmingDelete(false);
     if (c) {
       setLabel(c.label || '');
       setGroup(c.group || '');
@@ -46,31 +72,29 @@ export default function EditCommandModal() {
           ? c.postCommands.map(p => ({ command: p.command, timeout: p.timeout ? String(p.timeout) : '' }))
           : []
       );
+      loaded = form();
     }
-  });
+  }));
 
   function close() {
-    setConfirmingDelete(false);
     setEditingCmd(null);
   }
 
   function handleOverlayClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
+    if (e.target === e.currentTarget && guard.mayClose()) close();
   }
 
-  async function handleSave() {
-    const c = cmd();
-    if (!c) return;
+  /** `c` as the form has it, or null with what is wrong said. */
+  function edited(c: CommandConfig): CommandConfig | null {
     const l = label().trim();
     const co = command().trim();
-    if (!l || !co) return;
-
-    const projIdx = projects.findIndex(p => p.id === selectedId());
-    if (projIdx === -1) return;
-    const cmdIdx = projects[projIdx].commands.findIndex(cm => cm.id === c.id);
-    if (cmdIdx === -1) return;
-
-    setProjects(projIdx, 'commands', cmdIdx, {
+    const wrong = !co ? 'Enter the shell command.'
+      // A yv.yaml command may have no label, and may stay that way.
+      : !l && c.label ? 'Enter a label.' : '';
+    setProblem(wrong);
+    if (wrong) return null;
+    return {
+      id: c.id,
       label: l,
       group: group().trim(),
       command: co,
@@ -84,29 +108,39 @@ export default function EditCommandModal() {
           command: h.command.trim(),
           timeout: h.timeout ? parseInt(h.timeout, 10) || 0 : 0,
         })),
-    });
+    };
+  }
 
-    const result = await go.SaveProjects(projects as any);
-    if (result !== 'ok') {
-      alert('Save failed: ' + result);
-      return;
-    }
-    close();
+  async function handleSave() {
+    const c = cmd();
+    const proj = selectedProject();
+    if (!c || !proj) return;
+    const next = edited(c);
+    if (next && (await saveCommand(proj.id, next))) close();
+  }
+
+  // What the form shows becomes a new command; the original stays as it was.
+  async function handleDuplicate() {
+    const c = cmd();
+    const proj = selectedProject();
+    // A second click while the first is saving would add another.
+    if (!c || !proj || duplicating) return;
+    const next = edited(c);
+    if (!next) return;
+    const taken = new Set(proj.commands.map((x) => x.label));
+    const copy = { ...next, id: uid(), label: copyLabel(next.label, c.label, taken) };
+    duplicating = true;
+    const added = await insertCommand(proj.id, c.id, copy);
+    duplicating = false;
+    if (!added) return;
+    setEditingCmd(copy.id);
+    queueMicrotask(() => { labelRef?.focus(); labelRef?.select(); });
   }
 
   async function handleDelete() {
+    const proj = selectedProject();
     const c = cmd();
-    if (!c) return;
-    const cmdId = c.id;
-    const projIdx = projects.findIndex(p => p.id === selectedId());
-    if (projIdx === -1) return;
-    setProjects(projIdx, 'commands', (cmds: any[]) => cmds.filter((cm: any) => cm.id !== cmdId));
-    setProjects(projIdx, 'shortcuts', (shortcuts: any[] | undefined) =>
-      (shortcuts || []).map((s: any) => ({ ...s, commandIds: s.commandIds.filter((id: string) => id !== cmdId) }))
-    );
-    const result = await go.SaveProjects(projects as any);
-    if (result !== 'ok') { alert('Save failed: ' + result); return; }
-    close();
+    if (proj && c && (await deleteCommand(proj.id, c.id))) close();
   }
 
   async function handleBrowse() {
@@ -116,6 +150,7 @@ export default function EditCommandModal() {
 
   function addPreHook() {
     setPreHooks(prev => [...prev, '']);
+    focusLast(box, '.pre-hook-input');
   }
 
   function updatePreHook(idx: number, value: string) {
@@ -128,6 +163,7 @@ export default function EditCommandModal() {
 
   function addPostHook() {
     setPostHooks(prev => [...prev, { command: '', timeout: '' }]);
+    focusLast(box, '.post-hook-input');
   }
 
   function updatePostHook(idx: number, field: 'command' | 'timeout', value: string) {
@@ -141,8 +177,9 @@ export default function EditCommandModal() {
   function handleToolbarOp(op: MarkdownOp) {
     const el = descriptionRef;
     if (!el) return;
-    const result = applyMarkdownOp(description(), el.selectionStart, el.selectionEnd, op);
-    setDescription(result.text);
+    const result = applyMarkdownOp(el.value, el.selectionStart, el.selectionEnd, op);
+    // Its input event sets the description.
+    replaceText(el, result.text);
     el.focus();
     el.setSelectionRange(result.start, result.end);
   }
@@ -150,15 +187,21 @@ export default function EditCommandModal() {
   return (
     <Show when={editingCmd()}>
       <div class="modal-overlay" onClick={handleOverlayClick}>
-        <div class="modal-box edit-command-box">
+        <div class="modal-box edit-command-box" ref={box}>
           <div class="modal-title">Edit Command</div>
-          <input placeholder="Label" value={label()} onInput={e => setLabel(e.currentTarget.value)} />
+          <input ref={(el) => { labelRef = el; takeFocus(el); }} placeholder="Label" value={label()} onInput={e => setLabel(e.currentTarget.value)} />
           <input placeholder="Group" value={group()} onInput={e => setGroup(e.currentTarget.value)} />
-          <input
+          {/* A textarea, here and for the hooks: a command may be several lines,
+              which a one-line box runs together as soon as it is typed in. */}
+          <textarea
+            class="shell-lines"
+            rows={1}
+            spellcheck={false}
+            autocomplete="off"
             placeholder="shell command…"
             value={command()}
+            ref={(el) => fitHeight(el, command)}
             onInput={e => setCommand(e.currentTarget.value)}
-            style={{ "font-family": "var(--mono)", "font-size": "12px" }}
           />
           <div class="add-cmd-dir-row">
             <input
@@ -186,6 +229,12 @@ export default function EditCommandModal() {
               placeholder="Notes about this command, as markdown (optional)…"
               value={description()}
               onInput={e => setDescription(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                const op = shortcutOp(e, platform);
+                if (!op) return;
+                e.preventDefault();
+                handleToolbarOp(op);
+              }}
             />
           </div>
 
@@ -205,10 +254,14 @@ export default function EditCommandModal() {
             <Index each={preHooks()}>
               {(hook, idx) => (
                 <div class="pre-hook-row">
-                  <input
-                    class="pre-hook-input"
+                  <textarea
+                    class="shell-lines pre-hook-input"
+                    rows={1}
+                    spellcheck={false}
+                    autocomplete="off"
                     placeholder="shell command…"
                     value={hook()}
+                    ref={(el) => fitHeight(el, hook)}
                     onInput={e => updatePreHook(idx, e.currentTarget.value)}
                   />
                   <button class="pre-hook-del-btn" type="button" onClick={() => removePreHook(idx)}>✕</button>
@@ -227,10 +280,14 @@ export default function EditCommandModal() {
             <Index each={postHooks()}>
               {(hook, idx) => (
                 <div class="post-hook-row">
-                  <input
-                    class="post-hook-input"
+                  <textarea
+                    class="shell-lines post-hook-input"
+                    rows={1}
+                    spellcheck={false}
+                    autocomplete="off"
                     placeholder="shell command…"
                     value={hook().command}
+                    ref={(el) => fitHeight(el, () => hook().command)}
                     onInput={e => updatePostHook(idx, 'command', e.currentTarget.value)}
                   />
                   <input
@@ -259,15 +316,22 @@ export default function EditCommandModal() {
             </Show>
             <Show when={confirmingDelete()}>
               <div class="delete-confirm-row">
-                <span class="delete-confirm-label">Delete "{cmd()?.label}"?</span>
+                <span class="delete-confirm-label">
+                  Delete "{cmd() && commandName(cmd()!)}"?{getCmdState(rowKey(cmd()?.id ?? '')).running && ' It is running and will be stopped.'}
+                </span>
                 <button class="btn-cancel" onClick={() => setConfirmingDelete(false)}>Cancel</button>
                 <button class="btn-danger" onClick={handleDelete}>Yes, delete</button>
               </div>
             </Show>
           </div>
+          <Show when={problem()}>
+            <div class="modal-error" role="alert">{problem()}</div>
+          </Show>
+          <DiscardConfirm guard={guard} onDiscard={close} />
           <div class="modal-footer">
+            <button class="btn-cancel" title="Add what is shown as a new command" onClick={handleDuplicate}>Duplicate</button>
             <button class="btn-cancel" onClick={close}>Cancel</button>
-            <button class="btn-primary" onClick={handleSave}>Save</button>
+            <button class="btn-primary" data-save onClick={handleSave}>Save</button>
           </div>
         </div>
       </div>

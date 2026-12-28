@@ -1,7 +1,7 @@
 // The board UI end to end under jsdom: real PGlite, the real repo, store and
 // simulator (in-process), the DOM-overlay renderer, and only Go faked.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { openBoardDb, type BoardDb } from '../db/client';
 import { createPersister } from '../db/persist';
 import { loadBoard } from '../db/repo';
@@ -10,8 +10,17 @@ import { functionEvaluator } from '../sim/evaluator';
 import type { CustomComponent } from '../../types';
 import { setCustomComponents } from '../catalog/custom';
 import { createBoardStore, type BoardStore, type ComponentBridge } from '../store';
+import { setAppMode, setSettingsModalOpen, settingsModalOpen } from '../../store';
+import { appKeydown } from '../../lib/appKeys';
+import { Show } from 'solid-js';
 import BoardWorkspace from './BoardWorkspace';
 import { boardKeydown } from './keyboard';
+
+// The app's keys reach Go; nothing here calls it.
+vi.hoisted(() => {
+  (window as unknown as { go: unknown }).go = { main: { App: {} } };
+  (window as unknown as { runtime: unknown }).runtime = {};
+});
 
 let db: BoardDb;
 let store: BoardStore;
@@ -57,6 +66,22 @@ describe('drill-down', () => {
     // Ghosts (the other end of a rolled-up edge) are absent at the top.
     expect(visible().sort()).toEqual(['Customer', 'Email service', 'Payment provider', 'Shop Platform']);
     expect(document.querySelector('[data-renderer="dom-overlay"]')).not.toBeNull();
+  });
+
+  // The second click of a double-click used to land on the level just opened,
+  // picking an arrow there, or opening a box.
+  it('opens once on a double-click, and picks nothing inside', async () => {
+    await openSample();
+    const at = { clientX: 200, clientY: 150 };
+    fireEvent.click(card('Shop Platform'), { ...at, detail: 1 });
+    await waitFor(() => expect(visible()).toContain('EKS cluster'));
+    fireEvent.click(card('EKS cluster'), { ...at, detail: 2 });
+    fireEvent.dblClick(card('EKS cluster'), { ...at, detail: 2 });
+    expect(crumbs().slice(1)).toEqual(['Shop Platform']);
+    expect(store.selection()).toBeNull();
+    // A click of its own, elsewhere, opens as ever.
+    fireEvent.click(card('EKS cluster'), { clientX: 400, clientY: 300, detail: 1 });
+    await waitFor(() => expect(crumbs().slice(1)).toEqual(['Shop Platform', 'EKS cluster']));
   });
 
   const path: { click: string; shows: string; crumbs: string[] }[] = [
@@ -180,6 +205,21 @@ describe('keyboard', () => {
     input.remove();
   });
 
+  // Discovery's dialogs stay mounted behind this tab, where nothing shows them.
+  it('works with a dialog left open behind the Commands tab', async () => {
+    setAppMode('board');
+    onTestFinished(() => {
+      setAppMode('commands');
+      document.getElementById('main')?.remove();
+    });
+    await openSample();
+    fireEvent.click(card('Shop Platform'));
+    await waitFor(() => expect(store.focus()).toBe('shop'));
+    document.body.insertAdjacentHTML('beforeend', '<main id="main"><div class="modal-overlay"></div></main>');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(store.focus()).toBeNull());
+  });
+
   const cases: { name: string; key: KeyboardEventInit; handled: boolean }[] = [
     { name: 'space without a trace', key: { key: ' ' }, handled: false },
     { name: 'arrow without a trace', key: { key: 'ArrowRight' }, handled: false },
@@ -191,6 +231,33 @@ describe('keyboard', () => {
   it.each(cases)('$name → handled=$handled', async ({ key, handled }) => {
     await openSample();
     expect(boardKeydown(store, new KeyboardEvent('keydown', key))).toBe(handled);
+  });
+
+  // The search can be open over the board, its field without the focus.
+  it('leaves the board alone while the search is open over it', async () => {
+    await openSample();
+    store.setMode('edit');
+    fireEvent.click(card('Email service'));
+    document.body.insertAdjacentHTML('beforeend', '<div id="spotlight-overlay"></div>');
+    onTestFinished(() => document.getElementById('spotlight-overlay')?.remove());
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    expect(store.board()?.elements.some((el) => el.name === 'Email service')).toBe(true);
+  });
+
+  // With the app's own keys listening first, as in the app.
+  it('⌘B folds the boards and components away, and back', async () => {
+    setAppMode('board');
+    document.addEventListener('keydown', appKeydown, true);
+    onTestFinished(() => {
+      document.removeEventListener('keydown', appKeydown, true);
+      setAppMode('commands');
+    });
+    await openSample();
+    const view = () => document.querySelector('.board-view')!.classList.contains('collapse-left');
+    fireEvent.keyDown(document, { key: 'b', metaKey: true });
+    expect(view()).toBe(true);
+    fireEvent.keyDown(document, { key: 'b', metaKey: true });
+    expect(view()).toBe(false);
   });
 
   it('Delete removes the selected box in edit mode, and ⌘Z brings it back', async () => {
@@ -433,6 +500,21 @@ describe("the user's own components", () => {
     expect(card('Ledger DB').querySelector('img.glyph')?.getAttribute('src')).toBe(PNG);
   });
 
+  // An emptied latency kept the number it had.
+  it('saves an emptied latency as none', async () => {
+    await openSample();
+    await makeLedger();
+    for (const [typed, stored] of [['20', 20], ['', 0]] as const) {
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Ledger DB' }));
+      fireEvent.input(field('Latency (ms)'), { target: { value: typed } });
+      // What pressing Save does first.
+      fireEvent.blur(field('Latency (ms)'));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(document.querySelector('.component-editor')).toBeNull());
+      expect(list[0].latencyMs).toBe(stored);
+    }
+  });
+
   it('shows every reason Go refused a save, and a refused picture', async () => {
     await openSample();
     fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
@@ -448,6 +530,8 @@ describe("the user's own components", () => {
   });
 
   it('Escape closes the editor without leaving the level behind it', async () => {
+    setAppMode('board');
+    onTestFinished(() => { setAppMode('commands'); });
     await openSample();
     fireEvent.click(card('Shop Platform'));
     await waitFor(() => expect(store.focus()).toBe('shop'));
@@ -456,6 +540,66 @@ describe("the user's own components", () => {
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(document.querySelector('.component-editor')).toBeNull();
     expect(store.focus()).toBe('shop');
+  });
+
+  it('starts on the name, and gives the focus back once closed', async () => {
+    setAppMode('board');
+    await openSample();
+    const add = screen.getByRole('button', { name: '+ New component' });
+    add.focus();
+    fireEvent.click(add);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(field('Name'));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.activeElement).toBe(add);
+  });
+
+  // A behaviour script typed here was lost to one stray Escape.
+  it('asks before Escape drops what was typed into it', async () => {
+    setAppMode('board');
+    await openSample();
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    fireEvent.input(field('Name'), { target: { value: 'Ledger DB' } });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.getByRole('alertdialog', { name: 'Discard changes?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(document.querySelector('.component-editor')).toBeNull();
+    expect(list).toEqual([]);
+    setAppMode('commands');
+  });
+
+  // Each Escape asked about the editor underneath, out of sight, and the
+  // dialog on top stayed.
+  it('lets Escape close an app dialog drawn over the editor', async () => {
+    setAppMode('board');
+    document.addEventListener('keydown', appKeydown);
+    onTestFinished(() => {
+      document.removeEventListener('keydown', appKeydown);
+      setSettingsModalOpen(false);
+      setAppMode('commands');
+    });
+    await openSample();
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    fireEvent.input(field('Name'), { target: { value: 'Ledger DB' } });
+    setSettingsModalOpen(true);
+    // Drawn after the board, as Settings is.
+    render(() => <Show when={settingsModalOpen()}><div class="modal-overlay" /></Show>);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(settingsModalOpen()).toBe(false);
+    expect(screen.queryByRole('alertdialog', { name: 'Discard changes?' })).toBeNull();
+    expect(field('Name').value).toBe('Ledger DB');
+  });
+
+  // The board stays mounted behind the Commands tab, and so do its dialogs.
+  it('leaves the editor alone while another tab hides the board', async () => {
+    setAppMode('board');
+    onTestFinished(() => { setAppMode('commands'); });
+    await openSample();
+    fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
+    fireEvent.input(field('Name'), { target: { value: 'Ledger DB' } });
+    setAppMode('commands');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect((field('Name') as HTMLInputElement).value).toBe('Ledger DB');
   });
 
   it('deleting says which boards use it; the boxes stay, without the picture', async () => {
@@ -483,9 +627,21 @@ describe("the user's own components", () => {
 
     await makeLedger();
     fireEvent.click(within(palette()).getByRole('button', { name: 'Ledger DB' }));
+    // WebKit leaves the focus where it was when a button is clicked, so typing
+    // would go on into the field behind the dialog.
+    setAppMode('board');
+    onTestFinished(() => { setAppMode('commands'); });
+    const behind = field('Name');
+    behind.focus();
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
     const dialog = await screen.findByRole('dialog', { name: /Export with your own components/ });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
     expect(dialog.textContent).toContain('Ledger DB');
+    // One a dialog over this has taken is not for this one.
+    const taken = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    taken.preventDefault();
+    window.dispatchEvent(taken);
+    expect(document.querySelector('.export-warning')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(exported).toBe(1);
 

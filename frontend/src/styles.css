@@ -416,7 +416,8 @@
     #groups-panel.collapsed .groups-label { display: none; }
     #groups-panel.collapsed .group-name { display: none; }
     #groups-panel.collapsed .group-dot { display: none; }
-    #groups-panel.collapsed .group-delete-btn { display: none !important; }
+    #groups-panel.collapsed .group-delete-btn,
+    #groups-panel.collapsed .group-rename-btn { display: none !important; }
     #groups-panel.collapsed .group-avatar { display: flex; }
     #groups-panel.collapsed .group-item {
       padding: 7px 8px;
@@ -538,7 +539,7 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .btn-primary:hover { filter: brightness(1.15); }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.15); }
 
     .btn-cancel {
       background: transparent;
@@ -549,7 +550,8 @@
       font-size: 12px;
       cursor: pointer;
     }
-    .btn-cancel:hover { color: var(--text); }
+    .btn-cancel:hover:not(:disabled) { color: var(--text); }
+    .btn-primary:disabled, .btn-cancel:disabled { opacity: .4; cursor: default; }
 
     .btn-danger {
       background: transparent;
@@ -578,6 +580,10 @@
       font-size: 12px;
       color: var(--muted);
     }
+    /* Too narrow for the question beside its buttons. */
+    #groups-panel .delete-confirm-row { flex-wrap: wrap; padding: 8px 10px; border-top: 1px solid var(--border); }
+    #groups-panel .delete-confirm-label { flex-basis: 100%; }
+    #groups-panel.collapsed .delete-confirm-row { display: none; }
 
     /* ── Groups panel ────────────────────────────────────── */
     #groups-panel {
@@ -647,6 +653,21 @@
     }
     .group-item:hover .group-delete-btn { display: block; }
     .group-delete-btn:hover { color: var(--red, #e05252); }
+    .group-rename-btn {
+      display: none;
+      position: absolute;
+      right: 24px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 11px;
+      padding: 2px 4px;
+      line-height: 1;
+    }
+    .group-item:hover .group-rename-btn { display: block; }
+    .group-rename-btn:hover { color: var(--text); }
+    .group-rename-input { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; padding: 1px 6px; font: inherit; }
     .group-item.active {
       background: var(--card);
       border-left-color: var(--accent);
@@ -851,6 +872,7 @@
       padding: 9px 12px;
       cursor: pointer;
       user-select: none;
+      container-type: inline-size;
     }
 
     .chevron {
@@ -863,10 +885,13 @@
     }
     .cmd-row.expanded .chevron { transform: rotate(90deg); }
 
+    /* The name is what tells one command from another, so it keeps its width
+       and the command preview takes what is left. */
     .cmd-label {
       font-weight: 600;
       font-size: 13px;
-      flex: 1;
+      flex: 0 1 auto;
+      min-width: 0;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -880,7 +905,10 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      flex-shrink: 1;
+      flex: 1 1 0;
+      min-width: 10ch;
+      margin-left: auto;
+      text-align: right;
     }
 
     .line-hint {
@@ -897,6 +925,16 @@
       align-items: center;
       gap: 6px;
       flex-shrink: 0;
+    }
+
+    /* A narrow row drops what only informs, so the name and the buttons —
+       Stop above all — stay on screen. */
+    @container (max-width: 560px) {
+      .cmd-header > .pre-count-badge,
+      .cmd-header > .line-hint { display: none; }
+      .cmd-header > .cmd-snippet { min-width: 0; }
+      /* The live usage badge leaves no room for more than a letter or two. */
+      .cmd-row.running .cmd-snippet { display: none; }
     }
 
     .run-btn, .stop-btn {
@@ -991,8 +1029,15 @@
     }
     .exit-ok  { background: #3fb95022; color: var(--green); border: 1px solid var(--green); }
     .exit-err { background: #f8514922; color: var(--red);   border: 1px solid var(--red); }
+    .exit-stopped { background: #8b949e22; color: var(--muted); border: 1px solid var(--muted); }
 
-    .clear-btn {
+    /* On the right whether or not there is an exit badge to the left. */
+    .terminal-actions {
+      margin-left: auto;
+      display: flex;
+      gap: 4px;
+    }
+    .terminal-actions button {
       font-size: 11px;
       color: var(--muted);
       background: transparent;
@@ -1001,7 +1046,7 @@
       padding: 2px 6px;
       border-radius: 3px;
     }
-    .clear-btn:hover { color: var(--text); background: var(--card); }
+    .terminal-actions button:hover { color: var(--text); background: var(--card); }
 
     /* ── Maximized (focus) terminal ──────────────────────────
        The row keeps its place in the DOM and is lifted over the app, so
@@ -1059,7 +1104,9 @@
       line-height: 1.55;
       color: #c9d1d9;
       padding: 8px 12px;
-      max-height: 300px;
+      /* Shorter in a small window, so that with its row it fits the list
+         (--list-height is measured, see lib/listHeight.ts). */
+      max-height: max(120px, min(300px, calc(var(--list-height, 420px) - 120px)));
       overflow-y: auto;
       white-space: pre-wrap;
       word-break: break-all;
@@ -1171,6 +1218,16 @@
       z-index: 100;
     }
 
+    /* The app's own messages, above the dialogs and the search. */
+    .notice-overlay { z-index: 300; }
+    .modal-box.notice-box { width: 420px; }
+    .notice-text {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+
     .modal-box {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -1192,6 +1249,8 @@
       margin-bottom: 2px;
     }
 
+    /* A dialog that takes the focus itself, not one of its controls. */
+    .modal-box:focus { outline: none; }
     .modal-box input {
       background: var(--card);
       border: 1px solid var(--border);
@@ -1202,6 +1261,22 @@
       width: 100%;
     }
     .modal-box input:focus { outline: none; border-color: var(--accent); }
+    /* A shell command: looks like the inputs, and grows with its lines. */
+    .modal-box textarea.shell-lines {
+      width: 100%;
+      box-sizing: border-box;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      padding: 6px 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      resize: none;
+      max-height: 30vh;
+      flex-shrink: 0;
+    }
+    .modal-box textarea.shell-lines:focus { outline: none; border-color: var(--accent); }
     .modal-box input.input-error,
     #new-project-form input.input-error,
     #add-group-form input.input-error { border-color: #e05252; box-shadow: 0 0 0 2px rgba(224,82,82,0.25); }
@@ -1219,9 +1294,10 @@
       max-height: 100vh;
       border-radius: 0;
     }
+    /* No min-height: 0 here. It let the section shrink to nothing in a short
+       window while the textarea kept its 150px and drew over the hooks. */
     .edit-command-box .description-section {
       flex: 1;
-      min-height: 0;
     }
     .edit-command-box .description-input {
       flex: 1;
@@ -1287,11 +1363,7 @@
       align-items: center;
     }
 
-    .pre-hook-row input {
-      flex: 1;
-      font-family: var(--mono);
-      font-size: 12px;
-    }
+    .pre-hook-row textarea.shell-lines { flex: 1; min-width: 0; }
 
     .pre-hook-del-btn {
       background: transparent;
@@ -1323,11 +1395,7 @@
       gap: 6px;
       align-items: center;
     }
-    .post-hook-row .post-hook-input {
-      flex: 1;
-      font-family: var(--mono);
-      font-size: 12px;
-    }
+    .post-hook-row textarea.shell-lines { flex: 1; min-width: 0; }
     .post-hook-timeout {
       width: 58px !important;
       text-align: center;
@@ -1676,7 +1744,8 @@
       flex-wrap: wrap;
     }
 
-    #add-cmd-form input {
+    #add-cmd-form input,
+    #add-cmd-form textarea {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
@@ -1684,11 +1753,12 @@
       padding: 6px 10px;
       font-size: 13px;
     }
-    #add-cmd-form input:focus { outline: none; border-color: var(--accent); }
+    #add-cmd-form input:focus,
+    #add-cmd-form textarea:focus { outline: none; border-color: var(--accent); }
 
     #add-cmd-label   { width: 140px; }
     #add-cmd-group   { width: 110px; }
-    #add-cmd-command { flex: 1; min-width: 200px; font-family: var(--mono); font-size: 12px; }
+    #add-cmd-command { flex: 1; min-width: 200px; max-height: 30vh; resize: none; font-family: var(--mono); font-size: 12px; }
 
     .add-cmd-dir-row {
       width: 100%;
@@ -1739,11 +1809,20 @@
     }
     #add-cmd-submit:hover { filter: brightness(1.15); }
 
+    .commands-empty {
+      margin: auto;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
     #no-project {
       display: flex;
       flex: 1;
       align-items: center;
       justify-content: center;
+      padding: 24px;
+      text-align: center;
       color: var(--muted);
       font-size: 14px;
     }
@@ -1754,12 +1833,13 @@
     ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 
     /* ── Shortcuts section ───────────────────────────────── */
-    #shortcuts-section { border-bottom: 1px solid var(--border); padding: 8px 20px 10px; flex-shrink: 0; }
+    /* Capped, or a few shortcuts push the commands and the add form out of the window. */
+    #shortcuts-section { border-bottom: 1px solid var(--border); padding: 8px 20px 10px; flex-shrink: 0; max-height: 40%; display: flex; flex-direction: column; }
     .shortcuts-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
     .shortcuts-title { font-size: 10px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
     #add-shortcut-btn { background: transparent; border: 1px dashed var(--border); color: var(--muted); border-radius: var(--radius); padding: 3px 9px; cursor: pointer; font-size: 11px; }
     #add-shortcut-btn:hover { border-color: var(--accent); color: var(--accent); }
-    #shortcuts-list { display: flex; flex-direction: column; gap: 6px; }
+    #shortcuts-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; }
 
     /* Shortcut card */
     .shortcut-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 8px 12px; }
@@ -1767,18 +1847,22 @@
     .shortcut-card.sc-ok      { border-color: var(--green); }
     .shortcut-card.sc-failed  { border-color: var(--red); }
     .shortcut-row { display: flex; align-items: center; gap: 10px; }
-    .sc-name { font-weight: 600; font-size: 13px; flex-shrink: 0; min-width: 80px; }
+    .sc-name { font-weight: 600; font-size: 13px; flex: 0 1 auto; min-width: 80px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sc-steps { display: flex; align-items: center; gap: 4px; flex: 1; flex-wrap: wrap; overflow: hidden; }
-    .sc-step { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; transition: background .15s, border-color .15s, color .15s; }
+    .sc-step { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; transition: background .15s, border-color .15s, color .15s; }
     .sc-step-running { border-color: var(--accent); color: var(--accent); background: #58a6ff18; }
     .sc-step-ok      { border-color: var(--green);  color: var(--green);  background: #3fb95018; }
     .sc-step-failed  { border-color: var(--red);    color: var(--red);    background: #f8514918; }
     .sc-step-skipped { opacity: .4; }
     .sc-arrow { font-size: 10px; color: var(--muted); flex-shrink: 0; }
     .sc-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .shortcut-row .delete-confirm-row { flex: 1; min-width: 0; }
+    .shortcut-row .delete-confirm-label { text-align: right; }
+    .sc-stop-btn { background: var(--red); color: #fff; border: none; border-radius: 4px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .sc-stop-btn:hover { filter: brightness(1.15); }
     .sc-run-btn { background: var(--green); color: #fff; border: none; border-radius: 4px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .sc-run-btn:hover { filter: brightness(1.15); }
-    .sc-run-btn:disabled { opacity: .4; cursor: not-allowed; filter: none; }
+    .sc-run-btn:hover:not(:disabled) { filter: brightness(1.15); }
+    .sc-run-btn:disabled { opacity: .4; cursor: default; }
     .sc-edit-btn, .sc-delete-btn { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; padding: 4px 7px; font-size: 12px; cursor: pointer; }
     .sc-edit-btn:hover  { border-color: var(--accent); color: var(--accent); }
     .sc-delete-btn:hover { border-color: var(--red); color: var(--red); }
@@ -1792,10 +1876,10 @@
     .sc-cmd-checkbox-row.sc-dragging { opacity: 0.4; }
     .sc-drag-handle { color: var(--muted); cursor: grab; font-size: 15px; padding: 0 2px; flex-shrink: 0; user-select: none; line-height: 1; }
     .sc-drag-handle:active { cursor: grabbing; }
-    .sc-cmd-cb-label-wrap { display: flex; align-items: center; gap: 6px; cursor: pointer; flex-shrink: 0; }
+    .sc-cmd-cb-label-wrap { display: flex; align-items: center; gap: 6px; cursor: pointer; flex: 0 1 auto; min-width: 0; }
     .sc-cmd-cb-label-wrap input[type="checkbox"] { width: auto; cursor: pointer; }
-    .sc-cmd-cb-label { font-size: 13px; font-weight: 500; min-width: 80px; }
-    .sc-cmd-cb-snippet { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sc-cmd-cb-label { font-size: 13px; font-weight: 500; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sc-cmd-cb-snippet { flex: 1 1 0; min-width: 8ch; font-family: var(--mono); font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     /* ── Status bar ──────────────────────────────────────── */
     #status-bar {
@@ -1922,7 +2006,8 @@
       to   { opacity: 1; }
     }
 
-    #spotlight-panel {
+    #spotlight-panel,
+    .find-panel {
       width: 620px;
       max-width: 88vw;
       max-height: 66vh;
@@ -1957,7 +2042,8 @@
       line-height: 1;
     }
 
-    #spotlight-input {
+    #spotlight-input,
+    .find-input {
       flex: 1;
       min-width: 0;
       background: transparent;
@@ -1967,7 +2053,21 @@
       font-size: 19px;
       font-weight: 400;
     }
-    #spotlight-input::placeholder { color: var(--muted); }
+    #spotlight-input::placeholder,
+    .find-input::placeholder { color: var(--muted); }
+
+    /* Finding a component on the board: the search's look, in a dialog. */
+    .find-overlay { align-items: flex-start; padding-top: 14vh; }
+    .find-path {
+      flex-shrink: 1;
+      max-width: 45%;
+      font-size: 10px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .spotlight-row.selected .find-path { color: rgba(255, 255, 255, 0.75); }
 
     .spotlight-count {
       font-family: var(--mono);
@@ -2251,8 +2351,7 @@
     .env-list-item {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 4px;
+      gap: 6px;
       background: transparent;
       border: none;
       color: var(--text);
@@ -2266,6 +2365,9 @@
     .env-list-item.selected { background: var(--card); color: var(--accent); }
 
     .env-list-name {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -2409,6 +2511,23 @@
       font-size: 11px;
     }
 
+    /* A value of several lines: looks like the input, and grows to a few. */
+    .modal-box textarea.env-var-value {
+      box-sizing: border-box;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      padding: 6px 10px;
+      font-size: 13px;
+      line-height: 1.4;
+      resize: none;
+      max-height: 100px;
+    }
+    .modal-box textarea.env-var-value:focus { outline: none; border-color: var(--accent); }
+    /* A text box has no password type, so a hidden secret is masked this way. */
+    .env-var-value.masked { -webkit-text-security: disc; }
+
     .env-var-btn {
       background: var(--card);
       border: 1px solid var(--border);
@@ -2435,7 +2554,8 @@
     }
     .env-var-add:hover { border-color: var(--accent); color: var(--accent); }
 
-    .env-modal-error {
+    .env-modal-error,
+    .modal-error {
       font-size: 11px;
       color: var(--red);
       background: rgba(248,81,73,0.1);
@@ -2445,10 +2565,17 @@
     }
 
     /* ── Dashboard ───────────────────────────────────────── */
+    /* The app tabs float in the top band, so what scrolls starts below it
+       instead of passing behind them. The heading gives up the band it had. */
     #main.dashboard {
+      margin-top: 32px;
       overflow-y: auto;
       padding: 0 20px 28px;
       gap: 14px;
+    }
+    #main.dashboard #dashboard-header {
+      min-height: 36px;
+      padding-top: 0;
     }
 
     #dashboard-header {
@@ -2676,6 +2803,11 @@
       gap: 3px;
       width: 27px;
       flex-shrink: 0;
+      /* They stay in view while the weeks scroll under them. */
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background: var(--surface);
     }
     .heat-weekday {
       display: flex;
@@ -2800,6 +2932,12 @@
     }
     .settings-row-control select:focus { outline: none; border-color: var(--accent); }
     .settings-unit { font-size: 11px; color: var(--muted); }
+    /* Unstyled, a button is the system's white one in the middle of the dialog. */
+    .settings-row-control button:not([class]) {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      border-radius: var(--radius); padding: 4px 10px; font-size: 12px; cursor: pointer;
+    }
+    .settings-row-control button:not([class]):hover { border-color: var(--muted); }
 
     /* The chosen folder can be long, so it gets a bounded box that truncates
        from the left — the leaf folder is the part that identifies it. */
@@ -2838,6 +2976,10 @@
       padding: 3px 8px;
       font-size: 11px;
       color: var(--muted);
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      cursor: pointer;
     }
     .settings-clip-clear:hover { color: var(--red); }
 
@@ -4610,6 +4752,13 @@
       overflow-wrap: anywhere;
     }
 
+    .scan-hit-same {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+      overflow-wrap: anywhere;
+    }
+
     .scan-badge {
       font-size: 9px;
       text-transform: uppercase;
@@ -4675,6 +4824,13 @@
     }
     /* Hooks run automatically around a command the user did press Run on, so
        they are labelled rather than folded into a count. */
+    .scan-cmd-dir {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    .scan-cmd-dir.outside { color: var(--yellow); }
     .scan-cmd-text.hook { opacity: .85; font-style: italic; }
     .scan-hook-tag {
       font-style: normal;

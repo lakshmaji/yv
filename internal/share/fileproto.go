@@ -48,7 +48,7 @@ const FileProto = "/yv/files/1.0.0"
 // makes an .apk or a .zip cost the same as text, and what keeps memory at one
 // copyBufSize buffer regardless of how large the file is.
 func (n *Node) SendFiles(ctx context.Context, peerID string, offer models.ShareOffer, files []FileSource) error {
-	h := n.host
+	h := n.hostRef()
 	if h == nil {
 		return errors.New("discovery is not running")
 	}
@@ -181,6 +181,9 @@ func (n *Node) handleFiles(s network.Stream) {
 	if n.onFiles == nil {
 		return
 	}
+
+	release := n.conns.Hold(in.remote)
+	defer func() { release(time.Now()) }()
 
 	report := n.progressReporter(in.offer.TransferID, "receive", in.offer.TotalBytes)
 	body := &touchReader{r: in.body, touch: func() {

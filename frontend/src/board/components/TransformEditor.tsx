@@ -4,8 +4,9 @@
 import { Index, Show } from 'solid-js';
 import type { OpName, Transform, TransformOp } from '../../types';
 import { newId } from '../model/ids';
+import { MAX_FIELD, MAX_OPS, MAX_SCRIPT, MAX_TRANSFORMS } from '../model/limits';
 import { scopeKey, type Scope } from '../model/scope';
-import { OP_NAMES } from '../transform/names';
+import { BOX_OPS, OP_NAMES } from '../transform/names';
 import { transformsAt } from '../transform/resolve';
 import { useBoard } from './context';
 import JsonField from './JsonField';
@@ -30,6 +31,10 @@ export const OP_EXAMPLES: Record<OpName, Record<string, unknown> | undefined> = 
   log: { message: 'hello' },
 };
 
+/** An op with its own copy of the example: JsonField tells ops apart by their arguments. */
+const exampleOp = (op: OpName): TransformOp =>
+  (OP_EXAMPLES[op] ? { op, args: structuredClone(OP_EXAMPLES[op]) } : { op });
+
 export default function TransformEditor(p: { scope: Scope; title?: string }) {
   const s = useBoard();
   const list = () => (s.board() ? transformsAt(s.board()!, p.scope) : []);
@@ -39,6 +44,7 @@ export default function TransformEditor(p: { scope: Scope; title?: string }) {
       title={p.title}
       dataScope={scopeKey(p.scope)}
       coalescePrefix={`tf:${scopeKey(p.scope)}`}
+      onRelation={p.scope.kind === 'relation'}
       newId={() => newId('transform', s.board() ? s.transformIds(s.board()!) : undefined)}
       onChange={(next, coalesce) => s.edit({ type: 'setTransforms', scope: p.scope, transforms: next }, coalesce)}
     />
@@ -57,6 +63,7 @@ export function TransformList(p: {
   title?: string;
   dataScope?: string;
   coalescePrefix?: string;
+  onRelation?: boolean;
 }) {
   const list = () => p.list;
   const key = (id: string, field: string) => `${p.coalescePrefix ?? 'tf'}:${id}:${field}`;
@@ -67,7 +74,7 @@ export function TransformList(p: {
   const updateOps = (i: number, ops: TransformOp[]) => update(i, { ops: ops.length ? ops : undefined });
 
   const add = () => {
-    save([...list(), { id: p.newId(), name: 'new transform', ops: [{ op: 'setHeader', args: OP_EXAMPLES.setHeader }] }]);
+    save([...list(), { id: p.newId(), name: 'new transform', ops: [exampleOp('setHeader')] }]);
   };
   const move = (i: number, d: -1 | 1) => {
     const next = [...list()];
@@ -81,7 +88,7 @@ export function TransformList(p: {
     <section class="transforms" data-scope={p.dataScope}>
       <header class="panel-subhead">
         <span>{p.title ?? 'Transforms'}</span>
-        <button class="text-btn" onClick={add}>+ Add</button>
+        <button class="text-btn" onClick={add} disabled={list().length >= MAX_TRANSFORMS}>+ Add</button>
       </header>
       <Show when={list().length === 0}>
         <p class="muted small">None. A transform changes the packet as it passes here.</p>
@@ -99,6 +106,7 @@ export function TransformList(p: {
               <input
                 class="transform-name"
                 value={t().name ?? ''}
+                maxLength={MAX_FIELD}
                 placeholder={t().id}
                 onInput={(e) => update(i, { name: e.currentTarget.value || undefined }, key(t().id, 'name'))}
               />
@@ -111,6 +119,7 @@ export function TransformList(p: {
               <input
                 class="mono"
                 value={t().when ?? ''}
+                maxLength={MAX_FIELD}
                 placeholder="always"
                 onInput={(e) => update(i, { when: e.currentTarget.value || undefined }, key(t().id, 'when'))}
               />
@@ -121,13 +130,15 @@ export function TransformList(p: {
                   <select
                     value={op().op}
                     onChange={(e) => {
-                      const name = e.currentTarget.value as OpName;
                       const ops = [...(t().ops ?? [])];
-                      ops[oi] = OP_EXAMPLES[name] ? { op: name, args: OP_EXAMPLES[name] } : { op: name };
+                      ops[oi] = exampleOp(e.currentTarget.value as OpName);
                       updateOps(i, ops);
                     }}
                   >
-                    {OP_NAMES.map((n) => <option value={n}>{n}</option>)}
+                    {OP_NAMES.map((n) => {
+                      const off = p.onRelation && BOX_OPS.has(n);
+                      return <option value={n} disabled={off}>{off ? `${n} (on a box)` : n}</option>;
+                    })}
                   </select>
                   <button
                     class="icon-btn danger"
@@ -149,7 +160,14 @@ export function TransformList(p: {
                 </div>
               )}
             </Index>
-            <button class="text-btn" onClick={() => updateOps(i, [...(t().ops ?? []), { op: 'log', args: OP_EXAMPLES.log }])}>
+            <Show when={!t().ops?.length && !t().script}>
+              <p class="muted small transform-empty">Add an op or a script: a board file cannot hold an empty transform.</p>
+            </Show>
+            <button
+              class="text-btn"
+              disabled={(t().ops?.length ?? 0) >= MAX_OPS}
+              onClick={() => updateOps(i, [...(t().ops ?? []), exampleOp('log')])}
+            >
               + op
             </button>
             <details class="script" open={!!t().script}>
@@ -158,6 +176,7 @@ export function TransformList(p: {
                 class="mono"
                 rows={5}
                 spellcheck={false}
+                maxLength={MAX_SCRIPT}
                 placeholder={'// (packet, ctx) => packet\npacket.headers["x-custom"] = "1";\nreturn packet;'}
                 value={t().script ?? ''}
                 onInput={(e) => update(i, { script: e.currentTarget.value || undefined }, key(t().id, 'script'))}

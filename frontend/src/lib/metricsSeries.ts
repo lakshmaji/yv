@@ -3,6 +3,7 @@
 
 import type {
   FrequencyResult,
+  MetricGroupBy,
   MetricKind,
   MetricsPoint,
   MetricsResult,
@@ -13,6 +14,29 @@ import { MAX_SERIES } from './chartTheme';
 /** Label used for the summed tail when there are more series than hues. */
 export const OTHER_LABEL = 'Other';
 const OTHER_KEY = '__other__';
+
+/**
+ * Names series for the legend. Go groups projects by id, so those take the
+ * project's name; commands of one name from different projects take their
+ * project's after it.
+ */
+export function nameSeries<S extends { key: string; label: string; project?: string }>(
+  series: S[],
+  groupBy: MetricGroupBy,
+  projectNames: ReadonlyMap<string, string>,
+): S[] {
+  // A project that has been deleted keeps the id Go knows it by.
+  if (groupBy === 'project') return series.map((s) => ({ ...s, label: projectNames.get(s.key) ?? s.label }));
+  if (groupBy !== 'command') return series;
+
+  const uses = new Map<string, number>();
+  for (const s of series) uses.set(s.label, (uses.get(s.label) ?? 0) + 1);
+  return series.map((s) =>
+    s.project && (uses.get(s.label) ?? 0) > 1
+      ? { ...s, label: `${s.label} · ${projectNames.get(s.project) ?? 'removed project'}` }
+      : s,
+  );
+}
 
 /** Reads the value a given metric cares about out of a point. */
 export function pointValue(pt: MetricsPoint, metric: MetricKind): number {
@@ -71,6 +95,12 @@ function sumSeries(series: MetricsSeries[], key: string, label: string): Metrics
   }
 
   const points = [...byT.values()].sort((a, b) => a.t - b.t);
+  // As in Go: the series may not peak together, so their peaks are not added,
+  // but the total peaked at no less than what they averaged together.
+  for (const p of points) {
+    p.rssPeak = Math.max(p.rssPeak, p.rssAvg);
+    p.cpuPeak = Math.max(p.cpuPeak, p.cpuAvg);
+  }
   return {
     key,
     label,

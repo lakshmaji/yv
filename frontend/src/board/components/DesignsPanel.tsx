@@ -6,6 +6,7 @@ import type { Design } from '../design/doc';
 import { designDataUrl } from '../design/svg';
 import { useBoard } from './context';
 import DesignEditor from './DesignEditor';
+import { DeleteDialog } from './ProjectDialogs';
 
 // Module-level, like the palette's groups: folding it away survives switching boards.
 const [open, setOpen] = createSignal(true);
@@ -45,24 +46,18 @@ export default function DesignsPanel() {
 
       <Show when={deleting()} keyed>
         {(d) => (
-          <div class="modal-overlay" onClick={(e) => e.target === e.currentTarget && setDeleting(null)}>
-            <div class="modal-box" role="dialog" aria-label={`Delete ${d.name}`}>
-              <div class="modal-title">Delete “{d.name}”?</div>
-              <Show when={s.designUsers(d.id).length} fallback={<p class="small">No component uses it.</p>}>
-                <p class="small">These components use it and will show their badge instead:</p>
-                <ul class="small">
-                  <For each={s.designUsers(d.id)}>{(c) => <li>{c.label}</li>}</For>
-                </ul>
-              </Show>
-              <div class="modal-footer">
-                <button class="btn-cancel" onClick={() => setDeleting(null)}>Keep it</button>
-                <button class="btn-danger" onClick={async () => {
-                  await s.deleteDesign(d.id);
-                  setDeleting(null);
-                }}>Delete</button>
-              </div>
-            </div>
-          </div>
+          <DeleteDialog
+            name={d.name}
+            onConfirm={() => void s.deleteDesign(d.id).then(() => setDeleting(null))}
+            onCancel={() => setDeleting(null)}
+          >
+            <Show when={s.designUsers(d.id).length} fallback={<p class="small">No component uses it.</p>}>
+              <p class="small">These components use it and will show their badge instead:</p>
+              <ul class="small">
+                <For each={s.designUsers(d.id)}>{(c) => <li>{c.label}</li>}</For>
+              </ul>
+            </Show>
+          </DeleteDialog>
         )}
       </Show>
 

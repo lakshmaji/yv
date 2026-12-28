@@ -258,6 +258,38 @@ func TestScanBounds(t *testing.T) {
 	})
 }
 
+// A code folder is often a link to another disk, and WalkDir does not follow a
+// linked root: the scan found nothing and gave no reason.
+func TestScanWalksALinkedScanFolder(t *testing.T) {
+	tests := []struct {
+		name string
+		link string
+	}{
+		{name: "a linked folder", link: "code"},
+		{name: "a linked dot folder", link: ".code"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateHome(t)
+			target := writeTree(t, map[string]string{"app/yv.yaml": cfg("app")})
+			link := filepath.Join(t.TempDir(), tc.link)
+			if err := os.Symlink(target, link); err != nil {
+				t.Fatal(err)
+			}
+
+			res := NewStore().ScanForConfigs(context.Background(), link)
+
+			if res.Truncated != "" || len(res.Hits) != 1 {
+				t.Fatalf("ScanForConfigs(%q) = %d hits, truncated %q, want one hit", link, len(res.Hits), res.Truncated)
+			}
+			// Under the folder the user chose, not under what it points to.
+			if got, want := res.Hits[0].Path, filepath.Join(link, "app", "yv.yaml"); got != want {
+				t.Errorf("ScanForConfigs(%q) found %q, want %q", link, got, want)
+			}
+		})
+	}
+}
+
 // An unreadable directory must cost only itself, never the rest of the scan.
 func TestScanSurvivesAnUnreadableDirectory(t *testing.T) {
 	root := writeTree(t, map[string]string{
@@ -314,6 +346,26 @@ func TestValidateScanned(t *testing.T) {
 			name:    "duplicate command ids",
 			yaml:    "id: p\ncommands:\n  - id: c1\n    command: make\n  - id: c1\n    command: test\n",
 			wantErr: "duplicate command id",
+		},
+		{
+			name:    "a command that reads in another order than it runs",
+			yaml:    "id: p\ncommands:\n  - id: c1\n    command: \"echo ok \\u202E rm -rf ~\"\n",
+			wantErr: `command "c1" holds a direction override`,
+		},
+		{
+			name:    "duplicate shortcut ids",
+			yaml:    "id: p\ncommands:\n  - id: c1\n    command: make\nshortcuts:\n  - id: s\n    name: A\n    commandIds: [c1]\n  - id: s\n    name: B\n    commandIds: [c1]\n",
+			wantErr: `duplicate shortcut id "s"`,
+		},
+		{
+			name:    "a shortcut with no id",
+			yaml:    "id: p\ncommands:\n  - id: c1\n    command: make\nshortcuts:\n  - name: Verify\n    commandIds: [c1]\n",
+			wantErr: `shortcut "Verify" has no id`,
+		},
+		{
+			name:    "a shortcut with no name",
+			yaml:    "id: p\ncommands:\n  - id: c1\n    command: make\nshortcuts:\n  - id: s\n    commandIds: [c1]\n",
+			wantErr: `shortcut "s" has no name`,
 		},
 		{
 			name:    "no usable commands",
@@ -420,12 +472,46 @@ func TestValidateScannedBounds(t *testing.T) {
 			t.Error("expected a rejection")
 		}
 	})
-	t.Run("label too long", func(t *testing.T) {
-		p := models.Project{ID: "p", Commands: []models.CommandConfig{
-			{ID: "c1", Command: "make", Label: strings.Repeat("x", maxLabelLen+1)},
-		}}
-		if _, err := validateScanned(&p, "/tmp"); err == nil {
-			t.Error("expected a rejection")
+	t.Run("label bounds", func(t *testing.T) {
+		tests := []struct {
+			name    string
+			label   string
+			wantErr bool
+		}{
+			{name: "at the limit", label: strings.Repeat("x", maxLabelLen)},
+			{name: "over the limit", label: strings.Repeat("x", maxLabelLen+1), wantErr: true},
+			// Three bytes each, and the doc promises 200 characters.
+			{name: "at the limit in multi-byte characters", label: strings.Repeat("界", maxLabelLen)},
+			{name: "over the limit in multi-byte characters", label: strings.Repeat("界", maxLabelLen+1), wantErr: true},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				p := models.Project{ID: "p", Commands: []models.CommandConfig{{ID: "c1", Command: "make", Label: tc.label}}}
+				_, err := validateScanned(&p, "/tmp")
+				if gotErr := err != nil; gotErr != tc.wantErr {
+					t.Errorf("err = %v, want error presence = %v", err, tc.wantErr)
+				}
+			})
+		}
+	})
+	// The spec promises hex: anything else would go into a style attribute.
+	t.Run("label colours", func(t *testing.T) {
+		tests := []struct {
+			name, color string
+			wantErr     bool
+		}{
+			{name: "hex, trimmed", color: " #1f6feb "},
+			{name: "a url", color: "url(https://example.com/x.png)", wantErr: true},
+			{name: "a named colour", color: "red", wantErr: true},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				p := models.Project{ID: "p", LabelBgColor: tc.color, Commands: []models.CommandConfig{{ID: "c1", Command: "make"}}}
+				_, err := validateScanned(&p, "/tmp")
+				if tc.wantErr != (err != nil) {
+					t.Errorf("err = %v, want error %v", err, tc.wantErr)
+				}
+			})
 		}
 	})
 	t.Run("description bounds", func(t *testing.T) {
@@ -489,6 +575,15 @@ func TestValidateScannedBounds(t *testing.T) {
 			})
 		}
 	})
+	t.Run("too many shortcuts", func(t *testing.T) {
+		p := build(1)
+		for i := 0; i <= maxShortcutsPerProject; i++ {
+			p.Shortcuts = append(p.Shortcuts, models.Shortcut{ID: fmt.Sprintf("s%d", i), Name: "n"})
+		}
+		if _, err := validateScanned(&p, "/tmp"); err == nil {
+			t.Error("expected a rejection")
+		}
+	})
 	t.Run("too many groups", func(t *testing.T) {
 		p := build(1)
 		for i := 0; i <= maxGroupsPerProject; i++ {
@@ -522,6 +617,33 @@ func TestScanListsUnparseableFilesWithTheirReason(t *testing.T) {
 	}
 	if errs != 2 {
 		t.Errorf("got %d error rows, want 2", errs)
+	}
+}
+
+// The reason is the author's only clue to what to fix.
+func TestScanSaysWhyAFileIsBroken(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string // in the reason
+	}{
+		{name: "a syntax error names its line", yaml: "id: p\ncommands: [\n", want: "line 2"},
+		{name: "no id", yaml: "commands:\n  - id: c1\n    command: make\n", want: "no id"},
+		{name: "a wrong type names the key", yaml: "id: p\ncommands: make\n", want: "commands"},
+		{name: "a wrong type in a list", yaml: "- id: p\n  groups: G\n", want: "groups"},
+		{name: "nothing but a comment", yaml: "# soon\n", want: "no project found"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateHome(t)
+			root := writeTree(t, map[string]string{"yv.yaml": tc.yaml})
+
+			res := NewStore().ScanForConfigs(context.Background(), root)
+
+			if len(res.Hits) != 1 || !strings.Contains(res.Hits[0].Error, tc.want) {
+				t.Errorf("ScanForConfigs of %q = %+v, want one hit whose reason holds %q", tc.yaml, res.Hits, tc.want)
+			}
+		})
 	}
 }
 

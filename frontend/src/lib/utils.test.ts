@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { escHtml, lineClass, formatBytes, shortenPath } from './utils';
+import { lineClass, formatBytes, shortenPath, countOf, folderName } from './utils';
 
 // formatBytes became load-bearing with the dashboard (chart tooltips, axis
 // ticks, stat tiles), so it is pinned here.
@@ -25,21 +25,6 @@ describe('formatBytes', () => {
   });
 });
 
-describe('escHtml', () => {
-  const cases: [string, string, string][] = [
-    ['plain text passes through', 'hello', 'hello'],
-    ['ampersand', 'a & b', 'a &amp; b'],
-    ['angle brackets', '<script>', '&lt;script&gt;'],
-    ['double quotes', 'say "hi"', 'say &quot;hi&quot;'],
-    ['escapes the ampersand first', '&lt;', '&amp;lt;'],
-    ['empty string', '', ''],
-  ];
-
-  it.each(cases)('%s', (_name, input, expected) => {
-    expect(escHtml(input)).toBe(expected);
-  });
-});
-
 describe('lineClass', () => {
   const cases: [string, string, string][] = [
     ['pre-hook marker', '[PRE] 1/2: nvm use', 'term-line line-pre'],
@@ -49,6 +34,11 @@ describe('lineClass', () => {
     ['warning keyword', 'WARNING: deprecated api', 'term-line line-warn'],
     ['stack frame', '    at Object.foo (bar.js:1)', 'term-line line-stack'],
     ['ordinary output', 'Build succeeded', 'term-line'],
+    ['a clean cargo run', 'test result: ok. 3 passed; 0 failed; 0 ignored', 'term-line'],
+    ['a clean dotnet run', 'Passed!  - Failed:     0, Passed:    12, Skipped: 0', 'term-line'],
+    ['ten failed', 'test result: FAILED. 0 passed; 10 failed', 'term-line line-error'],
+    ['an error beside a count of none', 'error: 0 failed to link', 'term-line line-error'],
+    ['a fraction failed', 'Failed: 0.5% of requests', 'term-line line-error'],
   ];
 
   it.each(cases)('%s', (_name, input, expected) => {
@@ -83,5 +73,27 @@ describe('shortenPath', () => {
   // reordering, so the result never gains a trailing slash it did not have.
   it('never moves the leading separator to the end', () => {
     expect(shortenPath('/Users/me/code/app/yv.yaml')).not.toMatch(/\/$/);
+  });
+});
+
+describe('folderName', () => {
+  it.each([
+    { path: '/Users/me/code/payments-api', want: 'payments-api' },
+    { path: '/Users/me/code/web/', want: 'web' },
+    { path: 'C:\\code\\app', want: 'app' },
+    { path: 'C:\\', want: '' },
+    { path: '/', want: '' },
+  ])('$path is "$want"', ({ path, want }) => {
+    expect(folderName(path)).toBe(want);
+  });
+});
+
+describe('countOf', () => {
+  it.each<{ n: number; want: string }>([
+    { n: 0, want: '0 commands' },
+    { n: 1, want: '1 command' },
+    { n: 3, want: '3 commands' },
+  ])('$want', ({ n, want }) => {
+    expect(countOf(n, 'command')).toBe(want);
   });
 });

@@ -1,10 +1,12 @@
 // The board's panels around one store. Takes the store as a prop, so tests
 // mount it with a store of their own and no Go behind it.
-import { onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { offerFind } from '../../lib/viewFind';
 import type { BoardStore } from '../store';
 import BoardCanvas from './BoardCanvas';
 import Breadcrumbs from './Breadcrumbs';
 import { BoardContext } from './context';
+import FindBox from './FindBox';
 import Inspector from './Inspector';
 import { boardKeydown } from './keyboard';
 import Notice from './Notice';
@@ -62,10 +64,19 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
   // With no board open the projects are the way in, so they stay.
   const hideLeft = () => !!s.board() && panels.collapsed('left');
   const onKey = (e: KeyboardEvent) => {
-    if (p.active() && boardKeydown(s, e)) e.preventDefault();
+    if (p.active() && boardKeydown(s, e, panels)) e.preventDefault();
   };
   onMount(() => document.addEventListener('keydown', onKey));
   onCleanup(() => document.removeEventListener('keydown', onKey));
+  // ⌘F finds a component while the board in front is open.
+  const [finding, setFinding] = createSignal(false);
+  onCleanup(offerFind(() => {
+    if (!p.active() || !s.board()) return false;
+    setFinding(true);
+    return true;
+  }));
+  // Hidden with the board it would lose the focus, and be back without it.
+  createEffect(() => { if (!p.active()) setFinding(false); });
 
   return (
     <BoardContext.Provider value={s}>
@@ -91,7 +102,7 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
               <PanelToggle panels={panels} side="bottom" />
               <PanelToggle panels={panels} side="right" />
             </span>
-            <Toolbar />
+            <Toolbar onFind={() => setFinding(true)} />
           </Show>
         </header>
         <div class="board-side" hidden={hideLeft()}>
@@ -120,6 +131,9 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
         </Show>
         <Show when={s.board() && !panels.collapsed('right')}>
           <PanelResizer side="right" sizes={sizes} label="Resize the inspector" measure={drawnWidth('.inspector')} />
+        </Show>
+        <Show when={finding() && s.board()}>
+          <FindBox onClose={() => setFinding(false)} />
         </Show>
       </div>
     </BoardContext.Provider>

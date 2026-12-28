@@ -79,8 +79,8 @@ func TestWriteFileRefuses(t *testing.T) {
 		{"an invalid board", func(b *models.Board) { b.Version = 0 }, "board is not valid"},
 		{"a file too large to import", func(b *models.Board) {
 			// Valid element by element, but over MaxFileBytes together.
-			script := strings.Repeat("/", MaxScriptBytes)
-			for i := range MaxFileBytes/MaxScriptBytes + 1 {
+			script := strings.Repeat("/", MaxScriptLen)
+			for i := range MaxFileBytes/MaxScriptLen + 1 {
 				b.Elements = append(b.Elements, models.BoardElement{
 					ID: fmt.Sprintf("big%d", i), Level: "context", Name: "Big",
 					Transforms: []models.Transform{{ID: fmt.Sprintf("tbig%d", i), Script: script}},

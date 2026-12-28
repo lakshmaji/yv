@@ -33,6 +33,9 @@ interface WailsRuntime {
   // missing. It accepts http(s) only — a file:// path is refused, which is why
   // openfolder_*.go shells out to the platform opener instead.
   BrowserOpenURL(url: string): void;
+  // Through Go, since the webview's own clipboard needs permission it may not
+  // grant. Resolves false if nothing was copied.
+  ClipboardSetText(text: string): Promise<boolean>;
 }
 
 interface GoApp {
@@ -65,7 +68,8 @@ interface GoApp {
   LoadProjects(): Promise<Project[]>;
   SaveProjects(projects: Project[]): Promise<string>;
   ExecuteCommand(cmd: CommandConfig, workingDir: string, runID: string, projectID: string): Promise<string>;
-  StopCommand(cmdId: string): Promise<string>;
+  StopCommand(key: string): Promise<string>;
+  FlushDone(): Promise<void>;
   StopAllCommands(): Promise<void>;
   GetRunningCommands(): Promise<string[]>;
   GetResourceStats(): Promise<ResourceStats>;
@@ -80,7 +84,7 @@ interface GoApp {
   MarkScanSeen(hits: ScanHit[]): Promise<string>;
   GetImportHistory(limit: number): Promise<ImportRecord[]>;
   UpdateProject(id: string, name: string, dir: string, labelBgColor: string, labelTxColor: string): Promise<string>;
-  SendInput(cmdId: string, text: string): Promise<string>;
+  SendInput(key: string, text: string): Promise<string>;
   GetEnvironments(projectId: string): Promise<ProjectEnvs>;
   SaveEnvironments(projectId: string, envs: ProjectEnvs): Promise<string>;
   DeleteEnvironments(projectId: string): Promise<string>;
@@ -118,6 +122,7 @@ interface GoApp {
   /** Refuses a pending connection request. */
   DeclineConnectRequest(requestID: string): Promise<string>;
   /** Closes a connection accepted earlier, so that device must ask again. */
+  CancelConnect(code: string): Promise<string>;
   DisconnectPeer(peerID: string): Promise<string>;
   /** Offers config to a peer and streams it on acceptance. "ok" or "error: …". */
   InitiateShare(peerID: string, scope: ShareScope, projectID: string): Promise<string>;

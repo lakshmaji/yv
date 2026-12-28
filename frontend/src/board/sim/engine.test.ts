@@ -195,6 +195,59 @@ describe('consumer groups on a fan-out', () => {
   });
 });
 
+describe("a transform on a queue's or topic's arrow", () => {
+  // A topic with two subscribers, the transform on the arrow to the first.
+  const topic = (transform: Transform) => board(
+    [el('api'), el('bus', { catalogId: 'aws.sns' }), el('a'), el('b')],
+    [rel('api', 'bus'), rel('bus', 'a', { transforms: [transform] }), rel('bus', 'b')]);
+  const arrival = (t: Trace, at: string) => t.frames.find((f) => f.kind === 'arrive' && f.at === at);
+
+  const cases: { name: string; t: Transform; check: (t: Trace) => void }[] = [
+    {
+      name: 'a skip keeps the message from that subscriber',
+      t: tf('f', { when: 'body.sku === 1', ops: [{ op: 'skip' }] }),
+      check: (t) => {
+        expect(arrival(t, 'a')).toBeUndefined();
+        expect(arrival(t, 'b')).toBeDefined();
+        expect(t.lanes).toHaveLength(2);
+        expect(t.frames.find((f) => f.kind === 'respond' && f.at === 'bus')!.message).toBe('published to 1');
+      },
+    },
+    {
+      name: 'what it changes reaches that subscriber only',
+      t: tf('h', { ops: [{ op: 'setHeader', args: { name: 'x-a', value: '1' } }] }),
+      check: (t) => {
+        expect(arrival(t, 'a')!.packet.headers!['x-a']).toBe('1');
+        expect(arrival(t, 'b')!.packet.headers!['x-a']).toBeUndefined();
+      },
+    },
+    {
+      name: 'a delay holds back that delivery, not the publisher',
+      t: tf('d', { ops: [{ op: 'delay', args: { ms: 500 } }] }),
+      check: (t) => {
+        expect(arrival(t, 'a')!.t - arrival(t, 'b')!.t).toBe(500);
+        expect(t.outcome.durationMs).toBeLessThan(500);
+      },
+    },
+    {
+      name: 'a fail loses that delivery and the publisher is still accepted',
+      t: tf('x', { ops: [{ op: 'fail', args: { status: 503, message: 'endpoint down' } }] }),
+      check: (t) => {
+        expect(arrival(t, 'a')).toBeUndefined();
+        expect(t.outcome.status).toBe(200);
+        expect(errors(t)).toEqual(['endpoint down', 'lane 1 done (503)']);
+      },
+    },
+  ];
+  it.each(cases)('$name', ({ t, check }) => check(run(topic(t), wf('api'))));
+
+  it('runs on a queue too', () => {
+    const b = board([el('api'), el('q', { catalogId: 'aws.sqs' }), el('w')],
+      [rel('api', 'q'), rel('q', 'w', { transforms: [tf('f', { ops: [{ op: 'skip' }] })] })]);
+    expect(run(b, wf('api')).lanes).toHaveLength(1);
+  });
+});
+
 describe('lanes replay in simulated-time order', () => {
   // A NATS subject with three slow subscribers, published from an API that
   // then spends 12 ms in its database: the request and all three consumers

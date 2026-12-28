@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampZoom, fitRect, lerpCamera, MAX_ZOOM, MIN_ZOOM, pan, screenToWorld, worldToScreen, zoomAt, type Camera } from './camera';
+import { centerOn, clampZoom, fitClear, fitRect, identity, lerpCamera, MAX_ZOOM, MIN_ZOOM, pan, reveal, screenToWorld, worldToScreen, zoomAt, type Camera } from './camera';
 
 const cam: Camera = { tx: 10, ty: 20, k: 2 };
 
@@ -9,6 +9,38 @@ describe('transforms', () => {
     const back = screenToWorld(cam, worldToScreen(cam, p));
     expect(back.x).toBeCloseTo(p.x);
     expect(back.y).toBeCloseTo(p.y);
+  });
+});
+
+describe('reveal', () => {
+  // A 400×300 view at 2×: world 0..200 × 0..150 shows.
+  const at: Camera = { tx: 0, ty: 0, k: 2 };
+  const cases: { name: string; rect: { x: number; y: number; w: number; h: number }; tx: number; ty: number }[] = [
+    { name: 'leaves a rect in view alone', rect: { x: 20, y: 20, w: 50, h: 50 }, tx: 0, ty: 0 },
+    { name: 'pans left to one off the right', rect: { x: 180, y: 20, w: 50, h: 50 }, tx: -84, ty: 0 },
+    { name: 'pans down to one above', rect: { x: 20, y: -30, w: 50, h: 50 }, tx: 0, ty: 84 },
+    { name: 'shows the start of one too wide', rect: { x: 100, y: 20, w: 400, h: 50 }, tx: -176, ty: 0 },
+  ];
+  it.each(cases)('$name', ({ rect, tx, ty }) => {
+    expect(reveal(at, rect, { w: 400, h: 300 })).toEqual({ tx, ty, k: 2 });
+  });
+  it('does nothing before the view has a size', () => {
+    expect(reveal(at, { x: 900, y: 900, w: 10, h: 10 }, { w: 0, h: 0 })).toEqual(at);
+  });
+});
+
+describe('centerOn', () => {
+  const panel = { x: 0, y: 0, w: 80, h: 80 };
+  const cases: { name: string; rect: { x: number; y: number; w: number; h: number }; camera?: Camera; covers?: typeof panel[]; want: Camera }[] = [
+    { name: 'leaves a rect in view alone', rect: { x: 30, y: 30, w: 40, h: 40 }, want: identity },
+    { name: 'leaves one beside a panel alone', rect: { x: 100, y: 30, w: 40, h: 40 }, covers: [panel], want: identity },
+    { name: 'brings one from under a panel to the middle', rect: { x: 30, y: 30, w: 40, h: 40 }, covers: [panel], want: { k: 1, tx: 50, ty: 50 } },
+    { name: 'brings one off the right to the middle', rect: { x: 380, y: 80, w: 40, h: 40 }, want: { k: 1, tx: -300, ty: 0 } },
+    { name: 'and one above', rect: { x: 80, y: -120, w: 40, h: 40 }, want: { k: 1, tx: 0, ty: 200 } },
+    { name: 'keeps the zoom', rect: { x: 380, y: 80, w: 40, h: 40 }, camera: { k: 2, tx: 0, ty: 0 }, want: { k: 2, tx: -700, ty: -100 } },
+  ];
+  it.each(cases)('$name', ({ rect, camera, covers, want }) => {
+    expect(centerOn(camera ?? identity, rect, { w: 200, h: 200 }, covers)).toEqual(want);
   });
 });
 
@@ -27,6 +59,27 @@ describe('fitRect', () => {
     expect(c.k).toBeGreaterThanOrEqual(MIN_ZOOM);
   });
   it('an empty viewport gives identity', () => expect(fitRect({ x: 0, y: 0, w: 1, h: 1 }, { w: 0, h: 0 }).k).toBe(1));
+});
+
+describe('fitClear', () => {
+  // 300×300 in a 400×400 view fits at 304/300 with its corner at 48,48; in the
+  // 400×300 left above a 100-high panel, with 16 to spare, at 268/300 from 66,16.
+  const whole = { k: 304 / 300, tx: 48, ty: 48 };
+  const above = { k: 268 / 300, tx: 66, ty: 16 };
+  const low = [{ x: 0, y: 250, w: 50, h: 50 }];
+  const cases: { name: string; boxes: typeof low; corner: { w: number; h: number }; want: Camera }[] = [
+    { name: 'a box that would be under the panel is fitted above it', boxes: low, corner: { w: 120, h: 100 }, want: above },
+    { name: 'a box beside the panel leaves the fit alone', boxes: [{ x: 250, y: 250, w: 50, h: 50 }], corner: { w: 120, h: 100 }, want: whole },
+    { name: 'a box above the panel leaves the fit alone', boxes: [{ x: 0, y: 0, w: 50, h: 50 }], corner: { w: 120, h: 100 }, want: whole },
+    { name: 'no panel', boxes: low, corner: { w: 0, h: 0 }, want: whole },
+    { name: 'a panel of half the height is not fitted around', boxes: low, corner: { w: 120, h: 200 }, want: whole },
+  ];
+  it.each(cases)('$name', ({ boxes, corner, want }) => {
+    const got = fitClear({ x: 0, y: 0, w: 300, h: 300 }, boxes, { w: 400, h: 400 }, corner);
+    expect(got.k).toBeCloseTo(want.k);
+    expect(got.tx).toBeCloseTo(want.tx);
+    expect(got.ty).toBeCloseTo(want.ty);
+  });
 });
 
 describe('zoom and pan', () => {

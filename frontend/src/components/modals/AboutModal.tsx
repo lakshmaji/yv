@@ -1,6 +1,7 @@
 import { Show, createResource } from 'solid-js';
 import { aboutModalOpen, setAboutModalOpen, setUpdateModalOpen } from '../../store';
 import { go, runtime } from '../../wails';
+import { takeFocus } from '../../lib/takeFocus';
 
 const REPO_URL = 'https://github.com/lakshmaji/yv';
 const ISSUES_URL = 'https://github.com/lakshmaji/yv/issues';
@@ -40,7 +41,7 @@ export default function AboutModal() {
         <div class="modal-box about-modal">
           <div class="kb-header">
             <div class="modal-title">About yv</div>
-            <button class="kb-close" onClick={close} title="Close">✕</button>
+            <button class="kb-close" ref={takeFocus} onClick={close} title="Close">✕</button>
           </div>
 
           <p class="about-lead">

@@ -54,11 +54,11 @@ func TestSeriesKey(t *testing.T) {
 		wantKey   string
 		wantLabel string
 	}{
-		{"by command", rec, "command", "c1", "Build"},
+		{"by command", rec, "command", "p1\x1fc1", "Build"},
 		{"by project", rec, "project", "p1", "p1"},
 		{"by group", rec, "group", "Android", "Android"},
-		{"unknown groupBy falls back to command", rec, "bogus", "c1", "Build"},
-		{"empty groupBy falls back to command", rec, "", "c1", "Build"},
+		{"unknown groupBy falls back to command", rec, "bogus", "p1\x1fc1", "Build"},
+		{"empty groupBy falls back to command", rec, "", "p1\x1fc1", "Build"},
 		{
 			name:      "command with no label uses the id",
 			rec:       models.SampleRecord{CmdID: "c2"},
@@ -148,7 +148,7 @@ func TestFold(t *testing.T) {
 		got := Fold(
 			[]models.SampleRecord{full(t0, "c1", "p1", 100, 5)},
 			models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "command"},
-			60,
+			60, time.UTC,
 		)
 		if len(got) != 1 || len(got[0].Points) != 1 {
 			t.Fatalf("want 1 series with 1 point, got %+v", got)
@@ -169,7 +169,7 @@ func TestFold(t *testing.T) {
 				full(t0, "c2", "p1", 300, 7),
 			},
 			models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "project"},
-			60,
+			60, time.UTC,
 		)
 		if len(got) != 1 {
 			t.Fatalf("want 1 project series, got %d", len(got))
@@ -185,6 +185,26 @@ func TestFold(t *testing.T) {
 		}
 	})
 
+	t.Run("a peak is never below the total it belongs to", func(t *testing.T) {
+		steady := func(cmd string) models.SampleRecord {
+			return models.SampleRecord{T: t0, CmdID: cmd, Project: "p1", N: 20, RSSAvg: 1000, RSSPeak: 1100, CPUAvg: 50, CPUPeak: 60}
+		}
+		got := Fold(
+			[]models.SampleRecord{steady("c1"), steady("c2")},
+			models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "project"},
+			60, time.UTC,
+		)
+		if len(got) != 1 || len(got[0].Points) != 1 {
+			t.Fatalf("Fold() = %+v, want one series with one point", got)
+		}
+		if pt := got[0].Points[0]; pt.RSSPeak != 2000 || pt.CPUPeak != 100 {
+			t.Errorf("point = %+v, want peaks of 2000 and 100, what the two hold together", pt)
+		}
+		if got[0].PeakRSS != 2000 || got[0].PeakCPU != 100 {
+			t.Errorf("series peaks = %d, %v, want 2000, 100", got[0].PeakRSS, got[0].PeakCPU)
+		}
+	})
+
 	t.Run("minutes within a bucket AVERAGE", func(t *testing.T) {
 		recs := []models.SampleRecord{
 			full(t0, "c1", "p1", 100, 1),
@@ -193,7 +213,7 @@ func TestFold(t *testing.T) {
 			full(t0+180, "c1", "p1", 400, 7),
 			full(t0+240, "c1", "p1", 500, 9),
 		}
-		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 300, GroupBy: "command"}, 300)
+		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 300, GroupBy: "command"}, 300, time.UTC)
 		if len(got) != 1 || len(got[0].Points) != 1 {
 			t.Fatalf("want 1 point at 5m resolution, got %+v", got)
 		}
@@ -213,7 +233,7 @@ func TestFold(t *testing.T) {
 			{T: t0, CmdID: "c1", N: 20, RSSAvg: 100},
 			{T: t0 + 60, CmdID: "c1", N: 4, RSSAvg: 200}, // a shutdown tail
 		}
-		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 300, GroupBy: "command"}, 300)
+		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 300, GroupBy: "command"}, 300, time.UTC)
 		// (20*100 + 4*200) / 24 = 2800/24 = 116.67 -> 117
 		if want := int64(117); got[0].Points[0].RSSAvg != want {
 			t.Errorf("weighted avg = %d, want %d (an unweighted mean would be 150)", got[0].Points[0].RSSAvg, want)
@@ -225,7 +245,7 @@ func TestFold(t *testing.T) {
 			full(t0, "c1", "p1", 100, 1),
 			full(t0+600, "c1", "p1", 100, 1), // 10 minutes later
 		}
-		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 900, GroupBy: "command"}, 60)
+		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 900, GroupBy: "command"}, 60, time.UTC)
 		if len(got[0].Points) != 2 {
 			t.Errorf("want exactly 2 points with a gap between them, got %d", len(got[0].Points))
 		}
@@ -237,7 +257,7 @@ func TestFold(t *testing.T) {
 			full(t0, "c1", "p1", 100, 1),
 			full(t0+120, "c1", "p1", 100, 1),
 		}
-		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "command"}, 60)
+		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "command"}, 60, time.UTC)
 		if len(got[0].Points) != 1 {
 			t.Errorf("want 1 in-range point, got %d", len(got[0].Points))
 		}
@@ -249,14 +269,28 @@ func TestFold(t *testing.T) {
 			full(t0, "c2", "p1", 100, 1),
 		}
 		req := models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "command", CmdIDs: []string{"c2"}}
-		got := Fold(recs, req, 60)
-		if len(got) != 1 || got[0].Key != "c2" {
+		got := Fold(recs, req, 60, time.UTC)
+		if len(got) != 1 || got[0].Key != "p1\x1fc2" {
 			t.Errorf("want only c2, got %+v", got)
 		}
 	})
 
+	t.Run("the same command id in two projects is two series", func(t *testing.T) {
+		recs := []models.SampleRecord{
+			full(t0, "up", "shop", 100, 1),
+			full(t0, "up", "docs", 300, 1),
+		}
+		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "command"}, 60, time.UTC)
+		if len(got) != 2 || got[0].Project != "docs" || got[1].Project != "shop" {
+			t.Fatalf("got %+v, want one series each for docs and shop", got)
+		}
+		if got[0].Points[0].RSSAvg != 300 || got[1].Points[0].RSSAvg != 100 {
+			t.Errorf("got %+v, want each with its own memory", got)
+		}
+	})
+
 	t.Run("empty input yields no series", func(t *testing.T) {
-		if got := Fold(nil, models.MetricsQuery{From: t0, To: t0 + 60}, 60); len(got) != 0 {
+		if got := Fold(nil, models.MetricsQuery{From: t0, To: t0 + 60}, 60, time.UTC); len(got) != 0 {
 			t.Errorf("want no series, got %+v", got)
 		}
 	})
@@ -265,7 +299,7 @@ func TestFold(t *testing.T) {
 		got := Fold(
 			[]models.SampleRecord{full(t0, "c1", "p1", 100, 1)},
 			models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "command"},
-			1,
+			1, time.UTC,
 		)
 		if got[0].Points[0].T != t0 {
 			t.Errorf("bucket start = %d, want %d", got[0].Points[0].T, t0)
@@ -277,7 +311,7 @@ func TestFold(t *testing.T) {
 			{T: t0, CmdID: "c1", N: 20, RSSAvg: 100},
 			{T: t0, CmdID: "c2", N: 20, RSSAvg: 50},
 		}
-		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "project"}, 60)
+		got := Fold(recs, models.MetricsQuery{From: t0, To: t0 + 60, GroupBy: "project"}, 60, time.UTC)
 		if len(got) != 1 || got[0].Key != unattributedKey {
 			t.Fatalf("want one unattributed series, got %+v", got)
 		}
@@ -679,7 +713,7 @@ func TestFoldRunFrequency(t *testing.T) {
 			run(t0+10, "c1", "Build", "p1", "Android"),
 			run(t0+3600, "c1", "Build", "p1", "Android"),
 		}
-		got := FoldRunFrequency(recs, models.MetricsQuery{From: t0, To: t0 + 7200, GroupBy: "command"}, 3600)
+		got := FoldRunFrequency(recs, models.MetricsQuery{From: t0, To: t0 + 7200, GroupBy: "command"}, 3600, time.UTC)
 		if len(got) != 1 {
 			t.Fatalf("want 1 series, got %d", len(got))
 		}
@@ -700,7 +734,7 @@ func TestFoldRunFrequency(t *testing.T) {
 			run(t0, "c2", "Test", "p1", "g"),
 			run(t0+3600, "c1", "Build", "p1", "g"),
 		}
-		got := FoldRunFrequency(recs, models.MetricsQuery{From: t0, To: t0 + 7200, GroupBy: "command"}, 3600)
+		got := FoldRunFrequency(recs, models.MetricsQuery{From: t0, To: t0 + 7200, GroupBy: "command"}, 3600, time.UTC)
 		if len(got) != 2 {
 			t.Fatalf("want 2 series, got %d", len(got))
 		}
@@ -722,7 +756,7 @@ func TestFoldRunFrequency(t *testing.T) {
 			run(t0, "c1", "Build", "p1", "g"),
 			run(t0+7200, "c2", "Test", "p1", "g"),
 		}
-		got := FoldRunFrequency(recs, models.MetricsQuery{From: t0, To: t0 + 10800, GroupBy: "command"}, 3600)
+		got := FoldRunFrequency(recs, models.MetricsQuery{From: t0, To: t0 + 10800, GroupBy: "command"}, 3600, time.UTC)
 		axis := make([]int64, 0)
 		for _, p := range got[0].Points {
 			axis = append(axis, p.T)
@@ -742,7 +776,7 @@ func TestFoldRunFrequency(t *testing.T) {
 			run(t0, "c2", "Test", "p1", "Android"),
 			run(t0, "c3", "Serve", "p2", "Web"),
 		}
-		got := FoldRunFrequency(recs, models.MetricsQuery{From: t0, To: t0 + 3600, GroupBy: "project"}, 3600)
+		got := FoldRunFrequency(recs, models.MetricsQuery{From: t0, To: t0 + 3600, GroupBy: "project"}, 3600, time.UTC)
 		if len(got) != 2 {
 			t.Fatalf("want 2 project series, got %d", len(got))
 		}
@@ -762,7 +796,7 @@ func TestFoldRunFrequency(t *testing.T) {
 			run(t0-3600, "c1", "Build", "p1", "g"),
 			run(t0, "c1", "Build", "p1", "g"),
 		}
-		got := FoldRunFrequency(recs, models.MetricsQuery{From: t0, To: t0 + 3600, GroupBy: "command"}, 3600)
+		got := FoldRunFrequency(recs, models.MetricsQuery{From: t0, To: t0 + 3600, GroupBy: "command"}, 3600, time.UTC)
 		if got[0].Total != 1 {
 			t.Errorf("Total = %d, want 1", got[0].Total)
 		}
@@ -774,17 +808,91 @@ func TestFoldRunFrequency(t *testing.T) {
 			run(t0, "c2", "Test", "p2", "g"),
 		}
 		req := models.MetricsQuery{From: t0, To: t0 + 3600, GroupBy: "command", ProjectID: "p2"}
-		got := FoldRunFrequency(recs, req, 3600)
-		if len(got) != 1 || got[0].Key != "c2" {
+		got := FoldRunFrequency(recs, req, 3600, time.UTC)
+		if len(got) != 1 || got[0].Key != "p2\x1fc2" {
 			t.Errorf("want only c2, got %+v", got)
 		}
 	})
 
 	t.Run("no runs yields no series", func(t *testing.T) {
-		if got := FoldRunFrequency(nil, models.MetricsQuery{From: t0, To: t0 + 3600}, 3600); len(got) != 0 {
+		if got := FoldRunFrequency(nil, models.MetricsQuery{From: t0, To: t0 + 3600}, 3600, time.UTC); len(got) != 0 {
 			t.Errorf("want no series, got %+v", got)
 		}
 	})
+}
+
+// The chart puts one bucket beside the next, so a bucket nothing ran in has to
+// be there, or two runs hours apart are drawn side by side.
+func TestFrequencyAxisCoversTheRange(t *testing.T) {
+	sydney, err := time.LoadLocation("Australia/Sydney")
+	if err != nil {
+		t.Skip("tzdata unavailable")
+	}
+	const hour, day, week = 3600, 86400, 7 * 86400
+	tests := []struct {
+		name       string
+		loc        *time.Location
+		from, to   string
+		resolution int
+		ran        []string
+		want       []string
+		counts     []int
+	}{
+		{
+			name: "hours nothing ran in are zeros", loc: time.UTC, resolution: hour,
+			from: "2026-03-10T08:00:00Z", to: "2026-03-10T12:00:00Z",
+			ran:    []string{"2026-03-10T09:15:00Z", "2026-03-10T11:40:00Z"},
+			want:   []string{"2026-03-10T08:00:00Z", "2026-03-10T09:00:00Z", "2026-03-10T10:00:00Z", "2026-03-10T11:00:00Z"},
+			counts: []int{0, 1, 0, 1},
+		},
+		{
+			name: "a range starting inside a bucket keeps it", loc: time.UTC, resolution: hour,
+			from: "2026-03-10T08:30:00Z", to: "2026-03-10T09:30:00Z",
+			ran:    []string{"2026-03-10T08:45:00Z"},
+			want:   []string{"2026-03-10T08:00:00Z", "2026-03-10T09:00:00Z"},
+			counts: []int{1, 0},
+		},
+		{
+			name: "a 25 hour day is one day", loc: sydney, resolution: day,
+			from: "2026-04-04T00:00:00+11:00", to: "2026-04-07T00:00:00+10:00",
+			ran:    []string{"2026-04-05T23:30:00+10:00"},
+			want:   []string{"2026-04-04T00:00:00+11:00", "2026-04-05T00:00:00+11:00", "2026-04-06T00:00:00+10:00"},
+			counts: []int{0, 1, 0},
+		},
+		{
+			name: "weeks nothing ran in are zeros", loc: time.UTC, resolution: week,
+			from: "2026-03-05T00:00:00Z", to: "2026-03-26T00:00:00Z",
+			ran:    []string{"2026-03-20T10:00:00Z"},
+			want:   []string{"2026-03-05T00:00:00Z", "2026-03-12T00:00:00Z", "2026-03-19T00:00:00Z"},
+			counts: []int{0, 0, 1},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			recs := make([]models.RunRecord, 0, len(tc.ran))
+			for _, stamp := range tc.ran {
+				recs = append(recs, models.RunRecord{T: at(t, stamp), CmdID: "c1"})
+			}
+			q := models.MetricsQuery{From: at(t, tc.from), To: at(t, tc.to), GroupBy: "command"}
+			got := FoldRunFrequency(recs, q, tc.resolution, tc.loc)
+			if len(got) != 1 {
+				t.Fatalf("want 1 series, got %d", len(got))
+			}
+			var slots []int64
+			var counts []int
+			for _, p := range got[0].Points {
+				slots = append(slots, p.T)
+				counts = append(counts, p.Count)
+			}
+			var want []int64
+			for _, stamp := range tc.want {
+				want = append(want, at(t, stamp))
+			}
+			if !reflect.DeepEqual(slots, want) || !reflect.DeepEqual(counts, tc.counts) {
+				t.Errorf("axis = %v counts %v, want %v counts %v", slots, counts, want, tc.counts)
+			}
+		})
+	}
 }
 
 func TestTopFrequencySeries(t *testing.T) {

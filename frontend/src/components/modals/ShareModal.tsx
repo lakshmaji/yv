@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onCleanup, onMount, Show, For } from 'solid-js';
+import { createMemo, createSignal, Show, For } from 'solid-js';
 import {
   projects,
   selectedId,
@@ -10,10 +10,14 @@ import {
   shareDone,
   setShareDone,
   sendProgress,
+  setSendProgress,
   resetShareState,
 } from '../../store';
 import { go } from '../../wails';
-import { formatBytes } from '../../lib/utils';
+import { onDialogKey } from '../../lib/dialogs';
+import { takeFocus } from '../../lib/takeFocus';
+import { friendlyShareError } from '../../lib/shareError';
+import { formatBytes, countOf } from '../../lib/utils';
 import type { ShareScope } from '../../types';
 
 /**
@@ -65,15 +69,13 @@ export default function ShareModal() {
     return true;
   };
 
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        close();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    onCleanup(() => window.removeEventListener('keydown', onKey));
+  let overlay: HTMLDivElement | undefined;
+  onDialogKey(() => overlay, (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    // As on the overlay: a send carries on, and its outcome would turn up
+    // in whichever share dialog was opened next.
+    if (!shareBusy()) close();
   });
 
   function close(): void {
@@ -112,6 +114,8 @@ export default function ShareModal() {
     if (!target || !ready()) return;
 
     setShareError(null);
+    // A retry must not open on how far the failed attempt got.
+    setSendProgress(null);
     setShareBusy(true);
 
     try {
@@ -121,7 +125,7 @@ export default function ShareModal() {
           : await go.InitiateShare(target.id, scope(), projectId());
 
       if (res.startsWith('error:')) {
-        setShareError(friendlyError(res.slice(6).trim()));
+        setShareError(friendlyShareError(res.slice(6).trim()));
         return;
       }
       // Go only returns ok once the receiver confirmed it applied the payload,
@@ -131,7 +135,7 @@ export default function ShareModal() {
       // never see.
       setShareDone(doneMessage(target.name));
     } catch (e) {
-      setShareError(friendlyError(String(e)));
+      setShareError(friendlyShareError(String(e)));
     } finally {
       setShareBusy(false);
     }
@@ -158,8 +162,8 @@ export default function ShareModal() {
   }
 
   return (
-    <div class="modal-overlay" onClick={onOverlayClick}>
-      <div class="modal-box share-modal">
+    <div class="modal-overlay" ref={overlay} onClick={onOverlayClick}>
+      <div class="modal-box share-modal" tabindex="-1" ref={takeFocus}>
         <div class="modal-title">Share with {peer()?.name}</div>
 
         <Show when={shareDone()}>
@@ -209,20 +213,20 @@ export default function ShareModal() {
           </div>
 
           <Show when={scope() === 'project'}>
+            {/* Chosen on the options: a reload makes them anew, and a
+                `value` set on the select would not be set again. */}
             <select
               class="share-project-select"
-              value={projectId()}
               disabled={shareBusy()}
               onChange={(e) => setProjectId(e.currentTarget.value)}
             >
-              <Show when={!canPickProject()}>
-                <option value="">No projects to share</option>
+              <Show when={!chosenProject()}>
+                <option value="" selected>{canPickProject() ? 'Choose a project' : 'No projects to share'}</option>
               </Show>
               <For each={projects}>
                 {(p) => (
-                  <option value={p.id}>
-                    {p.name} · {p.commands?.length ?? 0} command
-                    {(p.commands?.length ?? 0) === 1 ? '' : 's'}
+                  <option value={p.id} selected={p.id === projectId()}>
+                    {p.name} · {countOf(p.commands?.length ?? 0, 'command')}
                   </option>
                 )}
               </For>
@@ -336,29 +340,4 @@ function percent(bytes: number, total: number): number {
 function baseName(path: string): string {
   const parts = path.split(/[\\/]/);
   return parts[parts.length - 1] || path;
-}
-
-/**
- * Go returns transport errors verbatim, which are accurate but unreadable
- * ("stream reset", "context deadline exceeded"). Map the ones a user can
- * actually act on and pass anything else through rather than swallowing it.
- */
-function friendlyError(raw: string): string {
-  const lower = raw.toLowerCase();
-  if (lower.includes('older version')) {
-    return 'That device is running an older version of yv.';
-  }
-  // The connection lapsed between connecting and sending — the fix is to start
-  // again, which is a different instruction from "they said no".
-  if (lower.includes('not connected')) {
-    return 'The connection expired. Close this and connect again.';
-  }
-  if (lower.includes('declined')) return 'They declined the transfer.';
-  if (lower.includes('did not answer') || lower.includes('deadline') || lower.includes('timeout')) {
-    return 'They did not respond in time.';
-  }
-  if (lower.includes('reset') || lower.includes('connect') || lower.includes('eof')) {
-    return 'Connection lost — that device may have gone offline.';
-  }
-  return raw;
 }

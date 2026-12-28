@@ -15,10 +15,15 @@ breadcrumbs and `Esc` go back up.
   folders inside folders. With no board open the tab is a grid: your projects,
   and inside one its folders and boards, each with a small picture of its top
   level. The left panel lists the open project the same way, and the
-  breadcrumbs run from **Projects** down to the level you are on. Rename,
-  duplicate, move a board and delete (it asks first, and says what goes with
-  it) from the cards. Duplicating a project or folder copies everything in it,
-  which is how to start a new version of a whole architecture. An empty folder
+  breadcrumbs run from **Projects** down to the level you are on. Its rows show
+  rename and delete when pointed at or tabbed to. Rename,
+  duplicate, move and delete (it asks first, and says what goes with it) from
+  the cards; a folder moves with everything in it, into another folder or out
+  as a project of its own. Two projects, or two folders side by side, cannot
+  share a name. Duplicating a project or folder copies everything
+  in it and asks what to call the copy — which is how to start a new version of
+  a whole architecture: keep it as a project, or move it into the original. An
+  empty folder
   offers a blank board and the two samples. Boards you already had are in a
   project called **My boards**. These projects belong to the Board; the ones on
   the Commands tab are separate.
@@ -29,8 +34,16 @@ breadcrumbs and `Esc` go back up.
   whichever version is drawn. Name a version after what changed, switch from
   the inspector, and a replay re-runs against the one picked. A box with more
   than one version, or a name of its own, wears it as a badge. Versions are
-  saved in the board file, which an older yv refuses rather than drop them. For
-  a new version of a whole architecture, duplicate its project or folder.
+  saved in the board file, which an older yv refuses rather than drop them.
+  Past runs say which versions they went through. For a new version of a whole
+  architecture, duplicate its project or folder.
+- **Duplicate a box.** In the inspector, or right-click in the level view. The
+  copy goes beside the original with everything inside it and the connections
+  among them, ready to be named; its versions, the workflows that start in it
+  and its connections to the rest of the board stay with the original.
+- **Find a component.** `⌘F`, or the magnifier in the toolbar, lists the boxes of every
+  level by name, type, technology or description. `↵` takes you to one: its
+  level opens if it is not on screen, and it is selected.
 - **Prebuilt components.** A palette of AWS services (Route 53, CloudFront, WAF,
   API Gateway, ALB/NLB, EKS, ECS, Lambda, RDS, DynamoDB, ElastiCache, S3, SQS,
   SNS, EventBridge, Kinesis, MSK, Cognito, Step Functions…) and generic ones
@@ -101,6 +114,8 @@ breadcrumbs and `Esc` go back up.
   canvas's left, Excalidraw style: stroke and background swatches, the
   default, and a picker for any colour override that one box. Text on a light
   fill turns dark so it stays readable. Saved with the board and in its YAML.
+  **Style ▾** folds the panel away (and the arrow one) when it covers the
+  diagram.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
   the rest; select a box to light every arrow in and out of it. A click on
   empty canvas lets go of either; `Esc` lets go of an arrow (on a box it goes
@@ -165,7 +180,7 @@ No cloud account, no relay server — peer-to-peer on your LAN only.
 
 ### Connect by code
 
-Tap a dinosaur to start sharing. The sending device draws an 8-character code and displays it large. You read it out; the other person types it into their device. Only the hash crosses the wire — typing the code locally is the only way to connect; replaying the hash alone does not open a connection. Requests expire after 2 minutes if unanswered, and are dropped after 5 wrong attempts.
+Tap a dinosaur to start sharing. The sending device draws an 8-character code and displays it large. You read it out; the other person types it into their device. Only the hash crosses the wire — typing the code locally is the only way to connect; replaying the hash alone does not open a connection. Requests expire after 2 minutes if unanswered, and are dropped after 5 wrong attempts. If a second device asks while one request is on screen, it waits its turn. Cancelling on the sending device also closes the prompt on the other.
 
 Connections last 15 minutes, extended automatically while a transfer is in progress.
 
@@ -187,7 +202,7 @@ Send arbitrary files — 500 MB per file, 1 GB total per transfer, and 64 files 
 
 ## Projects and commands
 
-Organise your shell commands into projects. Each project has a folder path and a list of commands. Commands are further grouped (e.g. Android, iOS, Backend) — the middle column lets you filter by group.
+Organise your shell commands into projects. Each project has a folder path and a list of commands. Commands are further grouped (e.g. Android, iOS, Backend) — the middle column lets you filter by group. Double-click a group (or its ✎) to rename it; its commands and folder go with it.
 
 Click **Run** on any command. Output streams live into a collapsible inline terminal per row.
 
@@ -199,7 +214,7 @@ Click **Run** on any command. Output streams live into a collapsible inline term
 
 ## Environment variables
 
-Each project can hold named environments — `local`, `staging`, `prod`, or whatever you call them. Each environment is a set of key/value pairs injected into every command run.
+Each project can hold named environments — `local`, `staging`, `prod`, or whatever you call them. Each environment is a set of key/value pairs injected into every command run. A value may span several lines, such as a private key.
 
 Values are masked by default. Switch environments from the project header — the active one is shown with a colour you pick, so a `prod` environment is unmistakable at a glance.
 
@@ -213,7 +228,7 @@ Secrets live in a separate file (`environments.json`, mode 0600) and never appea
 
 A shortcut is a named list of commands that run in order. If any step fails, the rest are skipped.
 
-Each shortcut card shows step pills that update live: running → ok / failed / skipped. Use shortcuts to wire together build, install and launch steps into one button.
+Each shortcut card shows step pills that update live: running → ok / failed / skipped, and while it runs its Run button becomes **Stop**, which stops the current step and skips the rest. Use shortcuts to wire together build, install and launch steps into one button. Deleting a command takes it out of the shortcuts that run it; one left with nothing cannot be run until it is edited.
 
 ![Shortcuts](./.github/assets/shortcuts.png)
 
@@ -223,7 +238,7 @@ Each shortcut card shows step pills that update live: running → ok / failed / 
 
 ## Spotlight search
 
-`⌘K` or `⌘F` opens a global search over every command in every project. Matches on label, shell text, group, project name, and pre/post hook contents.
+`⌘K` or `⌘F` opens a global search over every command in every project. Matches on label, shell text, group, project name, and pre/post hook contents. On an open board, `⌘F` finds a component instead.
 
 Keyboard navigation: `↑` / `↓` to move, `↵` to reveal the command in its project, `⌘↵` to reveal and run immediately.
 
@@ -233,7 +248,7 @@ Keyboard navigation: `↑` / `↓` to move, `↵` to reveal the command in its p
 
 ## Dashboard
 
-`⌘D` opens a dashboard with peak memory, peak CPU, run counts, memory over time, and an activity heatmap showing which commands you actually run.
+`⌘D` (`Ctrl+Shift+D` on Windows and Linux) opens a dashboard with peak memory, peak CPU, run counts, a memory profile (typical against peak), and an activity heatmap showing which commands you actually run.
 
 Metrics collection is **off by default**. Turn it on in Settings if you want it.
 
@@ -248,18 +263,24 @@ Metrics collection is **off by default**. Turn it on in Settings if you want it.
 Each command can have:
 
 - **Label** — the name shown in the UI
+- **Description** — notes in markdown. `⌘B` and `⌘I`, like the buttons above the field, make the selection bold or italic, and take it off again
+- **Command** — one line or several; the first line that fails ends the run
 - **Group** — which column it lives in
-- **Working directory** — overrides the project path (also settable per group)
-- **Pre-hooks** — shell commands that run before the main command (e.g. `direnv exec .`)
-- **Post-commands** — cleanup commands that run after exit, each with a timeout
+- **Working directory** — overrides the project path (also settable per group); a relative one, such as `web`, is inside the project's folder
+- **Pre-hooks** — shell commands that run before the main command (e.g. `direnv exec .`); one that exits non-zero stops the run
+- **Post-commands** — run one after another once the command has started, alongside it (to seed a server, say), each with a timeout; skipped if it fails or is stopped
 - **Interactive mode** — reveals a stdin field while the command is running; Enter sends text, Ctrl+C sends interrupt, Ctrl+D sends EOF
 - **Live resource badge** — CPU and memory usage updated every 3 seconds
+- **Exit status and duration** — once it ends, its output says how it went and how long it took
+
+**Duplicate** in a command's editor adds what the form shows as a new command
+after it, and opens the copy with its name selected. The original stays as it was.
 
 ---
 
 ## Export and import
 
-Export any project as a [`yv.yaml`](./docs/yv-yaml.md) and commit it to your repo. Your teammates import it — by hand, or automatically when yv scans their projects folder — and get the same commands and non-secret settings, one click to run. Importing a config replaces the project with the same `id`, so their list stays current as yours changes.
+Export any project as a [`yv.yaml`](./docs/yv-yaml.md) and commit it to your repo. Saved in the project's folder, its paths are written relative, so it works wherever the repo is cloned. Your teammates import it — by hand, or from the review of a scan of their projects folder — and get the same commands and non-secret settings, one click to run. The scan offers a changed file again, and importing it there replaces the project with the same `id`, so their list stays current as yours changes; importing by hand only adds a project that is not there yet. When a scan finds two files with one `id`, as in two clones of a repo, only one of them can be ticked.
 
 Environments are always excluded from exports, so a config you share carries no secrets.
 
@@ -272,10 +293,12 @@ Environments are always excluded from exports, so a config you share carries no 
 | Shortcut | Action |
 |---|---|
 | `⌘1` / `⌘2` | Commands / Board |
-| `⌘K` or `⌘F` | Open Spotlight search |
-| `⌘D` | Open Dashboard |
+| `⌘B` | Show or hide the sidebar (on the Board, its boards and components) |
+| `⌘K` or `⌘F` | Open Spotlight search (`⌘F` on an open board finds a component) |
+| `⌘D` (`Ctrl+Shift+D` on Windows and Linux) | Open Dashboard |
 | `⌘,` | Open Settings |
 | `⌘/` | Show keyboard shortcuts |
+| `⌘↵` or `⌘S` | Save the open editor: a command, a shortcut, settings, environments, a component or a design |
 | `Esc` | Close any modal or Spotlight |
 
 ---
@@ -288,4 +311,7 @@ Environments are always excluded from exports, so a config you share carries no 
 - **Metrics** — toggle collection and set retention period.
 - **Sounds** — add audio clips that play when a dinosaur is clicked on the discovery map.
 - **Drone** — choose which airframe surveys the island and add rotor / crash sounds.
-- **Updates** — auto-update is on by default; check manually from Help → Check for Updates.
+
+**Updates** need no setting: yv looks for a new version shortly after it starts
+and offers it, and installs nothing until you say so. **Help → Check for
+Updates** looks again.

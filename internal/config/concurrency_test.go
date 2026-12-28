@@ -24,6 +24,16 @@ func isolateHome(t *testing.T) string {
 	return home
 }
 
+// loaded returns the stored projects, failing the test if they cannot be read.
+func loaded(t *testing.T, s *Store) []models.Project {
+	t.Helper()
+	projects, err := s.LoadProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return projects
+}
+
 func proj(id string, cmds int) models.Project {
 	p := models.Project{ID: id, Name: id, WorkingDir: "/tmp/" + id}
 	for i := 0; i < cmds; i++ {
@@ -42,7 +52,7 @@ func TestConcurrentWritesKeepTheFileValid(t *testing.T) {
 	isolateHome(t)
 	s := NewStore()
 
-	// Seed, so LoadProjects does not race to write the defaults.
+	// Seed, so the writers below have a project to update.
 	if got := s.SaveProjects([]models.Project{proj("seed", 1)}); got != "ok" {
 		t.Fatalf("seed: %s", got)
 	}
@@ -61,7 +71,7 @@ func TestConcurrentWritesKeepTheFileValid(t *testing.T) {
 				case 2:
 					s.ImportProjectsFromSlice([]models.Project{proj("b", 2)})
 				case 3:
-					_ = s.LoadProjects()
+					_, _ = s.LoadProjects()
 				}
 			}
 		}(i)

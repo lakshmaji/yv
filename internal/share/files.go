@@ -3,12 +3,15 @@ package share
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -179,25 +182,34 @@ func WriteFiles(w io.Writer, files []FileSource, onProgress func(int64)) error {
 // r must be the same buffered reader used for the header line, or the JSON
 // decoder would read past it and swallow the first bytes of the body.
 //
+// offered holds the names the receiver was shown, in order and cleaned by
+// SafeName. A frame that is not the next of them is refused before it is
+// written: the prompt was the only chance to decline it.
+//
 // A failure part-way leaves nothing behind: the file being written is removed,
 // and files already completed are reported so the caller can say what did
 // arrive rather than implying none of it did.
-func ReadFiles(br *bufio.Reader, dir string, limit int64, onProgress func(int64)) ([]string, error) {
+func ReadFiles(br *bufio.Reader, dir string, offered []string, limit int64, onProgress func(int64)) ([]string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("create %s: %w", dir, err)
 	}
 
 	buf := make([]byte, copyBufSize)
-	written := make([]string, 0, 4)
+	written := make([]string, 0, len(offered))
 	var received int64
 
-	for len(written) <= MaxFiles {
+	// Bounded by offered: every pass returns or writes the next of them.
+	for {
 		header, err := readHeader(br)
 		if err == io.EOF {
 			return written, nil
 		}
 		if err != nil {
 			return written, err
+		}
+
+		if name := SafeName(header.Name); len(written) == len(offered) || name != offered[len(written)] {
+			return written, fmt.Errorf("%s was not offered", name)
 		}
 
 		if header.Size < 0 || header.Size > MaxFileBytes {
@@ -214,7 +226,6 @@ func ReadFiles(br *bufio.Reader, dir string, limit int64, onProgress func(int64)
 		}
 		written = append(written, path)
 	}
-	return written, fmt.Errorf("more than %d files", MaxFiles)
 }
 
 // receiveOne writes a single frame's body to disk, via a .part file that is
@@ -222,13 +233,11 @@ func ReadFiles(br *bufio.Reader, dir string, limit int64, onProgress func(int64)
 func receiveOne(br *bufio.Reader, dir string, header fileHeader, buf []byte, before int64, onProgress func(int64)) (string, error) {
 	// Sanitised again rather than trusting the sender or an earlier pass: this
 	// is the last step before a path is written.
-	final := uniquePath(dir, SafeName(header.Name))
-	part := final + partSuffix
-
-	dst, err := os.OpenFile(part, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	final, dst, err := claimName(dir, SafeName(header.Name))
 	if err != nil {
-		return "", fmt.Errorf("create %s: %w", filepath.Base(final), err)
+		return "", err
 	}
+	part := dst.Name()
 
 	got, err := copyChunks(dst, br, header.Size, buf, func(n int64) {
 		if onProgress != nil {
@@ -350,7 +359,8 @@ func SafeName(name string) string {
 		name = name[i+1:]
 	}
 	name = strings.Map(func(r rune) rune {
-		if r == 0 || unicode.IsControl(r) {
+		// Direction overrides too: they can make "fdp.exe" read as "exe.pdf".
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
 			return -1
 		}
 		return r
@@ -371,29 +381,46 @@ func SafeName(name string) string {
 		if len(ext) > 16 {
 			ext = ""
 		}
-		name = name[:120-len(ext)] + ext
+		name = cutName(name, 120-len(ext)) + ext
 	}
 	return name
 }
 
-// uniquePath finds a free name in dir, appending " (2)", " (3)" and so on before
-// the extension. Bounded rather than looping forever: after 999 collisions the
-// caller is better served by an error from the write than by a hung loop.
-func uniquePath(dir, name string) string {
-	path := filepath.Join(dir, name)
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return path
+// cutName shortens s, longer than n bytes, to at most n without splitting a
+// character: macOS refuses a file name that is not valid UTF-8.
+func cutName(s string, n int) string {
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
 	}
+	return s[:n]
+}
 
+// claimName picks a free name in dir, appending " (2)", " (3)" and so on before
+// the extension, and creates its .part file exclusively: two transfers of one
+// name, arriving at once, would otherwise write into the same file. Bounded,
+// since a thousand copies of one name is a peer misbehaving.
+func claimName(dir, name string) (final string, part *os.File, err error) {
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
-	for i := 2; i < 1000; i++ {
-		p := filepath.Join(dir, fmt.Sprintf("%s (%d)%s", stem, i, ext))
-		if _, err := os.Stat(p); os.IsNotExist(err) {
-			return p
+	candidate := name
+	for i := 2; i <= 1000; i++ {
+		final = filepath.Join(dir, candidate)
+		_, err := os.Lstat(final)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", nil, fmt.Errorf("check %s: %w", candidate, err)
 		}
+		if err != nil {
+			part, err = os.OpenFile(final+partSuffix, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644)
+			if err == nil {
+				return final, part, nil
+			}
+			if !errors.Is(err, fs.ErrExist) {
+				return "", nil, fmt.Errorf("create %s: %w", candidate, err)
+			}
+		}
+		candidate = fmt.Sprintf("%s (%d)%s", stem, i, ext)
 	}
-	return path
+	return "", nil, fmt.Errorf("too many files named %s", name)
 }
 
 // ReceiveDir is where received files land: ~/Downloads/yv-received when there is

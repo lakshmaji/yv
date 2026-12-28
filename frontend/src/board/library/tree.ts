@@ -1,6 +1,7 @@
 // The folder tree, worked out from the flat lists of folders and boards.
 import type { CopyPlan, Folder } from '../db/folders';
 import { newId } from '../model/ids';
+import { copyName } from '../model/names';
 
 /** What the tree needs of a board. */
 export interface Filed {
@@ -67,16 +68,31 @@ export function destinations(folders: readonly Folder[], from: string | null): {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** name, or name numbered from 2 until it is not taken. */
-export function freeName(name: string, taken: ReadonlySet<string>): string {
-  let next = name;
-  for (let n = 2; taken.has(next); n++) next = `${name} ${n}`;
-  return next;
+/**
+ * Where folder id could move: any folder that is neither inside it nor already
+ * holding it, and for a folder in another, home (null) as a project of its own.
+ */
+export function folderDestinations(folders: readonly Folder[], id: string): { id: string | null; label: string }[] {
+  const self = folders.find((f) => f.id === id);
+  if (!self) return [];
+  const inside = new Set(subtree(folders, id).map((f) => f.id));
+  const others = destinations(folders.filter((f) => !inside.has(f.id)), self.parentId);
+  return self.parentId === null ? others : [{ id: null, label: 'Projects (as its own project)' }, ...others];
 }
 
 /** The names of the folders directly inside parentId. */
 export const folderNames = (folders: readonly Folder[], parentId: string | null): Set<string> =>
   new Set(childFolders(folders, parentId).map((f) => f.name));
+
+/**
+ * Why parentId cannot hold another folder called `name`; '' when it can. Two
+ * side by side would have nothing to tell them apart by. `self` is the folder
+ * being renamed or moved there.
+ */
+export function folderNameError(folders: readonly Folder[], name: string, parentId: string | null, self?: string): string {
+  if (!childFolders(folders, parentId).some((f) => f.id !== self && f.name === name)) return '';
+  return parentId === null ? `A project named "${name}" already exists.` : `A folder named "${name}" is already there.`;
+}
 
 /**
  * What copying folder id makes: every folder and board in it under a new id,
@@ -100,7 +116,7 @@ export function planFolderCopy(
     copies.set(f.id, copy);
     plan.folders.push(
       f.id === id
-        ? { id: copy, parentId: f.parentId, name: freeName(`${f.name} (copy)`, folderNames(folders, f.parentId)) }
+        ? { id: copy, parentId: f.parentId, name: copyName(f.name, folderNames(folders, f.parentId)) }
         : { id: copy, parentId: copies.get(f.parentId ?? '') ?? null, name: f.name },
     );
     for (const b of boardsIn(boards, f.id)) {

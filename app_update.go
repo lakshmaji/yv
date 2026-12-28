@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -14,8 +13,8 @@ import (
 )
 
 // The Wails-bound half of the updater: the same thin-wrapper role app.go plays
-// for every other internal package, plus the small amount of state that has to
-// outlive a single call.
+// for every other internal package. What outlives a single call is in
+// app_update_session.go.
 
 // updateEvent carries every state change to the frontend. Registered in App.tsx
 // rather than in the dialog, so a state arriving while the dialog is shut is not
@@ -27,33 +26,6 @@ const updateEvent = "update:state"
 // launch, short enough that someone who opens About immediately sees a settled
 // answer rather than a spinner.
 const startupCheckDelay = 4 * time.Second
-
-// updateSession is the part of an update that spans calls.
-type updateSession struct {
-	mu sync.Mutex
-
-	// state is the last thing published. Kept so a dialog opening late can be
-	// handed the current position rather than starting blank and waiting for
-	// the next event.
-	state models.UpdateState
-
-	// pending is a downloaded, verified artifact waiting on a restart. Held in
-	// memory only: after a quit, the file is still on disk but there is no
-	// longer anything asserting it was verified, and re-verifying it would mean
-	// re-fetching the sidecars anyway.
-	pending        string
-	pendingVersion string
-
-	// busy stops a second check or download from starting on top of the first.
-	// The UI disables its buttons, but a menu item and a keyboard shortcut reach
-	// the same calls, and two downloads writing one .part file is not something
-	// to leave to the UI.
-	busy bool
-
-	// applying blocks quit. Exiting between "old bundle moved aside" and "new
-	// one renamed into place" is how an install ends up with no application.
-	applying bool
-}
 
 // GetUpdateState returns the current position, for a dialog that has just opened.
 func (a *App) GetUpdateState() models.UpdateState {
@@ -96,9 +68,16 @@ func (a *App) DownloadUpdate() string {
 // value is therefore always a failure, which is why the state is published
 // before anything irreversible starts.
 func (a *App) RestartToUpdate() string {
+	// Claimed for the whole install: a second press would move the new app
+	// aside while the first was putting it there.
+	if !a.upd.begin() {
+		return "error: an update is already in progress"
+	}
+	defer a.upd.end()
+
 	s := a.upd.session
 	s.mu.Lock()
-	artifact, version := s.pending, s.pendingVersion
+	artifact, version := s.pending, s.ready.Version
 	if artifact == "" {
 		s.mu.Unlock()
 		return "error: no update has been downloaded"
@@ -109,15 +88,8 @@ func (a *App) RestartToUpdate() string {
 	// Running commands are the user's work, and an update is not a reason to
 	// lose it silently. The same dialog quit uses, for the same reason.
 	if running := a.GetRunningCommands(); len(running) > 0 {
-		answer, err := wailsRuntime.MessageDialog(a.getCtx(), wailsRuntime.MessageDialogOptions{
-			Type:          wailsRuntime.QuestionDialog,
-			Title:         "Restart to update?",
-			Message:       fmt.Sprintf("%d command(s) are still running. They will be stopped.", len(running)),
-			Buttons:       []string{"Restart", "Cancel"},
-			DefaultButton: "Cancel",
-			CancelButton:  "Cancel",
-		})
-		if err != nil || answer != "Restart" {
+		message := fmt.Sprintf("%d command(s) are still running. Stop them and restart?", len(running))
+		if !confirm(a.getCtx(), "Restart to update?", message, "Restart") {
 			s.mu.Lock()
 			s.applying = false
 			s.mu.Unlock()
@@ -125,7 +97,7 @@ func (a *App) RestartToUpdate() string {
 		}
 	}
 
-	if err := a.upd.Apply(a.getCtx(), artifact); err != nil {
+	if err := a.upd.install.Apply(a.getCtx(), artifact); err != nil {
 		s.mu.Lock()
 		s.applying = false
 		s.mu.Unlock()
@@ -139,18 +111,24 @@ func (a *App) RestartToUpdate() string {
 
 	// Past this point the new version is installed and the old one is gone, so
 	// there is no state worth preserving and every failure below is about
-	// getting the user back into an app that already exists.
+	// getting the user back into an app that already exists. Quitting is safe
+	// again, and the restart depends on it: the close handler refuses while
+	// applying is set, and the relaunch waits for this process to exit.
+	s.mu.Lock()
+	s.applying, s.pending = false, ""
+	s.mu.Unlock()
+
 	a.StopAllCommands()
 	a.closeMetrics()
 	a.StopDiscovery()
 
-	if err := a.upd.Relaunch(); err != nil {
-		s.mu.Lock()
-		s.applying = false
-		s.mu.Unlock()
-		return "error: yv was updated but could not restart itself — open it again: " + err.Error()
+	if err := a.upd.install.Relaunch(); err != nil {
+		message := "yv was updated but could not restart itself — quit and open it again: " + err.Error()
+		// Published too: the dialog shows states, not what a button returned.
+		a.publishUpdate(models.UpdateState{Status: models.UpdateFailed, Version: version, Message: message})
+		return "error: " + message
 	}
-	wailsRuntime.Quit(a.getCtx())
+	a.upd.quit(a.getCtx())
 	return "ok"
 }
 
@@ -198,6 +176,18 @@ func (a *App) runCheck(silent bool) {
 	defer cancel()
 
 	rel, err := a.upd.Check(ctx)
+	a.checked(silent, install, rel, err)
+}
+
+// checked publishes what a check found.
+func (a *App) checked(silent bool, install updater.InstallState, rel *updater.Release, err error) {
+	// A download waiting to be installed outlasts a check, which is the way back
+	// to it after "Later". Only a newer release, or this one being withdrawn,
+	// takes its place.
+	if ready, ok := a.upd.downloaded(); ok && !errors.Is(err, updater.ErrUpToDate) && (err != nil || rel.Version == ready.Version) {
+		a.publishUpdate(ready)
+		return
+	}
 	switch {
 	case errors.Is(err, updater.ErrUpToDate):
 		if !silent {
@@ -324,19 +314,20 @@ func (a *App) runDownload() {
 		return
 	}
 
-	s := a.upd.session
-	s.mu.Lock()
-	s.pending, s.pendingVersion = path, rel.Version
-	s.mu.Unlock()
-
-	a.publishUpdate(models.UpdateState{
+	ready := models.UpdateState{
 		Status:        models.UpdateReady,
 		Version:       rel.Version,
 		Notes:         rel.Notes,
 		Downloaded:    rel.AssetSize,
 		Total:         rel.AssetSize,
 		CanSelfUpdate: true,
-	})
+	}
+	s := a.upd.session
+	s.mu.Lock()
+	s.pending, s.ready = path, ready
+	s.mu.Unlock()
+
+	a.publishUpdate(ready)
 }
 
 // downloadFailureMessage distinguishes "the network gave up" from "these are not
@@ -372,38 +363,6 @@ func (a *App) publishUpdate(state models.UpdateState) {
 	if ctx := a.getCtx(); ctx != nil {
 		wailsRuntime.EventsEmit(ctx, updateEvent, state)
 	}
-}
-
-// ── plumbing ────────────────────────────────────────────────────────────
-
-// appUpdater is the updater plus the session state the App holds around it.
-type appUpdater struct {
-	*updater.Updater
-	session *updateSession
-}
-
-func newAppUpdater(version string) *appUpdater {
-	return &appUpdater{
-		Updater: updater.New(version),
-		session: &updateSession{state: models.UpdateState{Status: models.UpdateIdle, Current: version}},
-	}
-}
-
-// begin claims the updater, or reports that something else already has it.
-func (u *appUpdater) begin() bool {
-	u.session.mu.Lock()
-	defer u.session.mu.Unlock()
-	if u.session.busy {
-		return false
-	}
-	u.session.busy = true
-	return true
-}
-
-func (u *appUpdater) end() {
-	u.session.mu.Lock()
-	u.session.busy = false
-	u.session.mu.Unlock()
 }
 
 // startUpdateWatch sweeps what a previous update left behind and then checks

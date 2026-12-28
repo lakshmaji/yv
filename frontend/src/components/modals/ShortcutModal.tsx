@@ -1,7 +1,13 @@
-import { Show, For, createSignal, createEffect, onMount } from 'solid-js';
-import { projects, selectedProject, editingShortcut, setEditingShortcut } from '../../store';
-import { go } from '../../wails';
-import { uid, escHtml } from '../../lib/utils';
+import { Show, For, createSignal, createEffect, on } from 'solid-js';
+import { selectedProject, editingShortcut, setEditingShortcut } from '../../store';
+import { saveShortcut } from '../../lib/projectEdits';
+import { uid } from '../../lib/utils';
+import { notify } from '../../lib/notify';
+import { moveItem, slotAt } from '../../lib/reorder';
+import { commandName } from '../../lib/commandName';
+import { createDiscardGuard } from '../../lib/discardGuard';
+import { takeFocus } from '../../lib/takeFocus';
+import DiscardConfirm from './DiscardConfirm';
 import type { Shortcut, CommandConfig } from '../../types';
 
 export default function ShortcutModal() {
@@ -19,7 +25,16 @@ export default function ShortcutModal() {
     return proj.shortcuts?.find(s => s.id === id) || null;
   };
 
-  createEffect(() => {
+  const form = () => JSON.stringify([name(), orderedCmds().filter(i => i.checked).map(i => i.cmd.id)]);
+  let loaded = '';
+  // The dialog stays open until the save is back: another press of Save would
+  // make a second shortcut.
+  let saving = false;
+  const guard = createDiscardGuard(() => !!editingShortcut(), () => form() !== loaded);
+
+  // Loaded when the dialog opens, not when the project changes underneath: a
+  // save that fails puts it back, and must not put the form back with it.
+  createEffect(on(editingShortcut, () => {
     const id = editingShortcut();
     if (!id) return;
     const proj = selectedProject();
@@ -41,14 +56,15 @@ export default function ShortcutModal() {
     } else {
       setOrderedCmds(proj.commands.map(c => ({ cmd: c, checked: false })));
     }
-  });
+    loaded = form();
+  }));
 
   function close() {
     setEditingShortcut(null);
   }
 
   function handleOverlayClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
+    if (e.target === e.currentTarget && guard.mayClose()) close();
   }
 
   function toggleCmd(cmdId: string) {
@@ -61,7 +77,7 @@ export default function ShortcutModal() {
 
   async function handleSave() {
     const proj = selectedProject();
-    if (!proj) return;
+    if (!proj || saving) return;
     const n = name().trim();
     if (!n) {
       setNameError(true);
@@ -71,72 +87,49 @@ export default function ShortcutModal() {
       .filter(item => item.checked)
       .map(item => item.cmd.id);
     if (commandIds.length === 0) {
-      alert('Select at least one command.');
+      notify('Select at least one command.');
       return;
     }
 
-    if (!proj.shortcuts) proj.shortcuts = [];
-    const sc = shortcut();
-    if (sc) {
-      sc.name = n;
-      sc.commandIds = commandIds;
-    } else {
-      proj.shortcuts.push({ id: uid(), name: n, commandIds });
-    }
-
-    const result = await go.SaveProjects(projects as any);
-    if (result !== 'ok') {
-      alert('Save failed: ' + result);
-      return;
-    }
-    close();
+    saving = true;
+    const saved = await saveShortcut(proj.id, { id: shortcut()?.id ?? uid(), name: n, commandIds });
+    saving = false;
+    if (saved) close();
   }
 
-  // Drag reorder
-  let dragging: HTMLDivElement | null = null;
+  // Drag to reorder with pointer events, moving rows through the state only,
+  // so what is shown is what is saved.
+  const [dragging, setDragging] = createSignal<string | null>(null);
 
-  function handleDragStart(e: DragEvent) {
-    const handle = (e.target as HTMLElement).closest('.sc-drag-handle');
-    if (!handle) { e.preventDefault(); return; }
-    dragging = (handle as HTMLElement).closest('.sc-cmd-checkbox-row') as HTMLDivElement;
-    if (!dragging) return;
-    e.dataTransfer!.effectAllowed = 'move';
-    e.dataTransfer!.setDragImage(dragging, 20, dragging.offsetHeight / 2);
-    setTimeout(() => dragging?.classList.add('sc-dragging'), 0);
-  }
-
-  function handleDragOver(e: DragEvent) {
+  function handlePointerDown(e: PointerEvent, cmdId: string) {
+    if (e.button !== 0) return;
+    // Or WebKit starts selecting text, which cancels the pointer.
     e.preventDefault();
-    if (!dragging || !containerRef) return;
-    const target = (e.target as HTMLElement).closest('.sc-cmd-checkbox-row') as HTMLDivElement | null;
-    if (!target || target === dragging) return;
-    const rect = target.getBoundingClientRect();
-    if (e.clientY < rect.top + rect.height / 2) {
-      containerRef.insertBefore(dragging, target);
-    } else {
-      containerRef.insertBefore(dragging, target.nextSibling);
-    }
+    setDragging(cmdId);
+    const move = (ev: PointerEvent) => dragTo(cmdId, ev.clientY);
+    const end = () => {
+      setDragging(null);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
   }
 
-  function handleDragEnd() {
-    if (dragging) {
-      dragging.classList.remove('sc-dragging');
-      // Sync DOM order back to state
-      if (containerRef) {
-        const rows = containerRef.querySelectorAll('.sc-cmd-checkbox-row');
-        const newOrder: { cmd: CommandConfig; checked: boolean }[] = [];
-        const current = orderedCmds();
-        rows.forEach(row => {
-          const cmdId = (row as HTMLElement).dataset.cmdid;
-          const item = current.find(i => i.cmd.id === cmdId);
-          if (item) newOrder.push(item);
-        });
-        if (newOrder.length === current.length) {
-          setOrderedCmds(newOrder);
-        }
-      }
-      dragging = null;
-    }
+  function dragTo(cmdId: string, y: number) {
+    const list = containerRef;
+    if (!list) return;
+    // Near an edge the list scrolls, so a step can go past what is in view.
+    const box = list.getBoundingClientRect();
+    if (y < box.top + 24) list.scrollTop -= 8;
+    else if (y > box.bottom - 24) list.scrollTop += 8;
+    const others = [...list.querySelectorAll<HTMLElement>('.sc-cmd-checkbox-row')]
+      .filter(row => row.dataset.cmdid !== cmdId)
+      .map(row => row.getBoundingClientRect());
+    const to = slotAt(others.map(r => r.top + r.height / 2), y);
+    setOrderedCmds(prev => moveItem(prev, prev.findIndex(i => i.cmd.id === cmdId), to));
   }
 
   return (
@@ -145,23 +138,26 @@ export default function ShortcutModal() {
         <div class="modal-box">
           <div class="modal-title">{isNew() ? 'New Shortcut' : 'Edit Shortcut'}</div>
           <input
+            ref={takeFocus}
             placeholder="Shortcut name (e.g. Build & Deploy)"
             value={name()}
             onInput={e => { setName(e.currentTarget.value); setNameError(false); }}
             classList={{ 'input-error': nameError() }}
           />
           <div class="sc-cmd-list-header">Commands to run in order</div>
-          <div
-            class="sc-cmd-checkboxes"
-            ref={containerRef}
-            onDragStart={handleDragStart}
-            onDragOver={handleDragOver}
-            onDragEnd={handleDragEnd}
-          >
+          <div class="sc-cmd-checkboxes" ref={containerRef}>
             <For each={orderedCmds()}>
               {(item) => (
-                <div class="sc-cmd-checkbox-row" data-cmdid={item.cmd.id}>
-                  <span class="sc-drag-handle" draggable={true} title="Drag to reorder">⠿</span>
+                <div
+                  class="sc-cmd-checkbox-row"
+                  classList={{ 'sc-dragging': dragging() === item.cmd.id }}
+                  data-cmdid={item.cmd.id}
+                >
+                  <span
+                    class="sc-drag-handle"
+                    title="Drag to reorder"
+                    onPointerDown={(e) => handlePointerDown(e, item.cmd.id)}
+                  >⠿</span>
                   <label class="sc-cmd-cb-label-wrap">
                     <input
                       type="checkbox"
@@ -169,16 +165,17 @@ export default function ShortcutModal() {
                       checked={item.checked}
                       onChange={() => toggleCmd(item.cmd.id)}
                     />
-                    <span class="sc-cmd-cb-label">{item.cmd.label}</span>
+                    <span class="sc-cmd-cb-label" title={commandName(item.cmd)}>{commandName(item.cmd)}</span>
                   </label>
-                  <span class="sc-cmd-cb-snippet">{item.cmd.command}</span>
+                  <span class="sc-cmd-cb-snippet" title={item.cmd.command}>{item.cmd.command}</span>
                 </div>
               )}
             </For>
           </div>
+          <DiscardConfirm guard={guard} onDiscard={close} />
           <div class="modal-footer">
             <button class="btn-cancel" onClick={close}>Cancel</button>
-            <button class="btn-primary" onClick={handleSave}>Save</button>
+            <button class="btn-primary" data-save onClick={handleSave}>Save</button>
           </div>
         </div>
       </div>

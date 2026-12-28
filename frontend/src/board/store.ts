@@ -15,7 +15,7 @@ import { designDataUrl } from './design/svg';
 import type { Persister } from './db/persist';
 import * as repo from './db/repo';
 import { commit, EditError, redo, startHistory, undo, type EditOp, type History } from './model/edits';
-import { buildHierarchy, parentOf, type FocusId } from './model/hierarchy';
+import { buildHierarchy, parentOf, representativeOpen, type FocusId } from './model/hierarchy';
 import { getEntry, instantiate } from './catalog/registry';
 import type { Point } from './render/geometry';
 import { newId } from './model/ids';
@@ -33,6 +33,7 @@ import { focusShowing } from './render/scene';
 import type { SimRunner } from './sim/host';
 import type { Trace } from './sim/trace';
 import { inFlight } from './replay/inflight';
+import { versionsRan } from './replay/ran';
 import { initialTimeline, timelineReducer, type TimelineAction } from './replay/timeline';
 
 export interface BoardBridge {
@@ -110,7 +111,15 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const [timeline, setTimeline] = createSignal(initialTimeline());
     const [activeWorkflow, setActiveWorkflow] = createSignal<string | null>(null);
     const [runs, setRuns] = createSignal<repo.RunSummary[]>([]);
-    const [running, setRunning] = createSignal(false);
+    // The past run that was opened, and the trace that is it.
+    const [reopened, setReopened] = createSignal<{ id: string; trace: Trace } | null>(null);
+    /** The past run on screen, until a run or a re-run takes its place. */
+    const openedRun = () => (reopened()?.trace === trace() ? reopened()?.id : undefined);
+    // The boards with a run in progress; another board's is not this one's.
+    const [runningIn, setRunningIn] = createSignal<ReadonlySet<string>>(new Set());
+    const running = () => runningIn().has(board()?.id ?? '');
+    const setRunningOn = (id: string, on: boolean) =>
+      setRunningIn((ids) => new Set(on ? [...ids, id] : [...ids].filter((x) => x !== id)));
     const [follow, setFollow] = createSignal(false);
     const [autoRerun, setAutoRerun] = createSignal(true);
 
@@ -232,6 +241,13 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const setDropPoint = (f: typeof dropPoint) => {
       dropPoint = f;
     };
+    // Brings a drawn box into view: panned no further than it must, or, for
+    // one that was looked for, to the middle.
+    let revealBox: (id: string, middle?: boolean) => void = () => {};
+    const setReveal = (f: typeof revealBox) => {
+      revealBox = f;
+    };
+    const reveal = (id: string) => revealBox(id);
 
     /** Where a new box goes on a level it was not placed on: right of what is there. */
     const freeSpot = (b: Board, parentId: string | null): Point => {
@@ -465,6 +481,21 @@ export function createBoardStore(deps: BoardStoreDeps) {
 
     const focusTo = (id: FocusId) => setFocus(id !== null && !hierarchy().byId.has(id) ? null : id);
 
+    /**
+     * Selects a box and brings it into view, opening its level first when the
+     * view does not draw it.
+     */
+    const goTo = (id: string) => {
+      const h = hierarchy();
+      if (!h.byId.has(id)) return;
+      const drawn = view() === 'birdseye' || representativeOpen(h, id, focus(), openBoxes.open()) === id;
+      batch(() => {
+        if (!drawn) setFocus(parentOf(h, id));
+        setSelection({ kind: 'element', id });
+      });
+      revealBox(id, true);
+    };
+
     // ── workflows and replay ────────────────────────────────────────────
 
     const simulateActive = async (): Promise<Trace | null> => {
@@ -479,12 +510,15 @@ export function createBoardStore(deps: BoardStoreDeps) {
       const b = board();
       if (!b) return;
       setActiveWorkflow(workflowId);
-      setRunning(true);
+      setRunningOn(b.id, true);
       try {
         const t = await simulateActive();
         if (!t) return fail(`no workflow ${workflowId}`);
-        await repo.saveRun(db, b.id, { id: newId('run'), workflowId, seed: t.seed, trace: t });
+        await repo.saveRun(db, b.id, { id: newId('run'), workflowId, seed: t.seed, trace: t, ran: versionsRan(b.elements, t.frames) });
         persister.schedule();
+        // A slow script can outlast the view: the run is kept with its board,
+        // not replayed over whatever is shown by now.
+        if (board()?.id !== b.id || activeWorkflow() !== workflowId) return;
         batch(() => {
           setTrace(t);
           setTimeline((s) => timelineReducer(s, { type: 'load', length: t.frames.length }));
@@ -493,7 +527,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       } catch (e) {
         fail(e, 'run failed: ');
       } finally {
-        setRunning(false);
+        setRunningOn(b.id, false);
       }
     };
 
@@ -504,16 +538,19 @@ export function createBoardStore(deps: BoardStoreDeps) {
      */
     let rerunSeq = 0;
     const rerun = async () => {
+      // A re-run replaces the replay it re-ran, and nothing else.
+      const shown = trace();
+      if (!shown) return;
       const seq = ++rerunSeq;
       try {
         const t = await simulateActive();
-        if (!t || seq !== rerunSeq) return;
+        if (!t || seq !== rerunSeq || trace() !== shown) return;
         batch(() => {
           setTrace(t);
           setTimeline((s) => timelineReducer(s, { type: 'load', length: t.frames.length, keepCursor: true }));
         });
       } catch (e) {
-        if (seq === rerunSeq) fail(e, 're-run failed: ');
+        if (seq === rerunSeq && trace() === shown) fail(e, 're-run failed: ');
       }
     };
 
@@ -549,6 +586,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       if (!t) return fail('that run no longer exists');
       batch(() => {
         setActiveWorkflow(t.workflowId);
+        setReopened({ id: runId, trace: t });
         setTrace(t);
         setTimeline((s) => timelineReducer(s, { type: 'load', length: t.frames.length }));
       });
@@ -616,11 +654,11 @@ export function createBoardStore(deps: BoardStoreDeps) {
       ...library, refresh,
       folders: filing.folders, folder: filing.folder, openFolder: filing.openFolder, createFolder: filing.createFolder,
       renameFolder: filing.renameFolder, removeFolder: filing.removeFolder, duplicateFolder: filing.duplicateFolder,
-      duplicateBoard: filing.duplicateBoard, moveBoard: filing.moveBoard,
-      edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, transformIds,
-      drill, up, focusTo, arrangeOpenLevel, autoArrange, expanded: openBoxes.open, expandedOrigins: openBoxes.origins,
+      duplicateBoard: filing.duplicateBoard, moveFolder: filing.moveFolder, moveBoard: filing.moveBoard,
+      edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, setReveal, reveal, transformIds,
+      drill, up, focusTo, goTo, arrangeOpenLevel, autoArrange, expanded: openBoxes.open, expandedOrigins: openBoxes.origins,
       toggleExpanded: (id: string) => openBoxes.toggle(id, contentOrigin(hierarchy(), id)),
-      runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
+      runWorkflow, rerun, selectWorkflow, openRun, openedRun, deleteRun, loadRuns, replay,
       canEditComponents: !!components,
       loadComponents, saveComponent, deleteComponent, pickComponentIcon, componentUsage,
       designs, loadDesigns, draftDesign, saveDesign, renameDesign, deleteDesign, designUsers,

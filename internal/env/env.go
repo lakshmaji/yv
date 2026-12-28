@@ -8,12 +8,15 @@ package env
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
+	"yv/internal/atomicfile"
 	"yv/internal/models"
 )
 
@@ -31,18 +34,20 @@ type Store struct {
 
 func NewStore() *Store { return &Store{} }
 
-// Get returns the environments for one project. A missing project yields an
-// empty (non-nil-slice) value so the frontend always gets a usable shape.
-func (s *Store) Get(projectID string) models.ProjectEnvs {
+// Get returns the environments for one project. A missing project, and a file
+// that cannot be read, yield an empty (non-nil-slice) value so the frontend
+// always gets a usable shape.
+func (s *Store) Get(projectID string) (models.ProjectEnvs, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	pe := s.load()[projectID]
+	data, err := s.load()
+	pe := data[projectID]
 	if pe.Environments == nil {
 		pe.Environments = []models.Environment{}
 	}
 	pe.ActiveID = resolveActiveID(pe)
-	return pe
+	return pe, err
 }
 
 // Save replaces the environments of one project. Invalid variable names are
@@ -58,7 +63,10 @@ func (s *Store) Save(projectID string, pe models.ProjectEnvs) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	data := s.load()
+	data, err := s.load()
+	if err != nil {
+		return err
+	}
 	pe.Environments = normalize(pe.Environments)
 	pe.ActiveID = resolveActiveID(pe)
 	data[projectID] = pe
@@ -70,7 +78,10 @@ func (s *Store) Delete(projectID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	data := s.load()
+	data, err := s.load()
+	if err != nil {
+		return err
+	}
 	if _, ok := data[projectID]; !ok {
 		return nil
 	}
@@ -80,26 +91,38 @@ func (s *Store) Delete(projectID string) error {
 
 // ActiveVars returns the variables of the project's active environment.
 func (s *Store) ActiveVars(projectID string) []models.EnvVar {
-	return ActiveVars(s.Get(projectID))
+	// An unreadable file has no variables to give; Get reports why.
+	pe, _ := s.Get(projectID)
+	return ActiveVars(pe)
 }
 
-// load reads the store from disk. Any failure yields an empty Data — the
-// environments file is a cache of user input, never a hard dependency.
-// Callers must hold s.mu.
-func (s *Store) load() Data {
+// load reads the store from disk. No file yet is no environments; a file that
+// cannot be read is an error, so that a save never replaces secrets it did not
+// see. Callers must hold s.mu.
+func (s *Store) load() (Data, error) {
 	path, err := storePath()
 	if err != nil {
-		return Data{}
+		return nil, err
 	}
 	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Data{}, nil
+	}
 	if err != nil {
-		return Data{}
+		return nil, unreadable(path, err)
 	}
 	var data Data
-	if err := json.Unmarshal(raw, &data); err != nil || data == nil {
-		return Data{}
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return nil, unreadable(path, err)
 	}
-	return data
+	if data == nil {
+		data = Data{}
+	}
+	return data, nil
+}
+
+func unreadable(path string, err error) error {
+	return fmt.Errorf("%s cannot be read, so nothing is written over it; fix or move it: %w", path, err)
 }
 
 // write persists the store with owner-only permissions. Callers must hold s.mu.
@@ -112,7 +135,7 @@ func (s *Store) write(data Data) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, raw, 0o600)
+	return atomicfile.Write(path, raw, 0o600)
 }
 
 func storePath() (string, error) {

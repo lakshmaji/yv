@@ -65,6 +65,9 @@ export interface CmdState {
   stopped: boolean;
   running: boolean;
   trimmedCount: number;
+  /** When the current run was handed to Go, and how long the last one took. */
+  startedAt?: number;
+  tookMs?: number;
 }
 
 export interface ShortcutState {
@@ -82,6 +85,8 @@ export interface ResourceStats {
 }
 
 export interface ProcessStats {
+  /** The run's key (lib/runKey); cmdId alone names it in every project. */
+  key: string;
   cmdId: string;
   label: string;
   projectId?: string;
@@ -264,6 +269,8 @@ export interface MetricsPoint {
 export interface MetricsSeries {
   key: string;
   label: string;
+  /** The project of a series that is one command. */
+  project?: string;
   points: MetricsPoint[];
   peakRss: number;
   peakCpu: number;
@@ -287,6 +294,7 @@ export interface FrequencyPoint {
 export interface FrequencySeries {
   key: string;
   label: string;
+  project?: string;
   points: FrequencyPoint[];
   total: number;
 }

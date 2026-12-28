@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { defaultSelection, needsDecision, ordered, usable } from './scanList';
+import { defaultSelection, needsDecision, onePerProject, ordered, runsElsewhere, sameProject, toggled, usable } from './scanList';
 import type { ScanHit } from '../types';
+
+/** A hit whose file defines the project `id`. */
+const of = (id: string, over: Partial<ScanHit>) =>
+  hit({ project: { id, name: id, workingDir: '/dev', groups: [], commands: [] }, ...over });
 
 function hit(over: Partial<ScanHit> = {}): ScanHit {
   return {
@@ -71,12 +75,61 @@ describe('defaultSelection', () => {
 
   it('picks only the new ones out of a mixed scan', () => {
     const sel = defaultSelection([
-      hit({ path: '/new1' }),
-      hit({ path: '/new2' }),
-      hit({ path: '/replace', exists: true }),
-      hit({ path: '/same', unchanged: true }),
-      hit({ path: '/bad', error: 'x' }),
+      of('a', { path: '/new1' }),
+      of('b', { path: '/new2' }),
+      of('c', { path: '/replace', exists: true }),
+      of('d', { path: '/same', unchanged: true }),
+      of('e', { path: '/bad', error: 'x' }),
     ]);
     expect([...sel].sort()).toEqual(['/new1', '/new2']);
+  });
+});
+
+// Two clones of a repo, or its worktrees, define one project: importing
+// replaces by id, so whichever came last used to win without a word.
+describe('files defining the same project', () => {
+  const clone = of('app', { path: '/a/yv.yaml' });
+  const other = of('app', { path: '/b/yv.yaml' });
+  const docs = of('docs', { path: '/c/yv.yaml' });
+  const hits = [clone, other, docs, of('app', { path: '/bad/yv.yaml', error: 'x' })];
+
+  it('arrives with one of them ticked', () => {
+    expect([...defaultSelection(hits)]).toEqual(['/a/yv.yaml', '/c/yv.yaml']);
+  });
+
+  it('are all one choice to Select all', () => {
+    expect([...onePerProject(hits)]).toEqual(['/a/yv.yaml', '/c/yv.yaml']);
+  });
+
+  const toggles: { name: string; from: string[]; tick: ScanHit; to: string[] }[] = [
+    { name: 'ticking one unticks the other', from: ['/a/yv.yaml', '/c/yv.yaml'], tick: other, to: ['/c/yv.yaml', '/b/yv.yaml'] },
+    { name: 'unticking one ticks nothing', from: ['/a/yv.yaml'], tick: clone, to: [] },
+    { name: 'another project keeps its tick', from: ['/b/yv.yaml'], tick: docs, to: ['/b/yv.yaml', '/c/yv.yaml'] },
+  ];
+  it.each(toggles)('$name', ({ from, tick, to }) => {
+    expect([...toggled(new Set(from), tick, hits)]).toEqual(to);
+  });
+
+  it('names the others that could be imported instead', () => {
+    expect(sameProject(clone, hits).map((h) => h.path)).toEqual(['/b/yv.yaml']);
+    expect(sameProject(docs, hits)).toEqual([]);
+  });
+});
+
+describe('runsElsewhere', () => {
+  const hit = {
+    path: '/repo/yv.yaml',
+    dir: '/repo',
+    project: { id: 'p', name: 'P', workingDir: '/repo', groupPaths: { web: '/repo/web' }, groups: [], commands: [] },
+  } as unknown as ScanHit;
+  const cases: { name: string; cmd: { group?: string; workingDir?: string }; want: { dir: string; outside: boolean } | null }[] = [
+    { name: 'the file folder says nothing', cmd: {}, want: null },
+    { name: 'a trailing slash is the same folder', cmd: { workingDir: '/repo/' }, want: null },
+    { name: 'a group folder inside it', cmd: { group: 'web' }, want: { dir: '/repo/web', outside: false } },
+    { name: 'a sibling with a longer name is outside', cmd: { workingDir: '/repo-old' }, want: { dir: '/repo-old', outside: true } },
+    { name: 'a folder elsewhere', cmd: { workingDir: '/Users/me/Documents' }, want: { dir: '/Users/me/Documents', outside: true } },
+  ];
+  it.each(cases)('$name', ({ cmd, want }) => {
+    expect(runsElsewhere(hit, { id: 'c', label: 'c', command: 'make', group: '', ...cmd })).toEqual(want);
   });
 });

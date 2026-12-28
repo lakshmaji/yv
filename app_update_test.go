@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"yv/internal/models"
 	"yv/internal/updater"
@@ -217,5 +219,145 @@ func TestDownloadWithoutACheckIsRefused(t *testing.T) {
 	}
 	if got.Status == models.UpdateDownloading {
 		t.Error("started a download with nothing checked")
+	}
+}
+
+// Help → Check for Updates is the way back to the dialog after "Later", and it
+// swapped the downloaded update for an offer to download it again.
+func TestACheckKeepsWhatIsDownloaded(t *testing.T) {
+	tests := []struct {
+		name    string
+		rel     *updater.Release
+		err     error
+		status  models.UpdateStatus
+		version string
+	}{
+		{name: "the same release again", rel: &updater.Release{Version: "0.2.0"}, status: models.UpdateReady, version: "0.2.0"},
+		{name: "GitHub out of reach", err: errors.New("no route"), status: models.UpdateReady, version: "0.2.0"},
+		{name: "a newer release still uploading", err: updater.ErrNoAsset, status: models.UpdateReady, version: "0.2.0"},
+		// This install state cannot replace itself, hence "manual".
+		{name: "a newer release", rel: &updater.Release{Version: "0.3.0"}, status: models.UpdateManual, version: "0.3.0"},
+		{name: "the downloaded one withdrawn", err: updater.ErrUpToDate, status: models.UpdateCurrent},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := restartable(t, &fakeInstaller{})
+
+			a.checked(false, updater.InstallState{}, tc.rel, tc.err)
+
+			got := a.GetUpdateState()
+			if got.Status != tc.status || got.Version != tc.version {
+				t.Errorf("after the check: %q %q, want %q %q", got.Status, got.Version, tc.status, tc.version)
+			}
+		})
+	}
+}
+
+// fakeInstaller stands in for replacing the app on disk.
+type fakeInstaller struct {
+	mu          sync.Mutex
+	applied     int
+	applyErr    error
+	relaunchErr error
+	// hold, when set, keeps Apply running until it is closed.
+	hold chan struct{}
+}
+
+func (f *fakeInstaller) Apply(context.Context, string) error {
+	f.mu.Lock()
+	f.applied++
+	f.mu.Unlock()
+	if f.hold != nil {
+		<-f.hold
+	}
+	return f.applyErr
+}
+
+func (f *fakeInstaller) Relaunch() error { return f.relaunchErr }
+
+// restartable is an app with a verified download waiting, whose close handler
+// is stood in for by quit: it records whether quitting would have been refused.
+func restartable(t *testing.T, install *fakeInstaller) (a *App, quits func() []bool) {
+	t.Helper()
+	isolateAppHome(t)
+	a = NewApp("0.1.0")
+	a.upd.session.pending = "/nowhere/yv.dmg"
+	a.upd.session.ready = models.UpdateState{Status: models.UpdateReady, Version: "0.2.0"}
+	a.upd.install = install
+	var refused []bool
+	a.upd.quit = func(context.Context) { refused = append(refused, a.UpdateInProgress()) }
+	return a, func() []bool { return refused }
+}
+
+func TestRestartToUpdate(t *testing.T) {
+	tests := []struct {
+		name    string
+		install *fakeInstaller
+		want    string
+		// refused lists, per quit asked for, whether it would have been vetoed.
+		refused []bool
+		status  models.UpdateStatus
+	}{
+		// The flag that holds off quitting during the swap was still set when
+		// the app asked to quit, so it stayed open and the relaunch waited for
+		// it for ever.
+		{name: "installs, then quits", install: &fakeInstaller{}, want: "ok", refused: []bool{false}, status: models.UpdateIdle},
+		{name: "a failed install stays open", install: &fakeInstaller{applyErr: errors.New("disk full")},
+			want: "disk full", status: models.UpdateFailed},
+		{name: "a failed relaunch is shown", install: &fakeInstaller{relaunchErr: errors.New("no shell")},
+			want: "could not restart itself", status: models.UpdateFailed},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			a, quits := restartable(t, tc.install)
+			if got := a.RestartToUpdate(); !strings.Contains(got, tc.want) {
+				t.Errorf("RestartToUpdate = %q, want %q", got, tc.want)
+			}
+			if got := quits(); !slices.Equal(got, tc.refused) {
+				t.Errorf("quits refused = %v, want %v", got, tc.refused)
+			}
+			if got := a.GetUpdateState().Status; got != tc.status {
+				t.Errorf("status = %q, want %q", got, tc.status)
+			}
+			if a.UpdateInProgress() {
+				t.Error("quitting is still refused")
+			}
+		})
+	}
+}
+
+// Installing twice at once would move the new app aside while it was being put
+// in place.
+func TestASecondRestartDoesNotInstallAgain(t *testing.T) {
+	install := &fakeInstaller{hold: make(chan struct{})}
+	a, _ := restartable(t, install)
+	first := make(chan string)
+	go func() { first <- a.RestartToUpdate() }()
+	waitUntil(t, func() bool { return a.UpdateInProgress() })
+
+	if got := a.RestartToUpdate(); !strings.Contains(got, "already in progress") {
+		t.Errorf("second RestartToUpdate = %q, want it refused", got)
+	}
+	close(install.hold)
+	if got := <-first; got != "ok" {
+		t.Errorf("first RestartToUpdate = %q", got)
+	}
+	// Nothing is left to install, so a late press does nothing either.
+	if got := a.RestartToUpdate(); !strings.Contains(got, "no update has been downloaded") {
+		t.Errorf("third RestartToUpdate = %q", got)
+	}
+	if install.applied != 1 {
+		t.Errorf("installed %d times, want once", install.applied)
+	}
+}
+
+func waitUntil(t *testing.T, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

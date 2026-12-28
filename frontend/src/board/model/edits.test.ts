@@ -6,6 +6,18 @@ import type { Board } from '../../types';
 describe('applyEdit succeeds', () => {
   const cases: { name: string; prep?: EditOp; op: EditOp; check: (b: Board) => unknown }[] = [
     { name: 'renameBoard', op: { type: 'renameBoard', name: 'New' }, check: (b) => expect(b.name).toBe('New') },
+    {
+      name: 'renameBoard alone keeps the description',
+      prep: { type: 'renameBoard', name: 'New', description: 'Orders.' },
+      op: { type: 'renameBoard', name: 'Newer' },
+      check: (b) => expect(b.description).toBe('Orders.'),
+    },
+    {
+      name: 'renameBoard with an emptied description removes it',
+      prep: { type: 'renameBoard', name: 'New', description: 'Orders.' },
+      op: { type: 'renameBoard', name: 'New', description: undefined },
+      check: (b) => expect(b.description).toBeUndefined(),
+    },
     { name: 'setNodeStyle icon', op: { type: 'setNodeStyle', style: 'icon' }, check: (b) => expect(b.nodeStyle).toBe('icon') },
     // 'card' is the default and is stored as the field's absence.
     { name: 'setNodeStyle card', op: { type: 'setNodeStyle', style: 'card' }, check: (b) => expect('nodeStyle' in b).toBe(false) },
@@ -305,6 +317,9 @@ describe('applyEdit rejects', () => {
     { name: 'transforms on unknown element', op: { type: 'setTransforms', scope: { kind: 'element', id: 'ghost' }, transforms: [] }, want: /no ghost/ },
     { name: 'workflow at ghost', op: { type: 'addWorkflow', workflow: { id: 'w2', name: 'x', entry: 'ghost', request: {} } }, want: /must start/ },
     { name: 'duplicate workflow', op: { type: 'addWorkflow', workflow: { id: 'w', name: 'x', entry: 'web', request: {} } }, want: /already exists/ },
+    { name: 'a fraction for a seed', op: { type: 'updateWorkflow', id: 'w', patch: { seed: 1.5 } }, want: /whole number/ },
+    { name: 'a seed past what a number holds', op: { type: 'updateWorkflow', id: 'w', patch: { seed: 1e20 } }, want: /whole number/ },
+    { name: 'a workflow left without a name', op: { type: 'updateWorkflow', id: 'w', patch: { name: ' ' } }, want: /needs a name/ },
   ];
   it.each(cases)('$name', ({ prep, op, want }) => {
     const b = prep ? applyEdit(fixtureBoard(), prep) : fixtureBoard();
@@ -363,6 +378,22 @@ describe('history', () => {
     let h = startHistory(fixtureBoard());
     for (let i = 0; i < HISTORY_LIMIT + 20; i++) h = commit(h, rename(`n${i}`));
     expect(h.past).toHaveLength(HISTORY_LIMIT);
+  });
+
+  // A radio clicked while already checked sends what the board already says.
+  const same: { name: string; op: EditOp }[] = [
+    { name: 'the node style drawn', op: { type: 'setNodeStyle', style: 'card' } },
+    { name: 'the layout in use', op: { type: 'setLook', layout: 'grid', fillComponents: false } },
+    { name: 'the default colour of a box with none', op: { type: 'setBoxColors', ids: ['web'], fill: null } },
+    { name: 'the default look of a plain arrow', op: { type: 'setArrowStyle', ids: ['r-web-ctrl'], look: { color: null, strokeWidth: 'thin' } } },
+    { name: 'the name it has', op: { type: 'updateElement', id: 'web', patch: { name: 'Web', technology: undefined } } },
+  ];
+  it.each(same)('$name is not a step, and keeps the redo', ({ op }) => {
+    const h = undo(commit(startHistory(fixtureBoard()), rename('A')));
+    const after = commit(h, op);
+    expect(after.past).toBe(h.past);
+    expect(after.future).toBe(h.future);
+    expect(after.present).toEqual(h.present);
   });
 
   it('a rejected edit leaves history untouched', () => {

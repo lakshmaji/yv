@@ -4,8 +4,10 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,6 +29,7 @@ func TestSafeName(t *testing.T) {
 		{"trailing separator leaves nothing to name", "dir/", "received-file"},
 		{"control characters are dropped", "no\x00te\x07s.txt", "notes.txt"},
 		{"newline is dropped", "notes\n.txt", "notes.txt"},
+		{"direction overrides are dropped", "report\u202efdp.exe", "reportfdp.exe"},
 		{"empty falls back", "", "received-file"},
 		{"whitespace only falls back", "   ", "received-file"},
 	}
@@ -67,6 +70,33 @@ func TestSafeNameStaysInsideTheDirectory(t *testing.T) {
 		if strings.ContainsRune(rel, filepath.Separator) {
 			t.Errorf("SafeName(%q) kept a separator: %q", in, rel)
 		}
+	}
+}
+
+// macOS refuses a name that is not valid UTF-8, so a long one must be cut
+// between characters or the whole transfer fails.
+func TestSafeNameCutsBetweenCharacters(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "a long name with its extension", in: strings.Repeat("報", 50) + ".txt", want: strings.Repeat("報", 38) + ".txt"},
+		{name: "a long name without one", in: strings.Repeat("é", 100), want: strings.Repeat("é", 60)},
+		{name: "a cut that would fall inside a character", in: "a" + strings.Repeat("é", 100), want: "a" + strings.Repeat("é", 59)},
+		{name: "an extension too long to keep", in: strings.Repeat("報", 30) + "." + strings.Repeat("x", 60), want: strings.Repeat("報", 30) + "." + strings.Repeat("x", 29)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := SafeName(tc.in)
+			if got != tc.want {
+				t.Errorf("SafeName(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, got), nil, 0o600); err != nil {
+				t.Errorf("SafeName(%q) is not a usable file name: %v", tc.in, err)
+			}
+		})
 	}
 }
 
@@ -248,7 +278,7 @@ func roundTrip(t *testing.T, sources []FileSource) (string, []string) {
 	}
 
 	dst := filepath.Join(t.TempDir(), ReceiveDirName)
-	written, err := ReadFiles(bufio.NewReader(&wire), dst, MaxTotalBytes, nil)
+	written, err := ReadFiles(bufio.NewReader(&wire), dst, offeredNames(sources...), MaxTotalBytes, nil)
 	if err != nil {
 		t.Fatalf("ReadFiles: %v", err)
 	}
@@ -392,7 +422,7 @@ func TestReceiveNeverOverwrites(t *testing.T) {
 	if err := WriteFiles(&wire, []FileSource{src}, nil); err != nil {
 		t.Fatal(err)
 	}
-	written, err := ReadFiles(bufio.NewReader(&wire), dst, MaxTotalBytes, nil)
+	written, err := ReadFiles(bufio.NewReader(&wire), dst, offeredNames(src), MaxTotalBytes, nil)
 	if err != nil {
 		t.Fatalf("ReadFiles: %v", err)
 	}
@@ -403,6 +433,55 @@ func TestReceiveNeverOverwrites(t *testing.T) {
 	mine, _ := os.ReadFile(filepath.Join(dst, "a.txt"))
 	if string(mine) != "mine" {
 		t.Errorf("existing file was clobbered: %q", mine)
+	}
+}
+
+// Two devices sending a file of the same name at once used to write into one
+// .part file, and both arrived corrupt.
+func TestTransfersOfOneNameAtOnceStayApart(t *testing.T) {
+	first := bytes.Repeat([]byte("1"), 4*copyBufSize)
+	second := bytes.Repeat([]byte("2"), copyBufSize)
+	wire := func(content []byte) []byte {
+		var w bytes.Buffer
+		if err := WriteFiles(&w, []FileSource{sourceFor(t, "a.bin", content)}, nil); err != nil {
+			t.Fatal(err)
+		}
+		return w.Bytes()
+	}
+
+	dst := t.TempDir()
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		_, err := ReadFiles(bufio.NewReader(pr), dst, []string{"a.bin"}, MaxTotalBytes, nil)
+		_ = pr.CloseWithError(err) // unblocks the writes below if it failed
+		done <- err
+	}()
+
+	// Half the first arrives, the whole second, then the rest of the first.
+	data := wire(first)
+	if _, err := pw.Write(data[:len(data)/2]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadFiles(bufio.NewReader(bytes.NewReader(wire(second))), dst, []string{"a.bin"}, MaxTotalBytes, nil); err != nil {
+		t.Fatalf("second transfer: %v", err)
+	}
+	if _, err := pw.Write(data[len(data)/2:]); err != nil {
+		t.Fatalf("rest of the first: %v", err)
+	}
+	_ = pw.Close()
+	if err := <-done; err != nil {
+		t.Fatalf("first transfer: %v", err)
+	}
+
+	for name, want := range map[string][]byte{"a.bin": first, "a (2).bin": second} {
+		got, err := os.ReadFile(filepath.Join(dst, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s holds %d bytes starting %q, want %d of %q", name, len(got), got[:1], len(want), want[:1])
+		}
 	}
 }
 
@@ -421,7 +500,7 @@ func TestInterruptedTransferLeavesNoPartial(t *testing.T) {
 	cut := bytes.NewReader(full[:len(full)/2])
 
 	dst := t.TempDir()
-	written, err := ReadFiles(bufio.NewReader(cut), dst, MaxTotalBytes, nil)
+	written, err := ReadFiles(bufio.NewReader(cut), dst, offeredNames(src), MaxTotalBytes, nil)
 	if err == nil {
 		t.Fatal("a truncated stream was accepted")
 	}
@@ -444,15 +523,73 @@ func TestReadFilesRejectsMoreThanWasOffered(t *testing.T) {
 	}
 
 	// The offer said 100 bytes; the stream carries far more.
-	_, err := ReadFiles(bufio.NewReader(&wire), t.TempDir(), 100, nil)
+	_, err := ReadFiles(bufio.NewReader(&wire), t.TempDir(), offeredNames(src), 100, nil)
 	if err == nil {
 		t.Fatal("a stream larger than the offer was accepted")
 	}
 }
 
+// The receiver accepts the names they were shown, so only those are written.
+func TestReadFilesRefusesWhatWasNotOffered(t *testing.T) {
+	tests := []struct {
+		name    string
+		offered []string
+		sent    []string
+		want    []string // what is left in the folder
+		wantErr string   // "" means no error
+	}{
+		{name: "what was offered", offered: []string{"a.txt", "b.txt"}, sent: []string{"a.txt", "b.txt"}, want: []string{"a.txt", "b.txt"}},
+		{name: "cleaned as the prompt cleaned it", offered: []string{"notes.txt"}, sent: []string{"../notes.txt"}, want: []string{"notes.txt"}},
+		{name: "another name", offered: []string{"photo.jpg"}, sent: []string{"install.command"}, wantErr: "install.command was not offered"},
+		{name: "one more than offered", offered: []string{"a.txt"}, sent: []string{"a.txt", "b.txt"}, want: []string{"a.txt"}, wantErr: "b.txt was not offered"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sources := make([]FileSource, len(tc.sent))
+			for i, name := range tc.sent {
+				sources[i] = sourceFor(t, "body.bin", []byte("body"))
+				sources[i].Name = name
+			}
+			var wire bytes.Buffer
+			if err := WriteFiles(&wire, sources, nil); err != nil {
+				t.Fatalf("WriteFiles: %v", err)
+			}
+
+			dst := t.TempDir()
+			_, err := ReadFiles(bufio.NewReader(&wire), dst, tc.offered, MaxTotalBytes, nil)
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("ReadFiles(%q offered, %q sent): %v", tc.offered, tc.sent, err)
+			case tc.wantErr != "" && (err == nil || err.Error() != tc.wantErr):
+				t.Errorf("ReadFiles(%q offered, %q sent) = %v, want %q", tc.offered, tc.sent, err, tc.wantErr)
+			}
+			entries, err := os.ReadDir(dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var left []string
+			for _, e := range entries {
+				left = append(left, e.Name())
+			}
+			if !slices.Equal(left, tc.want) {
+				t.Errorf("left in the folder: %q, want %q", left, tc.want)
+			}
+		})
+	}
+}
+
+// offeredNames is what the receiver is shown for sources, as the gate cleans it.
+func offeredNames(sources ...FileSource) []string {
+	var names []string
+	for _, name := range FileNames(sources) {
+		names = append(names, SafeName(name))
+	}
+	return names
+}
+
 func TestReadFilesRejectsAGarbageHeader(t *testing.T) {
 	for _, body := range []string{"not json\n", "{}\n", `{"name":"","size":5}` + "\n"} {
-		_, err := ReadFiles(bufio.NewReader(strings.NewReader(body)), t.TempDir(), MaxTotalBytes, nil)
+		_, err := ReadFiles(bufio.NewReader(strings.NewReader(body)), t.TempDir(), []string{"received-file"}, MaxTotalBytes, nil)
 		if err == nil {
 			t.Errorf("accepted a garbage header: %q", body)
 		}
@@ -462,7 +599,7 @@ func TestReadFilesRejectsAGarbageHeader(t *testing.T) {
 // A header line that never ends must not make us buffer without limit.
 func TestReadFilesRejectsAnEndlessHeader(t *testing.T) {
 	endless := strings.NewReader(`{"name":"` + strings.Repeat("a", 2*maxHeaderLen))
-	if _, err := ReadFiles(bufio.NewReader(endless), t.TempDir(), MaxTotalBytes, nil); err == nil {
+	if _, err := ReadFiles(bufio.NewReader(endless), t.TempDir(), []string{"a"}, MaxTotalBytes, nil); err == nil {
 		t.Error("accepted an unterminated header")
 	}
 }
@@ -490,7 +627,7 @@ func TestProgressIsMonotonicAndComplete(t *testing.T) {
 	}
 
 	var got []int64
-	if _, err := ReadFiles(bufio.NewReader(&wire), t.TempDir(), MaxTotalBytes,
+	if _, err := ReadFiles(bufio.NewReader(&wire), t.TempDir(), offeredNames(src), MaxTotalBytes,
 		func(n int64) { got = append(got, n) }); err != nil {
 		t.Fatal(err)
 	}

@@ -2,9 +2,14 @@ import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import {
   appSettings, scanHits, setScanHits, scanModalOpen, setScanModalOpen, setProjects,
 } from '../../store';
+import { stopRemoved } from '../../lib/projectEdits';
 import { go } from '../../wails';
-import { shortenPath } from '../../lib/utils';
-import { defaultSelection, needsDecision, ordered, usable } from '../../lib/scanList';
+import { shortenPath, countOf } from '../../lib/utils';
+import { notify } from '../../lib/notify';
+import { createArming } from '../../lib/createArming';
+import { takeFocus } from '../../lib/takeFocus';
+import { commandName } from '../../lib/commandName';
+import { defaultSelection, needsDecision, onePerProject, ordered, runsElsewhere, sameProject, toggled, usable } from '../../lib/scanList';
 import type { ImportRecord, ScanHit } from '../../types';
 
 export default function ScanModal() {
@@ -22,6 +27,11 @@ export default function ScanModal() {
   // True when the dialog opened by itself with results the background job
   // found, which is a different situation from the user going looking.
   const [prompted, setPrompted] = createSignal(false);
+  // Only the latest scan's answer is shown: a slow one for a folder since
+  // changed, or for a dialog since closed, must not replace it.
+  let scanTicket = 0;
+  // Opening by itself, the dialog can put Import under a click on its way.
+  const { armed, arm } = createArming();
 
   // `on` rather than a bare effect: the body reads scanHits(), and
   // importSelected clears it — so a plain effect would re-enter here the moment
@@ -30,17 +40,20 @@ export default function ScanModal() {
   createEffect(on(scanModalOpen, (open) => {
     if (!open) return;
 
+    arm();
     const pending = scanHits();
     const dir = appSettings().scanDir || '';
     setRoot(dir);
     setHits(ordered(pending));
-    setSelected(defaultSelection(pending));
+    setSelected(defaultSelection(ordered(pending)));
     setExpanded(new Set<string>());
     setPrompted(pending.length > 0);
     setNotice('');
     setError('');
     setShowHistory(false);
     setShowUnchanged(false);
+    scanTicket++;
+    setScanning(false);
     void refreshHistory();
 
     // Opened by hand with a folder configured: scan straight away. The dialog
@@ -67,8 +80,10 @@ export default function ScanModal() {
     setScanning(true);
     setError('');
     setNotice('');
+    const ticket = ++scanTicket;
     try {
       const res = await go.ScanForConfigs(dir);
+      if (ticket !== scanTicket) return;
       const found = ordered(res.hits || []);
       setHits(found);
       setSelected(defaultSelection(found));
@@ -76,9 +91,9 @@ export default function ScanModal() {
       if (res.truncated) setError(res.truncated);
       else if (!res.hits?.length) setNotice(`No yv.yaml files under ${dir}.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (ticket === scanTicket) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setScanning(false);
+      if (ticket === scanTicket) setScanning(false);
     }
   }
 
@@ -87,12 +102,6 @@ export default function ScanModal() {
     if (!dir) return; // cancelled
     setRoot(dir);
     void rescan(dir);
-  }
-
-  function toggle(path: string) {
-    const next = new Set(selected());
-    next.has(path) ? next.delete(path) : next.add(path);
-    setSelected(next);
   }
 
   function toggleExpanded(path: string) {
@@ -106,7 +115,7 @@ export default function ScanModal() {
   const selectable = createMemo(() => pending().filter(usable));
 
   function selectAll() {
-    setSelected(new Set(selectable().map((h) => h.path)));
+    setSelected(onePerProject(selectable()));
   }
   function selectNone() {
     setSelected(new Set<string>());
@@ -123,8 +132,12 @@ export default function ScanModal() {
           setError(msg);
           return;
         }
-        setNotice(msg);
+        // The dialog closes below. A file that could not be imported is told
+        // in a message of its own; the ones that landed are in the sidebar.
+        if (msg.includes(' failed: ')) notify(msg);
         setProjects(await go.LoadProjects() as any);
+        // An import replaces a project, so a running command may be gone from it.
+        await stopRemoved();
       }
 
       // Every row that was shown counts as answered, ticked or not: declining
@@ -158,7 +171,7 @@ export default function ScanModal() {
   return (
     <Show when={scanModalOpen()}>
       <div class="modal-overlay" onClick={(e) => e.target === e.currentTarget && close()}>
-        <div class="modal-box scan-modal">
+        <div class="modal-box scan-modal" tabindex="-1" ref={takeFocus}>
           <div class="modal-title">{title()}</div>
           <Show when={prompted() && root()}>
             <div class="scan-subtitle">in {root()}</div>
@@ -196,7 +209,7 @@ export default function ScanModal() {
                       type="checkbox"
                       disabled={!usable(hit)}
                       checked={selected().has(hit.path)}
-                      onChange={() => toggle(hit.path)}
+                      onChange={() => setSelected(toggled(selected(), hit, pending()))}
                     />
                     <div class="scan-hit-body" onClick={() => usable(hit) && toggleExpanded(hit.path)}>
                       <div class="scan-hit-head">
@@ -211,9 +224,8 @@ export default function ScanModal() {
                             {hit.exists ? 'replace' : 'new'}
                           </span>
                           <span class="scan-hit-count">
-                            {hit.exists
-                              ? `${hit.existingCommands ?? 0} → ${hit.project.commands?.length ?? 0} commands`
-                              : `${hit.project.commands?.length ?? 0} commands`}
+                            {hit.exists && `${hit.existingCommands ?? 0} → `}
+                            {countOf(hit.project.commands?.length ?? 0, 'command')}
                           </span>
                           <Show when={hit.dropped}>
                             <span class="scan-hit-dropped">{hit.dropped} skipped</span>
@@ -221,6 +233,11 @@ export default function ScanModal() {
                         </Show>
                       </div>
                       <div class="scan-hit-path" title={hit.path}>{shortenPath(hit.path)}</div>
+                      <Show when={sameProject(hit, pending())[0]}>
+                        {(other) => (
+                          <div class="scan-hit-same">Same project as {shortenPath(other().path)}: only one can be imported.</div>
+                        )}
+                      </Show>
                       <Show when={hit.error}>
                         <div class="scan-hit-error">{hit.error}</div>
                       </Show>
@@ -245,12 +262,17 @@ export default function ScanModal() {
                         {(cmd) => (
                           <div class="scan-cmd">
                             <div class="scan-cmd-head">
-                              <span class="scan-cmd-label">{cmd.label || cmd.id}</span>
+                              <span class="scan-cmd-label">{commandName(cmd)}</span>
                               <Show when={cmd.group}>
                                 <span class="scan-cmd-group">{cmd.group}</span>
                               </Show>
                             </div>
                             <code class="scan-cmd-text">{cmd.command}</code>
+                            <Show when={runsElsewhere(hit, cmd)}>
+                              {(at) => (
+                                <div class="scan-cmd-dir" classList={{ outside: at().outside }}>runs in {at().dir}</div>
+                              )}
+                            </Show>
                             <Show when={cmd.preCommands?.length}>
                               <For each={cmd.preCommands}>
                                 {(pre) => (
@@ -354,7 +376,7 @@ export default function ScanModal() {
               class="btn-primary"
               type="button"
               onClick={importSelected}
-              disabled={busy() || !pending().length}
+              disabled={busy() || !armed() || !pending().length}
             >
               {busy()
                 ? 'Importing…'

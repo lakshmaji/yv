@@ -1,4 +1,4 @@
-import { Show, createMemo } from 'solid-js';
+import { Show, createMemo, createSignal } from 'solid-js';
 import {
   updateModalOpen,
   setUpdateModalOpen,
@@ -8,6 +8,7 @@ import {
 import { go } from '../../wails';
 import { formatBytes } from '../../lib/utils';
 import { formatReleaseNotes } from '../../lib/releaseNotes';
+import { takeFocus } from '../../lib/takeFocus';
 
 /**
  * One dialog, one screen per status.
@@ -25,6 +26,18 @@ export default function UpdateModal() {
 
   function close() {
     setUpdateModalOpen(false);
+  }
+
+  // Installing takes a while and publishes nothing until it is over; a
+  // failure arrives as a state of its own.
+  const [installing, setInstalling] = createSignal(false);
+  async function restart() {
+    setInstalling(true);
+    try {
+      await go.RestartToUpdate();
+    } finally {
+      setInstalling(false);
+    }
   }
 
   function handleOverlayClick(e: MouseEvent) {
@@ -51,7 +64,7 @@ export default function UpdateModal() {
         <div class="modal-box update-modal">
           <div class="kb-header">
             <div class="modal-title">Software Update</div>
-            <button class="kb-close" onClick={close} title="Close">✕</button>
+            <button class="kb-close" ref={takeFocus} onClick={close} title="Close">✕</button>
           </div>
 
           <div class="update-current">
@@ -128,8 +141,8 @@ export default function UpdateModal() {
             </Show>
 
             <Show when={state().status === 'ready'}>
-              <button class="btn-primary" onClick={() => go.RestartToUpdate()}>
-                Restart now
+              <button class="btn-primary" disabled={installing()} onClick={() => void restart()}>
+                {installing() ? 'Installing…' : 'Restart now'}
               </button>
             </Show>
 

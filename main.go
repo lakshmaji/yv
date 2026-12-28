@@ -11,7 +11,6 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"yv/internal/logger"
 )
 
@@ -86,25 +85,16 @@ func main() {
 				return true
 			}
 
-			running := app.GetRunningCommands()
-			if len(running) == 0 {
-				return false
+			if running := app.GetRunningCommands(); len(running) > 0 {
+				message := fmt.Sprintf("%d command(s) are still running. Kill all and quit?", len(running))
+				if !confirm(ctx, "Quit yv?", message, "Quit") {
+					return true
+				}
+				app.StopAllCommands()
 			}
 
-			result, err := wailsRuntime.MessageDialog(ctx, wailsRuntime.MessageDialogOptions{
-				Type:          wailsRuntime.QuestionDialog,
-				Title:         "Quit yv?",
-				Message:       fmt.Sprintf("%d command(s) are still running. Kill all and quit?", len(running)),
-				Buttons:       []string{"Quit", "Cancel"},
-				DefaultButton: "Cancel",
-				CancelButton:  "Cancel",
-			})
-			if err != nil || result != "Quit" {
-				return true
-			}
-
-			app.StopAllCommands()
-			return false
+			// The board saves after a pause; it gets to before the window goes.
+			return app.quitting.hold(ctx)
 		},
 
 		OnShutdown: func(ctx context.Context) {

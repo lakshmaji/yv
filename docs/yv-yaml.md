@@ -12,6 +12,9 @@ At the **root of a repository**, named exactly `yv.yaml` (or `yv.yml`). Nothing 
 matches — `yv.yaml.example`, `.yv.yaml` and `config/yv.yaml` are all ignored by the
 scanner, though you can still import them by hand.
 
+It is at most 1 MB. It may be a link to another file, which is read in its place; a
+link to anything else is refused.
+
 ## The shortest useful file
 
 ```yaml
@@ -92,6 +95,10 @@ shortcuts:
 
 ## Field reference
 
+Keys marked `string` take text. Quote text that looks like a number or
+`true`/`false`, such as `id: "42"` or `command: "true"`: unquoted it is read as
+one, and the file is refused.
+
 ### Project
 
 | Key | Type | Required | Default | Notes |
@@ -102,36 +109,36 @@ shortcuts:
 | `groups` | list of strings | no | derived from commands | Groups with no commands still appear. Max 50. |
 | `groupPaths` | map of group → path | no | — | Per-group working directory override. |
 | `commands` | list of [Command](#command) | **yes** | — | At least one usable entry. Max 500. |
-| `shortcuts` | list of [Shortcut](#shortcut) | no | — | Runs several commands in order. |
-| `labelBgColor` | string | no | theme | `#rgb` or `#rrggbb`. |
-| `labelTxColor` | string | no | theme | `#rgb` or `#rrggbb`. |
+| `shortcuts` | list of [Shortcut](#shortcut) | no | — | Runs several commands in order. Max 100. |
+| `labelBgColor` | string | no | theme | `#rgb` or `#rrggbb`; anything else rejects the file. |
+| `labelTxColor` | string | no | theme | `#rgb` or `#rrggbb`; anything else rejects the file. |
 
 ### Command
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
 | `id` | string | **yes** | — | Must be unique within the file. |
-| `command` | string | **yes** | — | The shell command. Max 8 KB. |
+| `command` | string | **yes** | — | The shell command. Max 8 KB. It runs under `set -e`: with several lines, the first one that fails ends it. fish has no `set -e`, so where `$SHELL` is fish the later lines still run. |
 | `label` | string | no | — | Shown on the row. Max 200 characters. |
 | `description` | string | no | — | Free-text notes about the command, rendered as markdown in the preview. Max 20,000 characters. |
 | `group` | string | no | — | Which group tab it appears under. |
 | `workingDir` | string | no | the group or project dir | Overrides both. |
 | `interactive` | bool | no | `false` | Shows a stdin box while the command runs. |
-| `preCommands` | list of strings | no | — | Run in order **before** the command; a failure stops it starting. |
-| `postCommands` | list of [PostCommand](#postcommand) | no | — | Run **after** the command finishes. |
+| `preCommands` | list of strings | no | — | Run in order **before** the command. One that exits non-zero stops it starting, `a && b` with a failing `a` included; write `if a; then b; fi` for a step that may be skipped. |
+| `postCommands` | list of [PostCommand](#postcommand) | no | — | Run one after another **once the command has started**, alongside it; skipped if it fails or is stopped. With post-commands, the pre-commands get a shell of their own, so their `export`s do not reach the command. |
 
 ### PostCommand
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `command` | string | **yes** | — | The shell command. |
+| `command` | string | **yes** | — | The shell command. It runs under `set -e`, like the command itself. |
 | `timeout` | int | no | `120` | Seconds. |
 
 ### Shortcut
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `id` | string | **yes** | — | |
+| `id` | string | **yes** | — | Must be unique within the file. |
 | `name` | string | **yes** | — | |
 | `commandIds` | list of strings | **yes** | — | Run in this order. Unknown ids are skipped. |
 
@@ -140,19 +147,22 @@ emitted `workingdir` and `precommands` — still loads.
 
 ## The id is the identity
 
-`id` is how yv decides whether an imported file is a **new** project or an update to
-one you already have. Importing a file whose `id` matches an existing project
+`id` is how yv decides whether a file is a **new** project or an update to one you
+already have. Importing it from the scan's review, when a project has the same `id`,
 **replaces that project entirely** — its commands become exactly what the file says.
+**Import Project**, by hand, never replaces: it adds a project that is not there yet
+and skips one that is.
 
 That is the point of committing the file: when a colleague adds a command and you
-pull, importing gives you their list, including the commands they removed. It also
+pull, the scan offers you their list, including the commands they removed. It also
 means:
 
 - **Pick an id once and never change it.** Changing it makes a second, unrelated
   project rather than updating the first.
-- **Prefix your command ids with the project id** (`checkout-api-up`, not `up`) so two
-  repos cannot collide.
-- Two repos sharing an `id` will overwrite each other. Use the repository name.
+- Command ids only have to be unique within their project: two repos may both have an
+  `up`, and each runs and stops on its own, and is charted on its own.
+- Two repos sharing an `id` will overwrite each other. Use the repository name. When a
+  scan finds two files with one `id`, as in two clones of a repo, only one can be ticked.
 
 Nothing is ever replaced without you being asked, and the dialog shows every command
 in the file before you agree.
@@ -160,12 +170,20 @@ in the file before you agree.
 ## Paths
 
 **Omit `workingDir` unless you have a reason not to.** When it is absent, yv uses the
-folder the `yv.yaml` was found in — so the same committed file works on every
+folder the `yv.yaml` is in — so the same committed file works on every
 teammate's machine regardless of where they cloned it.
 
-Set it only for a directory that is genuinely fixed, and note that an absolute path
-from someone else's machine will not exist on yours. If a working directory is
-missing when you press Run, yv asks you to pick one and remembers your answer.
+The project's `workingDir`, each `groupPaths` entry and a command's `workingDir`
+may be relative, and are then taken from that same folder: `deploy/local` is
+`deploy/local` inside the clone. `~` and `~/…` are the home folder of whoever
+imports the file, and work in a folder typed into the app too.
+
+An absolute path from someone else's machine will not exist on yours. If a working
+directory is missing when you press Run, yv asks you to pick one and remembers
+your answer.
+
+**Export** into the project's folder (or one above it) writes the paths inside it
+as relative ones, so the exported `yv.yaml` can be committed as it is.
 
 ## Automatic scanning
 
@@ -186,8 +204,11 @@ These directories are never searched:
 | anything starting with `.` | `.git`, `.gradle`, `.cxx`, `.build`, `.next`, `.venv`, … |
 | `*.xcodeproj`, `*.xcworkspace` | Xcode bundles |
 
-If your config is not being found, check it is not inside one of these, and that it is
-named exactly `yv.yaml` or `yv.yml`.
+The folder you choose may be a link to somewhere else; links inside it are not
+followed.
+
+If your config is not being found, check it is not inside one of these or behind such
+a link, and that it is named exactly `yv.yaml` or `yv.yml`.
 
 ## What is deliberately not in this format
 
@@ -209,6 +230,10 @@ yv does not change that, but it does not make it quieter either:
 2. **You see the commands first.** Every row in the review dialog expands to the full
    text of every command, including `preCommands` and `postCommands`, which are
    labelled because they run automatically around a command you did press Run on.
+   A command that runs anywhere but the file's own folder says where, and a
+   folder outside it is highlighted. A command or folder holding a Unicode
+   direction override (U+202A–U+202E, U+2066–U+2069) is refused, since it would be
+   shown in another order from the one it runs in.
 3. **Importing never executes anything.** Import writes configuration. Commands run
    when you press Run, exactly as if you had typed them.
 

@@ -1,7 +1,7 @@
 // The Arrange menu, the colour legend and a connection's colour, end to end
 // under jsdom: real PGlite, store and DOM-overlay renderer; only Go is faked.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { BoardLayout, EdgeStyle } from '../../types';
 import { openBoardDb, type BoardDb } from '../db/client';
 import { createPersister } from '../db/persist';
@@ -79,6 +79,22 @@ describe('Arrange menu', () => {
     document.removeEventListener('keydown', reached);
     expect(reached).toHaveBeenCalledTimes(1);
     expect(btn.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it.each(['modal-overlay', 'spotlight-overlay'])('lets Escape through to a %s drawn over it, and closes', (over) => {
+    openMenu();
+    const front = document.body.appendChild(document.createElement('div'));
+    if (over === 'spotlight-overlay') front.id = over;
+    else front.className = over;
+    const reached = vi.fn();
+    document.addEventListener('keydown', reached);
+    onTestFinished(() => {
+      front.remove();
+      document.removeEventListener('keydown', reached);
+    });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(reached).toHaveBeenCalledTimes(1);
+    expect(menuButton().getAttribute('aria-expanded')).toBe('false');
   });
 
   const layouts: { label: string; want: BoardLayout | undefined }[] = [

@@ -29,7 +29,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -113,6 +112,8 @@ const (
 	// EventConnected and EventConnectClosed take that prompt off screen again.
 	EventConnected     = "share:connected"
 	EventConnectClosed = "share:connect-closed"
+	// EventOfferClosed takes down a transfer prompt that nobody can answer now.
+	EventOfferClosed = "share:offer-closed"
 	// EventProgress reports bytes moved during a file transfer, throttled.
 	EventProgress = "share:progress"
 	EventImported = "share:imported"
@@ -169,6 +170,9 @@ type Node struct {
 	// waiting two minutes for it.
 	decisionWait time.Duration
 
+	// events sends to the frontend. A field so a test can watch what is sent.
+	events func(ctx context.Context, name string, data ...any)
+
 	mu    sync.Mutex
 	peers map[peer.ID]*peerRec
 
@@ -185,6 +189,10 @@ type Node struct {
 	// several times before it is answered at all.
 	connPending sync.Map // string -> *connReq
 
+	// asking maps the code of each request this device is waiting on to the
+	// func that withdraws it.
+	asking sync.Map // string -> context.CancelFunc
+
 	// onPayload applies a received config payload and returns a human summary.
 	onPayload func(models.SharePayload) string
 
@@ -193,6 +201,14 @@ type Node struct {
 	// path is that the payload is never assembled in memory.
 	onFiles func(offer models.ShareOffer, body io.Reader, onProgress func(int64)) (string, error)
 
+	// newHost opens the host everything runs on. A field so a test can make
+	// starting fail, or hold it part way.
+	newHost func() (host.Host, error)
+
+	// life serialises Start and Stop, so a Stop cannot land part way through a
+	// Start and leave its host running. It guards started, which is set only
+	// once a Start has succeeded.
+	life    sync.Mutex
 	started bool
 }
 
@@ -210,7 +226,9 @@ func New(onPayload func(models.SharePayload) string) *Node {
 		peers:        make(map[peer.ID]*peerRec),
 		conns:        newConnTable(),
 		decisionWait: decisionTimeout,
+		events:       wailsRuntime.EventsEmit,
 		onPayload:    onPayload,
+		newHost:      listen,
 	}
 }
 
@@ -243,121 +261,6 @@ func (n *Node) LocalName() string {
 	return n.localName
 }
 
-// Start brings up the libp2p host, registers the stream handlers, and begins
-// advertising and browsing. Calling Start on a running Node is a no-op, so the
-// Discovery view can mount more than once without leaking hosts.
-//
-// wailsCtx is taken here rather than in New because the Wails runtime context
-// does not exist until the app has started, whereas the Node is constructed
-// alongside the other stores.
-func (n *Node) Start(wailsCtx context.Context) error {
-	n.mu.Lock()
-	if n.started {
-		n.mu.Unlock()
-		return nil
-	}
-	n.started = true
-	n.wails = wailsCtx
-	n.mu.Unlock()
-
-	// Published under the lock: a sweepLoop or handler goroutine left over from
-	// a previous Start may still be reading these while this one writes them.
-	// Stop -> Start is not exotic here, it is what leaving and re-entering the
-	// Discovery view does.
-	ctx, cancel := context.WithCancel(context.Background())
-	n.mu.Lock()
-	n.ctx, n.cancel = ctx, cancel
-	n.mu.Unlock()
-
-	h, err := libp2p.New(
-		libp2p.ListenAddrStrings(
-			"/ip4/0.0.0.0/udp/0/quic-v1",
-			"/ip4/0.0.0.0/tcp/0",
-		),
-	)
-	if err != nil {
-		n.teardown()
-		return fmt.Errorf("libp2p host: %w", err)
-	}
-	n.host = h
-
-	h.SetStreamHandler(HelloProto, n.handleHello)
-	h.SetStreamHandler(ShareProto, n.handleShare)
-	h.SetStreamHandler(FileProto, n.handleFiles)
-
-	h.Network().Notify(&network.NotifyBundle{
-		DisconnectedF: func(_ network.Network, c network.Conn) {
-			n.onDisconnected(c.RemotePeer())
-		},
-	})
-
-	svc := mdns.NewMdnsService(h, ServiceTag, n)
-	if err := svc.Start(); err != nil {
-		n.teardown()
-		return fmt.Errorf("mdns: %w", err)
-	}
-	n.mdns = svc
-
-	go n.sweepLoop(ctx)
-	return nil
-}
-
-// Stop closes everything and forgets all peers. The frontend clears its own
-// list on unmount, so no peer:lost storm is emitted here.
-func (n *Node) Stop() {
-	n.mu.Lock()
-	if !n.started {
-		n.mu.Unlock()
-		return
-	}
-	n.started = false
-	n.mu.Unlock()
-
-	n.teardown()
-}
-
-// context returns the context of the current Start, or a cancelled one when the
-// node is stopped. Guarded because handler goroutines can still be in flight
-// while Stop runs.
-func (n *Node) context() context.Context {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if n.ctx == nil {
-		return stoppedCtx
-	}
-	return n.ctx
-}
-
-// stoppedCtx stands in for "this node is not running": already cancelled, so
-// every select on it takes the shutdown branch immediately.
-var stoppedCtx = func() context.Context {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	return ctx
-}()
-
-func (n *Node) teardown() {
-	if n.cancel != nil {
-		n.cancel()
-	}
-	if n.mdns != nil {
-		_ = n.mdns.Close()
-		n.mdns = nil
-	}
-	if n.host != nil {
-		_ = n.host.Close()
-		n.host = nil
-	}
-
-	n.mu.Lock()
-	n.peers = make(map[peer.ID]*peerRec)
-	n.mu.Unlock()
-
-	// Connections do not survive discovery being switched off: the codes that
-	// opened them are gone from every screen by then.
-	n.conns = newConnTable()
-}
-
 // Peers returns the currently known peers. Used to seed a frontend that mounts
 // after discovery has already found somebody.
 func (n *Node) Peers() []models.PeerInfo {
@@ -379,7 +282,7 @@ func (n *Node) Peers() []models.PeerInfo {
 // peer (that is what keeps lastSeen fresh) and concurrently across peers, so it
 // must be cheap and idempotent for an already-known peer.
 func (n *Node) HandlePeerFound(ai peer.AddrInfo) {
-	if n.host == nil || ai.ID == n.host.ID() {
+	if h := n.hostRef(); h == nil || ai.ID == h.ID() {
 		return
 	}
 
@@ -427,7 +330,7 @@ func (n *Node) greet(ai peer.AddrInfo) {
 	rec.announced = true
 	n.mu.Unlock()
 
-	if h := n.host; h != nil {
+	if h := n.hostRef(); h != nil {
 		h.ConnManager().Protect(ai.ID, connTag)
 	}
 	n.emit(EventPeerFound, info)
@@ -435,7 +338,7 @@ func (n *Node) greet(ai peer.AddrInfo) {
 
 // fetchHello dials the peer and reads its self-description.
 func (n *Node) fetchHello(ai peer.AddrInfo) (models.PeerInfo, error) {
-	h := n.host
+	h := n.hostRef()
 	if h == nil {
 		return models.PeerInfo{}, fmt.Errorf("host closed")
 	}
@@ -555,7 +458,7 @@ func (n *Node) probe(id peer.ID, addrs []ma.Multiaddr) {
 	}
 
 	alive := false
-	if h := n.host; h != nil {
+	if h := n.hostRef(); h != nil {
 		// Still connected — the disconnect was one of several transports, or it
 		// has already been re-established. No dial needed.
 		if h.Network().Connectedness(id) == network.Connected {
@@ -642,7 +545,7 @@ func (n *Node) forget(id peer.ID) {
 	announced := rec.announced
 	n.mu.Unlock()
 
-	if h := n.host; h != nil {
+	if h := n.hostRef(); h != nil {
 		h.ConnManager().Unprotect(id, connTag)
 	}
 	if announced {
@@ -663,5 +566,5 @@ func (n *Node) emit(name string, data any) {
 	if ctx == nil {
 		return
 	}
-	wailsRuntime.EventsEmit(ctx, name, data)
+	n.events(ctx, name, data)
 }

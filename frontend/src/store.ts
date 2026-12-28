@@ -21,6 +21,8 @@ import type {
   ScanHit,
 } from './types';
 import { variantById } from './lib/drone';
+import { notify } from './lib/notify';
+import { runKey } from './lib/runKey';
 
 const DEFAULT_CMD_STATE: CmdState = {
   lines: [], collapsed: true, exitCode: null, stopped: false, running: false, trimmedCount: 0,
@@ -35,7 +37,7 @@ const [projects, setProjects] = createStore<Project[]>([]);
 
 // Selection
 const [selectedId, setSelectedId] = createSignal<string | null>(null);
-const [selectedGroup, setSelectedGroup] = createSignal('All');
+const [chosenGroup, setSelectedGroup] = createSignal('All');
 
 // Global Spotlight-style command search
 const [spotlightOpen, setSpotlightOpen] = createSignal(false);
@@ -53,14 +55,14 @@ function setHighlightedCmd(cmdId: string | null) {
   }
 }
 
-// Command whose terminal is blown up to fill the window. Only one at a time —
-// a single signal is the enforcement, not a per-row flag.
+// Command whose terminal is blown up to fill the window, by run key. Only one at
+// a time — a single signal is the enforcement, not a per-row flag.
 const [maximizedCmd, setMaximizedCmdSignal] = createSignal<string | null>(null);
 
 /** Maximizes a command (expanding its terminal), or restores when passed null. */
-function setMaximizedCmd(cmdId: string | null) {
-  if (cmdId) updateCmdState(cmdId, { collapsed: false });
-  setMaximizedCmdSignal(cmdId);
+function setMaximizedCmd(key: string | null) {
+  if (key) updateCmdState(key, { collapsed: false });
+  setMaximizedCmdSignal(key);
 }
 
 // Environments of the selected project (loaded from Go, which owns the secrets file)
@@ -166,17 +168,6 @@ function launchDrone(): void {
 // Nearby yv instances. Each one is a dinosaur on the Discovery map; an empty
 // list means an empty island, which is the honest thing to show.
 const [peers, setPeers] = createSignal<PeerInfo[]>([]);
-
-// A clicked dinosaur only knows its own name, so this is how the click gets back
-// to a peer id. Hostnames can collide; first match wins, which is the same
-// animal the user pointed at as far as the name is concerned.
-const peerByName = createMemo(() => {
-  const byName = new Map<string, PeerInfo>();
-  for (const p of peers()) {
-    if (!byName.has(p.name)) byName.set(p.name, p);
-  }
-  return byName;
-});
 
 // Outbound share: the peer whose dinosaur was tapped, null when the modal is shut.
 const [sharePeer, setSharePeer] = createSignal<PeerInfo | null>(null);
@@ -315,8 +306,14 @@ const [cmdState, setCmdState] = createSignal<Map<string, CmdState>>(new Map(), {
 // Per-shortcut execution state
 const [shortcutState, setShortcutState] = createSignal<Map<string, ShortcutState>>(new Map(), { equals: false });
 
-// Wails event listener unsubscribers
-const listeners = new Map<string, { offOutput: () => void; offDone: () => void; offPostDone: (() => void) | null }>();
+// Wails event listener unsubscribers, and how to answer whoever awaits a run
+// that a new one replaces before it could report back.
+const listeners = new Map<string, {
+  offOutput: () => void;
+  offDone: () => void;
+  offPostDone: (() => void) | null;
+  replaced: () => void;
+}>();
 
 // Layout
 const [sidebarWidth, setSidebarWidth] = createSignal(220);
@@ -336,13 +333,22 @@ const [settingsProjectId, setSettingsProjectId] = createSignal<string | null>(nu
 // Derived
 const selectedProject = createMemo(() => projects.find(p => p.id === selectedId()) || null);
 
+/** The run key of a command of the selected project, whose rows are on screen. */
+const rowKey = (cmdId: string) => runKey(selectedId() ?? '', cmdId);
+
 const visibleGroups = createMemo(() => {
   const proj = selectedProject();
   if (!proj) return [];
   const stored = proj.groups || [];
   const derived = (proj.commands || []).map(c => c.group).filter(Boolean);
-  return [...new Set([...stored, ...derived])].sort();
+  // "All" is the list of every command, not a group of its own.
+  return [...new Set([...stored, ...derived])].filter((g) => g !== 'All').sort();
 });
+
+// The group on screen: the chosen one while the project has it, else All. It is
+// derived, so a group whose last command is moved away cannot stay selected, and
+// one that a failed save puts back is selected again.
+const selectedGroup = createMemo(() => (visibleGroups().includes(chosenGroup()) ? chosenGroup() : 'All'));
 
 // Commands shown in the main panel — filtered by the selected group only.
 // Search is global and lives in the Spotlight overlay, not in this list.
@@ -361,17 +367,27 @@ const activeEnv = createMemo(() => {
 
 const activeEnvVarCount = createMemo(() => activeEnv()?.vars?.length || 0);
 
+let envTicket = 0;
+let envProblem = '';
+
 /** Loads the environments of a project into the store (empty on failure). */
 async function loadProjectEnvs(projectId: string | null, fetch: (id: string) => Promise<ProjectEnvs>) {
-  if (!projectId) {
-    setProjectEnvs({ environments: [], activeId: '' });
-    return;
-  }
+  // The environments are saved back to the selected project, so only the
+  // answer for the latest one may be shown.
+  const ticket = ++envTicket;
+  const show = (envs?: ProjectEnvs) => {
+    if (ticket === envTicket) setProjectEnvs({ environments: envs?.environments || [], activeId: envs?.activeId || '' });
+  };
+  if (!projectId) return show();
   try {
-    const envs = await fetch(projectId);
-    setProjectEnvs({ environments: envs?.environments || [], activeId: envs?.activeId || '' });
-  } catch {
-    setProjectEnvs({ environments: [], activeId: '' });
+    show(await fetch(projectId));
+  } catch (err) {
+    show();
+    // Commands run without an environment then, which is worth saying once.
+    if (String(err) !== envProblem) {
+      envProblem = String(err);
+      notify('Could not load environments: ' + envProblem);
+    }
   }
 }
 
@@ -401,11 +417,16 @@ interface DashboardOptions {
   heatmapDays?: number;
 }
 
+// Only the newest load may land: a year of samples must not overwrite the day
+// picked after it because it answered later.
+let dashTicket = 0;
+
 /**
  * Loads everything the dashboard renders. Both requests are issued together so
  * one slow read does not stall the other.
  */
 async function loadDashboard(fetchers: DashboardFetchers, opts: DashboardOptions) {
+  const ticket = ++dashTicket;
   setDashLoading(true);
   setDashError('');
 
@@ -421,17 +442,19 @@ async function loadDashboard(fetchers: DashboardFetchers, opts: DashboardOptions
       fetchers.frequency({ from, to, groupBy: opts.groupBy }),
       fetchers.activity(opts.heatmapDays ?? 365),
     ]);
+    if (ticket !== dashTicket) return;
     setMetricsResult(metrics ?? null);
     setFrequencyResult(frequency ?? null);
     setActivityHeatmap(activity ?? null);
     setDashError(metrics?.error || frequency?.error || activity?.error || '');
   } catch (e) {
+    if (ticket !== dashTicket) return;
     setMetricsResult(null);
     setFrequencyResult(null);
     setActivityHeatmap(null);
     setDashError(e instanceof Error ? e.message : String(e));
   } finally {
-    setDashLoading(false);
+    if (ticket === dashTicket) setDashLoading(false);
   }
 }
 
@@ -451,21 +474,22 @@ function projectRunningCount(projectId: string): number {
   const cs = cmdState();
   let count = 0;
   for (const cmd of proj.commands) {
-    if (cs.get(cmd.id)?.running) count++;
+    if (cs.get(runKey(proj.id, cmd.id))?.running) count++;
   }
   return count;
 }
 
-function getCmdState(cmdId: string): CmdState {
-  return cmdState().get(cmdId) || { ...DEFAULT_CMD_STATE };
+// Run state is kept by run key (lib/runKey), never by command id alone.
+function getCmdState(key: string): CmdState {
+  return cmdState().get(key) || { ...DEFAULT_CMD_STATE };
 }
 
-function updateCmdState(cmdId: string, updater: Partial<CmdState> | ((prev: CmdState) => CmdState)) {
+function updateCmdState(key: string, updater: Partial<CmdState> | ((prev: CmdState) => CmdState)) {
   setCmdState(prev => {
     const map = new Map(prev);
-    const current = map.get(cmdId) || { ...DEFAULT_CMD_STATE };
+    const current = map.get(key) || { ...DEFAULT_CMD_STATE };
     const updated = typeof updater === 'function' ? updater(current) : { ...current, ...updater };
-    map.set(cmdId, updated);
+    map.set(key, updated);
     return map;
   });
 }
@@ -499,7 +523,7 @@ export {
   previewingCmd, setPreviewingCmd,
   editingShortcut, setEditingShortcut,
   settingsProjectId, setSettingsProjectId,
-  selectedProject, visibleGroups, filteredCommands,
+  selectedProject, rowKey, visibleGroups, filteredCommands,
   runningCount, projectRunningCount,
   resourceStats, setResourceStats,
   searchQuery, setSearchQuery,
@@ -523,7 +547,7 @@ export {
   droneLaunch, launchDrone,
   droneVariant, droneFanClip, droneCrashClip,
   noDevicesOpen, setNoDevicesOpen,
-  peers, setPeers, peerByName,
+  peers, setPeers,
   sharePeer, setSharePeer,
   shareBusy, setShareBusy,
   shareError, setShareError,
