@@ -1159,3 +1159,53 @@ func TestSendLargeFile(t *testing.T) {
 		t.Error("the file arrived corrupted")
 	}
 }
+
+// A large transfer can outlast ConnTTL, which used to leave the sender having
+// to connect again for the next one.
+func TestConnectionOutlivesATransferLongerThanItsTTL(t *testing.T) {
+	tests := []struct {
+		name string
+		send func(ctx context.Context, t *testing.T, sender, receiver *Node, lapse func()) error
+	}{
+		{name: "config", send: func(ctx context.Context, _ *testing.T, sender, receiver *Node, lapse func()) error {
+			receiver.onPayload = func(models.SharePayload) string { lapse(); return "ok" }
+			offer := models.ShareOffer{TransferID: "1", Scope: ScopeApp}
+			return sender.Send(ctx, receiver.host.ID().String(), offer, samplePayload())
+		}},
+		{name: "files", send: func(ctx context.Context, t *testing.T, sender, receiver *Node, lapse func()) error {
+			fileSink(t, receiver)
+			land := receiver.onFiles
+			receiver.onFiles = func(o models.ShareOffer, body io.Reader, progress func(int64)) (string, error) {
+				lapse()
+				return land(o, body, progress)
+			}
+			files := []FileSource{sourceFor(t, "a.txt", []byte("data"))}
+			offer := models.ShareOffer{TransferID: "1", Scope: ScopeFiles, FileNames: FileNames(files), TotalBytes: TotalBytes(files)}
+			return sender.SendFiles(ctx, receiver.host.ID().String(), offer, files)
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			receiver := newTestNode(t, "Bronte", nil)
+			sender := newTestNode(t, "Rexy", nil)
+			connect(t, sender, receiver)
+			letIn(t, receiver, sender)
+			autoRespond(t, receiver, true)
+
+			// As if the TTL ran out, and the sweep came round, mid-transfer.
+			lapse := func() {
+				receiver.conns.Open(sender.host.ID(), time.Now().Add(-ConnTTL-time.Minute))
+				receiver.conns.Sweep(time.Now())
+			}
+
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			if err := tc.send(ctx, t, sender, receiver, lapse); err != nil {
+				t.Fatalf("send: %v", err)
+			}
+			if !receiver.conns.Connected(sender.host.ID(), time.Now()) {
+				t.Error("Connected after the transfer = false, want true")
+			}
+		})
+	}
+}

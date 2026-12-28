@@ -182,6 +182,9 @@ func (n *Node) handleFiles(s network.Stream) {
 		return
 	}
 
+	release := n.conns.Hold(in.remote)
+	defer func() { release(time.Now()) }()
+
 	report := n.progressReporter(in.offer.TransferID, "receive", in.offer.TotalBytes)
 	body := &touchReader{r: in.body, touch: func() {
 		_ = s.SetReadDeadline(time.Now().Add(idleTimeout))

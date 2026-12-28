@@ -37,10 +37,13 @@ const MaxCodeAttempts = 5
 type connTable struct {
 	mu sync.Mutex
 	m  map[peer.ID]time.Time // peer -> expiry
+	// held counts the accepted transfers running per peer. A held connection
+	// does not lapse: one can outlast ConnTTL.
+	held map[peer.ID]int
 }
 
 func newConnTable() *connTable {
-	return &connTable{m: make(map[peer.ID]time.Time)}
+	return &connTable{m: make(map[peer.ID]time.Time), held: make(map[peer.ID]int)}
 }
 
 // Open marks a peer as connected, starting its clock.
@@ -56,7 +59,27 @@ func (t *connTable) Connected(id peer.ID, now time.Time) bool {
 	defer t.mu.Unlock()
 
 	exp, ok := t.m[id]
-	return ok && now.Before(exp)
+	return ok && (now.Before(exp) || t.held[id] > 0)
+}
+
+// Hold keeps a connection open while a transfer this device accepted runs. The
+// returned release, called when it ends, starts the connection's clock again.
+// Neither reopens a connection closed by Forget or Clear.
+func (t *connTable) Hold(id peer.ID) (release func(now time.Time)) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.held[id]++
+
+	return func(now time.Time) {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if t.held[id]--; t.held[id] == 0 {
+			delete(t.held, id)
+		}
+		if _, ok := t.m[id]; ok {
+			t.m[id] = now.Add(ConnTTL)
+		}
+	}
 }
 
 // Touch extends a live connection, so a long browse for a file does not expire
@@ -91,7 +114,7 @@ func (t *connTable) Sweep(now time.Time) {
 	defer t.mu.Unlock()
 
 	for id, exp := range t.m {
-		if !now.Before(exp) {
+		if !now.Before(exp) && t.held[id] == 0 {
 			delete(t.m, id)
 		}
 	}

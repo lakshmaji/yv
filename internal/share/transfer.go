@@ -382,6 +382,9 @@ func (n *Node) handleShare(s network.Stream) {
 		return
 	}
 
+	release := n.conns.Hold(in.remote)
+	defer func() { release(time.Now()) }()
+
 	_ = s.SetReadDeadline(time.Now().Add(payloadTimeout))
 	payload, err := readPayload(in.body, maxPayload)
 	if err != nil {

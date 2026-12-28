@@ -603,6 +603,40 @@ func TestConnTable(t *testing.T) {
 		}
 	})
 
+	t.Run("a held connection does not lapse, and release restarts its clock", func(t *testing.T) {
+		tab := newConnTable()
+		tab.Open(id, now)
+		first, second := tab.Hold(id), tab.Hold(id)
+
+		after := now.Add(ConnTTL + time.Minute)
+		tab.Sweep(after)
+		first(after)
+		tab.Sweep(after.Add(ConnTTL + time.Minute))
+		if !tab.Connected(id, after.Add(ConnTTL+time.Minute)) {
+			t.Error("lapsed with a transfer still running")
+		}
+
+		second(after)
+		if !tab.Connected(id, after.Add(ConnTTL-time.Second)) {
+			t.Error("release did not restart the clock")
+		}
+		if tab.Connected(id, after.Add(ConnTTL+time.Second)) {
+			t.Error("still connected a TTL after the last release")
+		}
+	})
+
+	t.Run("release does not reopen a forgotten connection", func(t *testing.T) {
+		tab := newConnTable()
+		tab.Open(id, now)
+		release := tab.Hold(id)
+		tab.Forget(id)
+		release(now)
+
+		if tab.Connected(id, now) {
+			t.Error("release reopened a forgotten connection")
+		}
+	})
+
 	t.Run("sweep drops only what has expired", func(t *testing.T) {
 		tab := newConnTable()
 		tab.Open(id, now)
