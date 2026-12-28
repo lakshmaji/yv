@@ -36,12 +36,11 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
       <div class="dock-bar">
         <label class="dock-workflow">
           <span class="field-label">Workflow</span>
-          <select
-            value={s.activeWorkflow() ?? ''}
-            onChange={(e) => void s.selectWorkflow(e.currentTarget.value || null)}
-          >
-            <option value="">—</option>
-            <For each={workflows()}>{(w) => <option value={w.id}>{w.name}</option>}</For>
+          {/* Chosen on the options: an edit makes them anew, and a `value`
+              set on the select would not be set again. */}
+          <select onChange={(e) => void s.selectWorkflow(e.currentTarget.value || null)}>
+            <option value="" selected={!s.activeWorkflow()}>—</option>
+            <For each={workflows()}>{(w) => <option value={w.id} selected={w.id === s.activeWorkflow()}>{w.name}</option>}</For>
           </select>
         </label>
         <button

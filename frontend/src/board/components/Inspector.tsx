@@ -236,8 +236,9 @@ function WorkflowInspector(p: { id: string }) {
             <input value={wf().name} maxLength={MAX_FIELD} onInput={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { name: e.currentTarget.value } }, key('name'))} />
           </label>
           <label class="field"><span class="field-label">Enters at</span>
-            <select value={wf().entry} onChange={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { entry: e.currentTarget.value } })}>
-              <For each={elements()}>{(el) => <option value={el.id}>{el.label}</option>}</For>
+            {/* Chosen on the options, which any edit of a box makes anew. */}
+            <select onChange={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { entry: e.currentTarget.value } })}>
+              <For each={elements()}>{(el) => <option value={el.id} selected={el.id === wf().entry}>{el.label}</option>}</For>
             </select>
           </label>
           <label class="field"><span class="field-label">Seed (same seed, same replay)</span>
