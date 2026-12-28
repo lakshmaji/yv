@@ -6,6 +6,7 @@ import { stopRemoved } from '../../lib/projectEdits';
 import { go } from '../../wails';
 import { shortenPath, countOf } from '../../lib/utils';
 import { notify } from '../../lib/notify';
+import { createArming } from '../../lib/createArming';
 import { takeFocus } from '../../lib/takeFocus';
 import { commandName } from '../../lib/commandName';
 import { defaultSelection, needsDecision, onePerProject, ordered, runsElsewhere, sameProject, toggled, usable } from '../../lib/scanList';
@@ -29,6 +30,8 @@ export default function ScanModal() {
   // Only the latest scan's answer is shown: a slow one for a folder since
   // changed, or for a dialog since closed, must not replace it.
   let scanTicket = 0;
+  // Opening by itself, the dialog can put Import under a click on its way.
+  const { armed, arm } = createArming();
 
   // `on` rather than a bare effect: the body reads scanHits(), and
   // importSelected clears it — so a plain effect would re-enter here the moment
@@ -37,6 +40,7 @@ export default function ScanModal() {
   createEffect(on(scanModalOpen, (open) => {
     if (!open) return;
 
+    arm();
     const pending = scanHits();
     const dir = appSettings().scanDir || '';
     setRoot(dir);
@@ -372,7 +376,7 @@ export default function ScanModal() {
               class="btn-primary"
               type="button"
               onClick={importSelected}
-              disabled={busy() || !pending().length}
+              disabled={busy() || !armed() || !pending().length}
             >
               {busy()
                 ? 'Importing…'

@@ -366,7 +366,9 @@ describe('removing what is running', () => {
     setScanHits([{ path: '/x/yv.yaml', dir: '/x', hash: 'h', exists: false, project: p }]);
     app();
     setScanModalOpen(true);
-    fireEvent.click(await screen.findByText('Import 1 project'));
+    const button = await screen.findByText<HTMLButtonElement>('Import 1 project');
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
     await vi.waitFor(() => expect(go.stopped).toEqual([c1]));
   });
 });

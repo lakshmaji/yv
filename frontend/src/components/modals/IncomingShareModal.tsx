@@ -10,10 +10,9 @@ import {
 import { closeOffer, offerExpired } from '../../lib/incomingOffers';
 import { takeFocus } from '../../lib/takeFocus';
 import { secondClick } from '../../lib/secondClick';
+import { createArming } from '../../lib/createArming';
 import { go } from '../../wails';
 import { formatBytes } from '../../lib/utils';
-
-const ARM_MS = 500;
 
 /**
  * Asks whether to accept config another device is offering.
@@ -32,10 +31,9 @@ export default function IncomingShareModal() {
   const [openError, setOpenError] = createSignal<string | null>(null);
 
   // Accept is where the last offer's Done was, and this prompt can take its
-  // place at any moment: a click already on its way must not accept it.
-  const [armed, setArmed] = createSignal(false);
-  const arming = setTimeout(() => setArmed(true), ARM_MS);
-  onCleanup(() => clearTimeout(arming));
+  // place at any moment. The prompt is keyed per offer, so once is enough.
+  const { armed, arm } = createArming();
+  arm();
   /** A button's click, unless it is the second of a double-click. */
   const once = (act: () => void) => (e: MouseEvent) => {
     if (!secondClick(e)) act();

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 
 // Each scan answers when the test says so.
@@ -112,6 +112,25 @@ describe('an import from the review', () => {
     project: { id: 'api', name: 'api', workingDir: '/api', groups: [], commands: [{ id: 'up', label: 'Up', command: 'make up', group: '' }] },
   };
 
+  // It can open by itself, over whatever is being clicked.
+  it('cannot import the moment it opens, each time it opens', () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    setScanHits([hit]);
+    render(() => <ScanModal />);
+    const button = () => screen.getByText<HTMLButtonElement>('Import 1 project');
+    for (let opening = 0; opening < 2; opening++) {
+      setScanModalOpen(false);
+      setScanHits([hit]);
+      setScanModalOpen(true);
+      expect(button().disabled).toBe(true);
+      vi.advanceTimersByTime(500);
+      expect(button().disabled).toBe(false);
+    }
+  });
+
   it.each([
     {
       name: 'says which files failed, as the dialog closes at once',
@@ -125,7 +144,9 @@ describe('an import from the review', () => {
     setScanModalOpen(true);
     render(() => <ScanModal />);
 
-    fireEvent.click(screen.getByText('Import 1 project'));
+    const button = screen.getByText<HTMLButtonElement>('Import 1 project');
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
 
     await vi.waitFor(() => expect(scanModalOpen()).toBe(false));
     expect(notice()).toBe(shown);
