@@ -2,7 +2,7 @@
 // The prompt for another device's offer, with only Go faked.
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { Show } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const fake = vi.hoisted(() => {
   const state = { result: 'ok', sent: [] as [string, boolean][] };
@@ -36,6 +36,12 @@ const Prompt = () => (
   </Show>
 );
 const title = () => document.querySelector('.modal-title')?.textContent ?? '';
+const button = (name: string) => screen.getByText(name) as HTMLButtonElement;
+/** Accept, once the prompt has been up long enough to take it. */
+async function accept() {
+  await vi.waitFor(() => expect(button('Accept').disabled).toBe(false));
+  fireEvent.click(button('Accept'));
+}
 
 beforeEach(() => {
   Object.assign(fake, { result: 'ok', sent: [] });
@@ -53,7 +59,7 @@ describe('offers from nearby devices', () => {
     offerArrived(alice);
     render(Prompt);
     fake.result = 'error: that transfer is no longer waiting';
-    fireEvent.click(screen.getByText('Accept'));
+    await accept();
     expect(await screen.findByText('This offer expired before it was answered.')).toBeTruthy();
     fireEvent.click(screen.getByText('Close'));
     expect(incomingShare()).toBeNull();
@@ -67,6 +73,31 @@ describe('offers from nearby devices', () => {
     fireEvent.click(screen.getByText('Decline'));
     await vi.waitFor(() => expect(title()).toBe('Bob wants to share'));
     expect(fake.sent).toEqual([['a', false]]);
+  });
+
+  // Accept appears where the last offer's Done was, so a click meant for that
+  // must not take this one.
+  it('cannot be accepted the moment it appears', () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    offerArrived(alice);
+    render(Prompt);
+    fireEvent.click(button('Accept'));
+    expect(fake.sent).toEqual([]);
+    vi.advanceTimersByTime(500);
+    fireEvent.click(button('Accept'));
+    expect(fake.sent).toEqual([['a', true]]);
+  });
+
+  const doubles = ['Decline', 'Accept'];
+  it.each(doubles)('is not answered by the second click of a double-click on %s', async (name) => {
+    offerArrived(alice);
+    render(Prompt);
+    await vi.waitFor(() => expect(button('Accept').disabled).toBe(false));
+    fireEvent.click(button(name), { detail: 2 });
+    expect(fake.sent).toEqual([]);
   });
 
   it('drops a waiting one that expires', async () => {

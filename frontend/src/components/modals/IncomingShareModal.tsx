@@ -9,8 +9,11 @@ import {
 } from '../../store';
 import { closeOffer, offerExpired } from '../../lib/incomingOffers';
 import { takeFocus } from '../../lib/takeFocus';
+import { secondClick } from '../../lib/secondClick';
 import { go } from '../../wails';
 import { formatBytes } from '../../lib/utils';
+
+const ARM_MS = 500;
 
 /**
  * Asks whether to accept config another device is offering.
@@ -27,6 +30,16 @@ export default function IncomingShareModal() {
   // manager is missing, the binding is stale, or the path is wrong, and those
   // need different things done about them.
   const [openError, setOpenError] = createSignal<string | null>(null);
+
+  // Accept is where the last offer's Done was, and this prompt can take its
+  // place at any moment: a click already on its way must not accept it.
+  const [armed, setArmed] = createSignal(false);
+  const arming = setTimeout(() => setArmed(true), ARM_MS);
+  onCleanup(() => clearTimeout(arming));
+  /** A button's click, unless it is the second of a double-click. */
+  const once = (act: () => void) => (e: MouseEvent) => {
+    if (!secondClick(e)) act();
+  };
 
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -119,7 +132,7 @@ export default function IncomingShareModal() {
                 Show downloaded folder
               </button>
             </Show>
-            <button class="btn-primary" onClick={closeOffer}>
+            <button class="btn-primary" onClick={once(closeOffer)}>
               Done
             </button>
           </div>
@@ -129,7 +142,7 @@ export default function IncomingShareModal() {
           <div class="modal-title">Transfer from {offer()?.fromName} failed</div>
           <div class="share-error">{incomingError()}</div>
           <div class="modal-footer">
-            <button class="btn-primary" onClick={closeOffer}>
+            <button class="btn-primary" onClick={once(closeOffer)}>
               Close
             </button>
           </div>
@@ -198,14 +211,14 @@ export default function IncomingShareModal() {
               data-first-focus
               class="btn-cancel"
               disabled={incomingBusy()}
-              onClick={() => void respond(false)}
+              onClick={once(() => void respond(false))}
             >
               Decline
             </button>
             <button
               class="btn-primary"
-              disabled={incomingBusy()}
-              onClick={() => void respond(true)}
+              disabled={incomingBusy() || !armed()}
+              onClick={once(() => void respond(true))}
             >
               {incomingBusy() ? 'Receiving…' : 'Accept'}
             </button>
