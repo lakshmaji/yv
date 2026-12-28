@@ -21,6 +21,8 @@ describe('defaultBadge', () => {
     ['payments', 'PAY'],
     ['order-event-bus', 'OEB'],
     ['a b c d e', 'ABC'],
+    ['Cache 🔥', 'C🔥'],
+    ['ab🚀cd', 'AB🚀'],
     ['   ', '?'],
   ])('%j → %s', (label, want) => expect(defaultBadge(label)).toBe(want));
 });

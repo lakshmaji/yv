@@ -8,6 +8,7 @@
 // placed, so a board still works where the component does not exist (another
 // machine, or after it was deleted): the box just loses its icon.
 import { createSignal } from 'solid-js';
+import { firstChars } from '../../lib/firstChars';
 import type { CustomComponent } from '../../types';
 import type { CatalogEntry, ComponentKind, Provider } from './types';
 
@@ -23,8 +24,8 @@ const [byId, setById] = createSignal<ReadonlyMap<string, CatalogEntry>>(new Map(
 /** Up to three capitals from the name, for a component with no badge. */
 export function defaultBadge(label: string): string {
   const words = label.trim().split(/[\s._-]+/).filter(Boolean);
-  const b = words.length > 1 ? words.map((w) => w[0]).join('') : (words[0] ?? '').slice(0, 3);
-  return b.slice(0, 3).toUpperCase() || '?';
+  const b = words.length > 1 ? words.map((w) => firstChars(w, 1)).join('') : (words[0] ?? '');
+  return firstChars(b, 3).toUpperCase() || '?';
 }
 
 /** An id from a name: a-z 0-9 -, at most 48, not one already taken. */

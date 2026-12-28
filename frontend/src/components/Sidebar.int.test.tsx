@@ -99,3 +99,14 @@ describe('a project colour', () => {
     ]);
   });
 });
+
+describe('a project avatar', () => {
+  it('shows the first two characters, an emoji whole', () => {
+    setProjects([
+      { id: 'a', name: 'shop', workingDir: '/', groups: [], commands: [] },
+      { id: 'b', name: 'a🔥b', workingDir: '/', groups: [], commands: [] },
+    ]);
+    render(() => <Sidebar onResize={() => {}} />);
+    expect([...document.querySelectorAll('.project-avatar')].map((el) => el.textContent)).toEqual(['SH', 'A🔥']);
+  });
+});

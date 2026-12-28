@@ -10,6 +10,7 @@ import { ENV_BG_PRESETS, ENV_TEXT_PRESETS } from '../../lib/envColors';
 import { createDiscardGuard } from '../../lib/discardGuard';
 import DiscardConfirm from './DiscardConfirm';
 import { takeFocus } from '../../lib/takeFocus';
+import { firstChars } from '../../lib/firstChars';
 
 export default function ProjectSettingsModal() {
   const [name, setName] = createSignal('');
@@ -100,7 +101,7 @@ export default function ProjectSettingsModal() {
     return style;
   };
 
-  const initials = () => name().trim().slice(0, 2).toUpperCase() || '??';
+  const initials = () => firstChars(name().trim(), 2).toUpperCase() || '??';
 
   return (
     <Show when={settingsProjectId()}>

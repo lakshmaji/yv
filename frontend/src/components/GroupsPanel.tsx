@@ -13,6 +13,7 @@ import RenameField from './RenameField';
 import { groupDeletionQuestion } from '../lib/groupDeletion';
 import InlineConfirm from './InlineConfirm';
 import { notify } from '../lib/notify';
+import { firstChars } from '../lib/firstChars';
 import ResizeHandle from './ResizeHandle';
 import { groupsWidth, setGroupsWidth, groupsCollapsed, setGroupsCollapsed } from '../store';
 
@@ -145,7 +146,7 @@ export default function GroupsPanel(props: GroupsPanelProps) {
               onClick={() => setSelectedGroup(g)}
               onDblClick={() => startRename(g)}
             >
-              <span class="group-avatar">{g.slice(0, 2).toUpperCase()}</span>
+              <span class="group-avatar">{firstChars(g, 2).toUpperCase()}</span>
               <span class="group-dot" />
               <Show when={isRenaming(g)} fallback={<span class="group-name">{g}</span>}>
                 <RenameField class="group-rename-input" name={g} label="New group name" onDone={(to) => void handleRename(g, to)} />

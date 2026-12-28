@@ -15,6 +15,7 @@ import { uid, folderName } from '../lib/utils';
 import { notify } from '../lib/notify';
 import { dashboardKeys, withMod } from '../lib/platform';
 import { isValidColor } from '../lib/envColors';
+import { firstChars } from '../lib/firstChars';
 import ResizeHandle from './ResizeHandle';
 import { sidebarWidth, setSidebarWidth } from '../store';
 
@@ -201,7 +202,7 @@ export default function Sidebar(props: SidebarProps) {
         <For each={projects}>
           {(p: Project) => {
             const rc = (): number => projectRunningCount(p.id);
-            const initials = (): string => p.name.slice(0, 2).toUpperCase();
+            const initials = (): string => firstChars(p.name, 2).toUpperCase();
 
             // Older data was never checked, and these go into style attributes.
             const bg = () => (isValidColor(p.labelBgColor) ? p.labelBgColor : undefined);
