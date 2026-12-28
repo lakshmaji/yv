@@ -22,7 +22,6 @@ permissions:
   contents: read
 
 env:
-  GO_VERSION: "1.25.0"
   BUN_VERSION: "1.3.9"
 
 jobs:
@@ -105,7 +104,10 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: ${{ env.GO_VERSION }}
+          # From go.mod, not a second number here: an older Go downloads the
+          # version go.mod asks for into the module cache, and the cache restore
+          # then fails on the files already there.
+          go-version-file: go.mod
           cache: true
 
       - uses: oven-sh/setup-bun@v2
@@ -212,7 +214,10 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: ${{ env.GO_VERSION }}
+          # From go.mod, not a second number here: an older Go downloads the
+          # version go.mod asks for into the module cache, and the cache restore
+          # then fails on the files already there.
+          go-version-file: go.mod
           cache: true
 
       - uses: oven-sh/setup-bun@v2
