@@ -380,6 +380,22 @@ describe('history', () => {
     expect(h.past).toHaveLength(HISTORY_LIMIT);
   });
 
+  // A radio clicked while already checked sends what the board already says.
+  const same: { name: string; op: EditOp }[] = [
+    { name: 'the node style drawn', op: { type: 'setNodeStyle', style: 'card' } },
+    { name: 'the layout in use', op: { type: 'setLook', layout: 'grid', fillComponents: false } },
+    { name: 'the default colour of a box with none', op: { type: 'setBoxColors', ids: ['web'], fill: null } },
+    { name: 'the default look of a plain arrow', op: { type: 'setArrowStyle', ids: ['r-web-ctrl'], look: { color: null, strokeWidth: 'thin' } } },
+    { name: 'the name it has', op: { type: 'updateElement', id: 'web', patch: { name: 'Web', technology: undefined } } },
+  ];
+  it.each(same)('$name is not a step, and keeps the redo', ({ op }) => {
+    const h = undo(commit(startHistory(fixtureBoard()), rename('A')));
+    const after = commit(h, op);
+    expect(after.past).toBe(h.past);
+    expect(after.future).toBe(h.future);
+    expect(after.present).toEqual(h.present);
+  });
+
   it('a rejected edit leaves history untouched', () => {
     const h = startHistory(fixtureBoard());
     expect(() => commit(h, rename(''))).toThrow(EditError);

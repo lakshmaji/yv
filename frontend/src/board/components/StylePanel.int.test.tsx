@@ -94,6 +94,17 @@ describe('the colour panel', () => {
     expect(el(first)[key]).toBeUndefined();
   });
 
+  // A step that changes nothing made Undo seem broken, and dropped the redo.
+  it('clicking the swatch already chosen is no undo step', () => {
+    const { first } = boxes();
+    select(first);
+    fireEvent.click(screen.getByRole('radio', { name: 'Stroke: #e03131' }));
+    store.undo();
+    fireEvent.click(screen.getByRole('radio', { name: 'Stroke: default' }));
+    store.redo();
+    expect(el(first).stroke).toBe('#e03131');
+  });
+
   it("the toolbar's 'Use fill colour' fills every component, never a container, and undoes", () => {
     const { first, parent } = boxes();
     expect(fillBox().checked).toBe(false);

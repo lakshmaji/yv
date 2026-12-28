@@ -7,6 +7,7 @@ import type {
 } from '../../types';
 import { EditError, must } from './editError';
 import { buildHierarchy, isUnder, levelIndex, subtreeIds, type Hierarchy } from './hierarchy';
+import { sameData } from './sameData';
 import { sameScope, type Scope } from './scope';
 import { checkTotals, deleteVersion, everyTransforms, newVersion, pruneStored, renameVersion, switchVersion, takenIds } from './versions';
 
@@ -472,6 +473,9 @@ export function startHistory(b: Board): History {
 
 export function commit(h: History, op: EditOp, coalesceKey?: string): History {
   const next = applyEdit(h.present, op);
+  // A click on what is already chosen is no step, and must not drop the redo.
+  // present is still the new object, so a field that tidied its text redraws.
+  if (sameData(h.present, next)) return { ...h, present: next };
   if (coalesceKey && coalesceKey === h.lastKey) {
     return { ...h, present: next, future: [] };
   }
