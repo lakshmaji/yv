@@ -39,10 +39,11 @@ const go = vi.hoisted(() => {
 });
 
 import {
-  projects, selectedId, setEditingCmd, setProjects, setScanHits, setScanModalOpen, setSelectedGroup,
+  projects, selectedGroup, selectedId, setEditingCmd, setProjects, setScanHits, setScanModalOpen, setSelectedGroup,
   setSelectedId, setSettingsProjectId, updateCmdState,
 } from '../store';
 import { dismissNotice, notice } from '../lib/notify';
+import { saveCommand } from '../lib/projectEdits';
 import { runKey } from '../lib/runKey';
 import GroupsPanel from './GroupsPanel';
 import MainPanel from './MainPanel';
@@ -254,6 +255,32 @@ describe('groups', () => {
     expect(groupNames()).toEqual(['All', 'api', 'web']);
     expect(notice()).toBe(says);
     expect(go.saved).toEqual([]);
+  });
+
+  it('stay on All after the one showing is deleted, even when its name is used again', async () => {
+    setProjects(0, 'groups', ['api', 'web', 'empty']);
+    setSelectedGroup('empty');
+    app();
+    fireEvent.click(screen.getByTitle('Delete group "empty"'));
+    await saves(1);
+    await new Promise((done) => setTimeout(done)); // past the handler's own wait on the save
+    setProjects(0, 'groups', ['api', 'web', 'empty']);
+    expect([selectedGroup(), groupNames()]).toEqual(['All', ['All', 'api', 'empty', 'web']]);
+  });
+
+  // It left the list but stayed selected: an empty view, with no group lit.
+  it.each([
+    { save: 'ok', shown: 'All', listed: ['All', 'api', 'web'] },
+    { save: 'disk full', shown: 'ops', listed: ['All', 'api', 'ops', 'web'] },
+  ])('show $shown when their last command is moved out and the save says $save', async ({ save, shown, listed }) => {
+    const lint = { id: 'c9', label: 'Lint', command: 'make lint', group: 'ops' };
+    setProjects(0, 'commands', (all) => [...all, lint]);
+    setSelectedGroup('ops');
+    app();
+    go.result = save;
+    await saveCommand('p', { ...lint, group: 'api' });
+    expect([selectedGroup(), groupNames()]).toEqual([shown, listed]);
+    expect(document.querySelector('.group-item.active .group-name')?.textContent).toBe(shown);
   });
 
   it('can be given their own folder', async () => {

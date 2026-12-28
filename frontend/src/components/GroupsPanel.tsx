@@ -67,14 +67,18 @@ export default function GroupsPanel(props: GroupsPanelProps) {
     if (!proj || !to) return;
     const problem = groupNameError(proj, to);
     if (problem) return notify(problem);
-    if ((await renameGroup(proj.id, from, to)) && selectedGroup() === from) setSelectedGroup(to);
+    // Asked before the edit: with the old name gone it is no longer selected.
+    const shown = selectedGroup() === from;
+    if ((await renameGroup(proj.id, from, to)) && shown) setSelectedGroup(to);
   }
 
   async function handleDeleteGroup(name: string): Promise<void> {
     const proj = selectedProject();
     if (!proj) return;
     setDeleting(null);
-    if ((await deleteGroup(proj.id, name)) && selectedGroup() === name) setSelectedGroup('All');
+    // Chosen All, or the view would jump to a later group of the same name.
+    const shown = selectedGroup() === name;
+    if ((await deleteGroup(proj.id, name)) && shown) setSelectedGroup('All');
   }
 
   // Only a group with commands or a folder of its own has anything to lose.

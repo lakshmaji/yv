@@ -37,7 +37,7 @@ const [projects, setProjects] = createStore<Project[]>([]);
 
 // Selection
 const [selectedId, setSelectedId] = createSignal<string | null>(null);
-const [selectedGroup, setSelectedGroup] = createSignal('All');
+const [chosenGroup, setSelectedGroup] = createSignal('All');
 
 // Global Spotlight-style command search
 const [spotlightOpen, setSpotlightOpen] = createSignal(false);
@@ -344,6 +344,11 @@ const visibleGroups = createMemo(() => {
   // "All" is the list of every command, not a group of its own.
   return [...new Set([...stored, ...derived])].filter((g) => g !== 'All').sort();
 });
+
+// The group on screen: the chosen one while the project has it, else All. It is
+// derived, so a group whose last command is moved away cannot stay selected, and
+// one that a failed save puts back is selected again.
+const selectedGroup = createMemo(() => (visibleGroups().includes(chosenGroup()) ? chosenGroup() : 'All'));
 
 // Commands shown in the main panel — filtered by the selected group only.
 // Search is global and lives in the Spotlight overlay, not in this list.

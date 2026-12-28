@@ -35,7 +35,7 @@ describe('a project with nothing to show', () => {
   const command = { id: 'c', label: 'Build', command: 'make', group: 'backend' };
   const cases: { name: string; project: Project; group: string; says: string | undefined }[] = [
     { name: 'no commands at all', project: shop, group: 'All', says: 'No commands yet. Add one below.' },
-    { name: 'none in the chosen group', project: { ...shop, commands: [command] }, group: 'web', says: 'No commands in web yet. Add one below.' },
+    { name: 'none in the chosen group', project: { ...shop, groups: ['web'], commands: [command] }, group: 'web', says: 'No commands in web yet. Add one below.' },
     { name: 'commands to show need no hint', project: { ...shop, commands: [command] }, group: 'All', says: undefined },
   ];
   it.each(cases)('$name', ({ project, group, says }) => {
