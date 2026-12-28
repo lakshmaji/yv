@@ -162,7 +162,11 @@ jobs:
       matrix:
         include:
           - name: macos-arm64
-            os: macos-latest
+            # macos-latest (macOS 26) often never gets a hosted runner, so PR and
+            # main builds, which ship nothing, use macos-15. Tags stay on
+            # macos-latest: the SDK an app is built with changes how macOS draws
+            # it, so moving releases is a decision of its own.
+            os: ${{ startsWith(github.ref, 'refs/tags/') && 'macos-latest' || 'macos-15' }}
             platform: darwin/arm64
             tags: ""
             extra: ""
