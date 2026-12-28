@@ -472,12 +472,26 @@ func TestValidateScannedBounds(t *testing.T) {
 			t.Error("expected a rejection")
 		}
 	})
-	t.Run("label too long", func(t *testing.T) {
-		p := models.Project{ID: "p", Commands: []models.CommandConfig{
-			{ID: "c1", Command: "make", Label: strings.Repeat("x", maxLabelLen+1)},
-		}}
-		if _, err := validateScanned(&p, "/tmp"); err == nil {
-			t.Error("expected a rejection")
+	t.Run("label bounds", func(t *testing.T) {
+		tests := []struct {
+			name    string
+			label   string
+			wantErr bool
+		}{
+			{name: "at the limit", label: strings.Repeat("x", maxLabelLen)},
+			{name: "over the limit", label: strings.Repeat("x", maxLabelLen+1), wantErr: true},
+			// Three bytes each, and the doc promises 200 characters.
+			{name: "at the limit in multi-byte characters", label: strings.Repeat("界", maxLabelLen)},
+			{name: "over the limit in multi-byte characters", label: strings.Repeat("界", maxLabelLen+1), wantErr: true},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				p := models.Project{ID: "p", Commands: []models.CommandConfig{{ID: "c1", Command: "make", Label: tc.label}}}
+				_, err := validateScanned(&p, "/tmp")
+				if gotErr := err != nil; gotErr != tc.wantErr {
+					t.Errorf("err = %v, want error presence = %v", err, tc.wantErr)
+				}
+			})
 		}
 	})
 	// The spec promises hex: anything else would go into a style attribute.

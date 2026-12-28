@@ -226,17 +226,15 @@ func validateScanned(p *models.Project, dir string) (int, error) {
 		if seen[c.ID] {
 			return 0, fmt.Errorf("duplicate command id %q", c.ID)
 		}
-		if len(c.Label) > maxLabelLen {
+		// The doc promises characters for the label and the description, so
+		// those count runes; for the command it promises 8 KB.
+		if utf8.RuneCountInString(c.Label) > maxLabelLen {
 			return 0, fmt.Errorf("command %q has a label longer than %d characters", c.ID, maxLabelLen)
 		}
 		if len(c.Command) > maxCommandLen {
-			return 0, fmt.Errorf("command %q is longer than %d characters", c.ID, maxCommandLen)
+			return 0, fmt.Errorf("command %q is longer than %d KB", c.ID, maxCommandLen>>10)
 		}
 		c.Description = strings.TrimSpace(c.Description)
-		// Runes, not bytes: the doc promises 20,000 characters, and label/command
-		// are byte-bounded because their docs promise a byte size (200 chars of
-		// mostly-ASCII label text, "Max 8 KB" for command) — description is
-		// free-text prose, where non-ASCII content is the expected case.
 		if utf8.RuneCountInString(c.Description) > maxDescriptionLen {
 			return 0, fmt.Errorf("command %q has a description longer than %d characters", c.ID, maxDescriptionLen)
 		}
