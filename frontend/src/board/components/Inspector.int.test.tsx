@@ -331,3 +331,19 @@ describe('a level the board refuses', () => {
     expect([list().value, store.notice()?.kind]).toEqual(['context', 'error']);
   });
 });
+
+// The emptied field sent no description at all, so the board kept the old one.
+describe('the board description', () => {
+  it('can be emptied', () => {
+    store.setSelection(null);
+    const box = () => within(document.querySelector('.inspector') as HTMLElement).getByLabelText<HTMLTextAreaElement>('Description');
+    fireEvent.input(box(), { target: { value: 'Takes the orders.' } });
+    expect(store.board()!.description).toBe('Takes the orders.');
+    fireEvent.input(box(), { target: { value: '' } });
+    expect([store.board()!.description, store.board()!.name]).toEqual([undefined, 'Shop on AWS']);
+    // A rename alone leaves it as it is.
+    fireEvent.input(box(), { target: { value: 'Ships them.' } });
+    store.edit({ type: 'renameBoard', name: 'Shop' });
+    expect([store.board()!.description, store.board()!.name]).toEqual(['Ships them.', 'Shop']);
+  });
+});

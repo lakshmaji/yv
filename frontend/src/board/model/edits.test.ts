@@ -6,6 +6,18 @@ import type { Board } from '../../types';
 describe('applyEdit succeeds', () => {
   const cases: { name: string; prep?: EditOp; op: EditOp; check: (b: Board) => unknown }[] = [
     { name: 'renameBoard', op: { type: 'renameBoard', name: 'New' }, check: (b) => expect(b.name).toBe('New') },
+    {
+      name: 'renameBoard alone keeps the description',
+      prep: { type: 'renameBoard', name: 'New', description: 'Orders.' },
+      op: { type: 'renameBoard', name: 'Newer' },
+      check: (b) => expect(b.description).toBe('Orders.'),
+    },
+    {
+      name: 'renameBoard with an emptied description removes it',
+      prep: { type: 'renameBoard', name: 'New', description: 'Orders.' },
+      op: { type: 'renameBoard', name: 'New', description: undefined },
+      check: (b) => expect(b.description).toBeUndefined(),
+    },
     { name: 'setNodeStyle icon', op: { type: 'setNodeStyle', style: 'icon' }, check: (b) => expect(b.nodeStyle).toBe('icon') },
     // 'card' is the default and is stored as the field's absence.
     { name: 'setNodeStyle card', op: { type: 'setNodeStyle', style: 'card' }, check: (b) => expect('nodeStyle' in b).toBe(false) },

@@ -206,7 +206,8 @@ export function applyEdit(b: Board, op: EditOp): Board {
   switch (op.type) {
     case 'renameBoard':
       must(op.name.trim(), 'a board needs a name');
-      return { ...b, name: op.name, description: op.description ?? b.description };
+      // Not given, the description stays; given empty, it goes.
+      return { ...b, name: op.name, description: 'description' in op ? op.description : b.description };
 
     case 'setNodeStyle': {
       must(op.style === 'card' || op.style === 'icon', `unknown node style ${op.style}`);
