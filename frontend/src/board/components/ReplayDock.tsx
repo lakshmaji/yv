@@ -62,7 +62,7 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
               <option value="">{s.runs().length} recorded</option>
               <For each={s.runs()}>
                 {(r) => (
-                  <option value={r.id}>
+                  <option value={r.id} selected={r.id === s.openedRun()}>
                     {[new Date(r.createdAt).toLocaleTimeString(), `${r.frames} frames`, ranLabel(r.ran)].filter(Boolean).join(' · ')}
                   </option>
                 )}

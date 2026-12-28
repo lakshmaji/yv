@@ -111,6 +111,10 @@ export function createBoardStore(deps: BoardStoreDeps) {
     const [timeline, setTimeline] = createSignal(initialTimeline());
     const [activeWorkflow, setActiveWorkflow] = createSignal<string | null>(null);
     const [runs, setRuns] = createSignal<repo.RunSummary[]>([]);
+    // The past run that was opened, and the trace that is it.
+    const [reopened, setReopened] = createSignal<{ id: string; trace: Trace } | null>(null);
+    /** The past run on screen, until a run or a re-run takes its place. */
+    const openedRun = () => (reopened()?.trace === trace() ? reopened()?.id : undefined);
     // The boards with a run in progress; another board's is not this one's.
     const [runningIn, setRunningIn] = createSignal<ReadonlySet<string>>(new Set());
     const running = () => runningIn().has(board()?.id ?? '');
@@ -582,6 +586,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       if (!t) return fail('that run no longer exists');
       batch(() => {
         setActiveWorkflow(t.workflowId);
+        setReopened({ id: runId, trace: t });
         setTrace(t);
         setTimeline((s) => timelineReducer(s, { type: 'load', length: t.frames.length }));
       });
@@ -653,7 +658,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, setReveal, reveal, transformIds,
       drill, up, focusTo, goTo, arrangeOpenLevel, autoArrange, expanded: openBoxes.open, expandedOrigins: openBoxes.origins,
       toggleExpanded: (id: string) => openBoxes.toggle(id, contentOrigin(hierarchy(), id)),
-      runWorkflow, rerun, selectWorkflow, openRun, deleteRun, loadRuns, replay,
+      runWorkflow, rerun, selectWorkflow, openRun, openedRun, deleteRun, loadRuns, replay,
       canEditComponents: !!components,
       loadComponents, saveComponent, deleteComponent, pickComponentIcon, componentUsage,
       designs, loadDesigns, draftDesign, saveDesign, renameDesign, deleteDesign, designUsers,
