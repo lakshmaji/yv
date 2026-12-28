@@ -176,3 +176,23 @@ func TestNothingIsLoggedWhenNothingIsImported(t *testing.T) {
 		t.Errorf("logged %d entries for an import that wrote nothing: %+v", len(got), got)
 	}
 }
+
+// A hard kill mid-write leaves half a line; the next record used to be appended
+// to it, and lost.
+func TestImportAfterALineCutShortIsKept(t *testing.T) {
+	isolateHome(t)
+	path, err := historyPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"projectId":"cu`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	appendImports([]models.ImportRecord{{ProjectID: "a", Action: "added"}})
+
+	got := NewStore().GetImportHistory(10)
+	if len(got) != 1 || got[0].ProjectID != "a" {
+		t.Errorf("GetImportHistory = %+v, want the record of project a", got)
+	}
+}

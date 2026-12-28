@@ -35,6 +35,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"yv/internal/appendlog"
 	"yv/internal/models"
 )
 
@@ -269,7 +270,7 @@ func (s *Store) fileLocked(kind string, when time.Time) (*os.File, error) {
 		return nil, err
 	}
 	path := filepath.Join(dir, fmt.Sprintf("%s-%s.jsonl", kind, day))
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	f, err := appendlog.Open(path, 0o600)
 	if err != nil {
 		return nil, err
 	}

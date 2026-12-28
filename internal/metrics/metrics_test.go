@@ -550,3 +550,26 @@ func TestEnableAfterDisableResumes(t *testing.T) {
 		t.Fatalf("want data after re-enabling, got %d series", len(res.Series))
 	}
 }
+
+// A hard kill mid-write leaves half a line; the next run used to be appended
+// to it, and lost.
+func TestRunAfterALineCutShortIsKept(t *testing.T) {
+	s := newTestStore(t, 365)
+	s.SetEnabled(true)
+	now := time.Now()
+	dir, err := Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, fmt.Sprintf("%s-%s.jsonl", runKind, now.Format(dayLayout)))
+	if err := os.WriteFile(path, []byte(`{"t":12`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	s.RecordRun(models.RunRecord{T: now.Unix(), CmdID: "c1", OK: true})
+	s.Close()
+
+	if got := s.ActivityHeatmap(1).Days[0].Total; got != 1 {
+		t.Errorf("runs today = %d, want 1", got)
+	}
+}

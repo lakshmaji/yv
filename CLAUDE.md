@@ -163,6 +163,7 @@ belongs in the package it calls.
 | `internal/share` | mDNS/libp2p discovery, connect-by-code, config and file transfer |
 | `internal/updater`, `internal/updatesign` | check/download/verify/apply, signature format |
 | `internal/atomicfile` | write-beside-fsync-rename; every config write goes through it |
+| `internal/appendlog` | opens the append-only JSONL logs, ending a line a kill cut short |
 | `internal/board` | the board file format (`Parse`, `Validate`, `Marshal`) and the PGlite snapshot store |
 | `internal/jsonyaml` | YAML keyed by json tags; `config` and `board` both use it |
 

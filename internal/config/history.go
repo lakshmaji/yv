@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"yv/internal/appendlog"
 	"yv/internal/models"
 )
 
@@ -48,7 +49,7 @@ func appendImports(records []models.ImportRecord) {
 	if err != nil {
 		return
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := appendlog.Open(path, 0o644)
 	if err != nil {
 		return
 	}
