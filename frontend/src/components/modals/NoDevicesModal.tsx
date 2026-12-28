@@ -11,6 +11,7 @@ import { DRONE_VARIANTS, dronePatrol, droneExtent, type DroneVariant } from '../
 import { go } from '../../wails';
 import DroneGlyph from '../discovery/DroneGlyph';
 import { onDialogKey } from '../../lib/dialogs';
+import { takeFocus } from '../../lib/takeFocus';
 import { logWarn } from '../../lib/logger';
 
 /**
@@ -87,7 +88,7 @@ export default function NoDevicesModal() {
         if (e.target === e.currentTarget) setNoDevicesOpen(false);
       }}
     >
-      <div class="modal-box nodev-modal">
+      <div class="modal-box nodev-modal" tabindex="-1" ref={takeFocus}>
         <div class="modal-title">No devices nearby</div>
 
         <div class="nodev-lead">

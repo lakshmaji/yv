@@ -2,6 +2,7 @@ import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { sharePeer, pinAccepted, resetShareState } from '../../store';
 import { go } from '../../wails';
 import { onDialogKey } from '../../lib/dialogs';
+import { takeFocus } from '../../lib/takeFocus';
 
 /**
  * Step one of sharing: prove to the other device that a person here is asking.
@@ -81,7 +82,7 @@ export default function PeerConnectModal() {
 
   return (
     <div class="modal-overlay" ref={overlay} onClick={onOverlayClick}>
-      <div class="modal-box share-modal connect-modal">
+      <div class="modal-box share-modal connect-modal" tabindex="-1" ref={takeFocus}>
         <div class="modal-title">Connect to {peer()?.name}</div>
 
         <div class="share-hint">

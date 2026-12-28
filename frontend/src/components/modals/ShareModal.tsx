@@ -15,6 +15,7 @@ import {
 } from '../../store';
 import { go } from '../../wails';
 import { onDialogKey } from '../../lib/dialogs';
+import { takeFocus } from '../../lib/takeFocus';
 import { friendlyShareError } from '../../lib/shareError';
 import { formatBytes, countOf } from '../../lib/utils';
 import type { ShareScope } from '../../types';
@@ -162,7 +163,7 @@ export default function ShareModal() {
 
   return (
     <div class="modal-overlay" ref={overlay} onClick={onOverlayClick}>
-      <div class="modal-box share-modal">
+      <div class="modal-box share-modal" tabindex="-1" ref={takeFocus}>
         <div class="modal-title">Share with {peer()?.name}</div>
 
         <Show when={shareDone()}>
