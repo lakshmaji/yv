@@ -207,6 +207,20 @@ describe('drawing', () => {
     expect(items()).toEqual(['path', 'path']);
   });
 
+  // The stroke was gone but still "selected", so Delete recorded a change to
+  // nothing, and that dropped the redo.
+  it('Delete after undoing the selected stroke keeps the redo', () => {
+    openNew();
+    stroke([10, 20], [40, 20]);
+    tool(/Select/);
+    pointer('pointerDown', 20, 20);
+    pointer('pointerUp', 20, 20);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.keyDown(window, { key: 'Delete' });
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(items()).toEqual(['path']);
+  });
+
   it('keys pick tools', () => {
     openNew();
     const pressed = () => within(screen.getByRole('group', { name: 'Tool' })).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')!.textContent;

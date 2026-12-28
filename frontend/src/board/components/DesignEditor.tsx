@@ -135,22 +135,24 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
     setSelected(id);
   };
 
+  // Nothing is selected once the item is gone, by undo or the eraser.
+  const selectedItem = () => doc().items.find((i) => i.id === selected()) ?? null;
+
   /** Colour and size apply to what is selected, as well as to what comes next. */
   const pickColor = (c: string) => {
     if (!isColor(c)) return;
     setColor(c);
-    const id = selected();
+    const id = selectedItem()?.id;
     if (id) edit({ type: 'update', id, patch: { color: c } });
   };
 
-  const selectedItem = () => doc().items.find((i) => i.id === selected()) ?? null;
   const offset = (it: DesignItem) => {
     const d = drag();
     return d && d.id === it.id ? `translate(${d.dx} ${d.dy})` : undefined;
   };
 
   const removeSelected = () => {
-    const id = selected();
+    const id = selectedItem()?.id;
     if (!id) return false;
     edit({ type: 'remove', ids: [id] });
     setSelected(null);
@@ -191,7 +193,7 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
     if (e.key === 'Escape') {
       e.preventDefault();
       if (confirmClose()) setConfirmClose(false);
-      else if (selected()) setSelected(null);
+      else if (selectedItem()) setSelected(null);
       else close();
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && removeSelected()) {
       e.preventDefault();
@@ -326,15 +328,17 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
                 <button class="text-btn" disabled={!doc().background} onClick={() => edit({ type: 'background' })}>None</button>
               </div>
             </div>
-            <Show when={selected()}>
-              <div class="field">
-                <span class="field-label">Selected</span>
-                <div class="de-row">
-                  <button class="text-btn" onClick={() => edit({ type: 'raise', id: selected()!, to: 'front' })}>To front</button>
-                  <button class="text-btn" onClick={() => edit({ type: 'raise', id: selected()!, to: 'back' })}>To back</button>
-                  <button class="text-btn danger" onClick={removeSelected}>Delete</button>
+            <Show when={selectedItem()}>
+              {(it) => (
+                <div class="field">
+                  <span class="field-label">Selected</span>
+                  <div class="de-row">
+                    <button class="text-btn" onClick={() => edit({ type: 'raise', id: it().id, to: 'front' })}>To front</button>
+                    <button class="text-btn" onClick={() => edit({ type: 'raise', id: it().id, to: 'back' })}>To back</button>
+                    <button class="text-btn danger" onClick={removeSelected}>Delete</button>
+                  </div>
                 </div>
-              </div>
+              )}
             </Show>
             <button class="text-btn danger" disabled={!doc().items.length} onClick={() => edit({ type: 'clear' })}>Clear all</button>
             <div class="field">

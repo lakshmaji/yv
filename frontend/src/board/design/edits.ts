@@ -16,32 +16,39 @@ function moveItem(it: DesignItem, dx: number, dy: number): DesignItem {
   return { ...it, points: it.points.map((v, i) => v + (i % 2 ? dy : dx)) };
 }
 
+/** The document after e: doc itself when e changes nothing, so it is no undo step. */
 export function applyDesignEdit(doc: DesignDoc, e: DesignEdit): DesignDoc {
   switch (e.type) {
     case 'add':
       return { ...doc, items: [...doc.items, e.item] };
     case 'remove': {
       const drop = new Set(e.ids);
-      return { ...doc, items: doc.items.filter((it) => !drop.has(it.id)) };
+      const items = doc.items.filter((it) => !drop.has(it.id));
+      return items.length === doc.items.length ? doc : { ...doc, items };
     }
     case 'move': {
       const ids = new Set(e.ids);
+      if (!(e.dx || e.dy) || !doc.items.some((it) => ids.has(it.id))) return doc;
       return { ...doc, items: doc.items.map((it) => (ids.has(it.id) ? moveItem(it, e.dx, e.dy) : it)) };
     }
-    case 'update':
-      return { ...doc, items: doc.items.map((it) => (it.id === e.id ? ({ ...it, ...e.patch } as DesignItem) : it)) };
+    case 'update': {
+      const it = doc.items.find((x) => x.id === e.id);
+      if (!it || Object.entries(e.patch).every(([k, v]) => Reflect.get(it, k) === v)) return doc;
+      return { ...doc, items: doc.items.map((x) => (x === it ? ({ ...x, ...e.patch } as DesignItem) : x)) };
+    }
     case 'raise': {
       const it = doc.items.find((x) => x.id === e.id);
-      if (!it) return doc;
+      if (!it || it === doc.items[e.to === 'front' ? doc.items.length - 1 : 0]) return doc;
       const rest = doc.items.filter((x) => x.id !== e.id);
       return { ...doc, items: e.to === 'front' ? [...rest, it] : [it, ...rest] };
     }
     case 'background': {
+      if ((e.color || undefined) === doc.background) return doc;
       const { background: _old, ...rest } = doc;
       return e.color ? { ...rest, background: e.color } : rest;
     }
     case 'clear':
-      return { ...doc, items: [] };
+      return doc.items.length ? { ...doc, items: [] } : doc;
   }
 }
 
