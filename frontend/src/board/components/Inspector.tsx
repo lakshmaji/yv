@@ -15,6 +15,7 @@ import { useBoard } from './context';
 import DeleteButton from './DeleteButton';
 import Glyph from './Glyph';
 import JsonField from './JsonField';
+import NameInput from './NameInput';
 import NumberInput from './NumberInput';
 import { pickerSession } from './pickerSession';
 import TransformEditor from './TransformEditor';
@@ -54,7 +55,7 @@ function ElementInspector(p: { id: string }) {
           </div>
           <Show when={p.id} keyed>{(id) => <VersionsSection id={id} />}</Show>
           <label class="field"><span class="field-label">Name</span>
-            <input data-element-name value={e().name} maxLength={MAX_FIELD} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { name: ev.currentTarget.value } }, key('name'))} />
+            <NameInput data-element-name="" value={e().name} onName={(name) => s.edit({ type: 'updateElement', id: p.id, patch: { name } }, key('name'))} />
           </label>
           <label class="field"><span class="field-label">Technology</span>
             <input value={e().technology ?? ''} maxLength={MAX_FIELD} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { technology: ev.currentTarget.value || undefined } }, key('tech'))} />
@@ -233,7 +234,7 @@ function WorkflowInspector(p: { id: string }) {
       {(wf) => (
         <div class="inspector-body">
           <label class="field"><span class="field-label">Name</span>
-            <input value={wf().name} maxLength={MAX_FIELD} onInput={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { name: e.currentTarget.value } }, key('name'))} />
+            <NameInput value={wf().name} onName={(name) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { name } }, key('name'))} />
           </label>
           <label class="field"><span class="field-label">Enters at</span>
             {/* Chosen on the options, which any edit of a box makes anew. */}
@@ -270,7 +271,7 @@ function BoardInspector() {
       {(b) => (
         <div class="inspector-body">
           <label class="field"><span class="field-label">Board name</span>
-            <input value={b().name} maxLength={MAX_FIELD} onInput={(e) => s.edit({ type: 'renameBoard', name: e.currentTarget.value }, 'board:name')} />
+            <NameInput value={b().name} onName={(name) => s.edit({ type: 'renameBoard', name }, 'board:name')} />
           </label>
           <label class="field"><span class="field-label">Description</span>
             <textarea rows={3} value={b().description ?? ''}

@@ -290,3 +290,33 @@ describe('a field holds what a board file can', () => {
     expect(within(inspector).getAllByRole<HTMLButtonElement>('button', { name: '+ op' })[0].disabled).toBe(true);
   });
 });
+
+// An empty name is refused, so clearing a field to retype it raised a notice
+// that was still there after the new name had been taken.
+describe('a name being retyped', () => {
+  const cases: { what: string; label: string; select: () => void; stored: () => string; was: string }[] = [
+    {
+      what: 'box', label: 'Name', was: 'Customer',
+      select: () => store.setSelection({ kind: 'element', id: 'customer' }),
+      stored: () => store.board()!.elements.find((e) => e.id === 'customer')!.name,
+    },
+    {
+      what: 'workflow', label: 'Name', was: 'Checkout',
+      select: () => store.setSelection({ kind: 'workflow', id: 'checkout' }),
+      stored: () => store.board()!.workflows!.find((w) => w.id === 'checkout')!.name,
+    },
+    { what: 'board', label: 'Board name', was: 'Shop on AWS', select: () => store.setSelection(null), stored: () => store.board()!.name },
+  ];
+  it.each(cases)('of a $what is not refused while the field is empty', ({ label, select, stored, was }) => {
+    select();
+    const box = () => within(document.querySelector('.inspector') as HTMLElement).getByLabelText<HTMLInputElement>(label);
+    fireEvent.input(box(), { target: { value: '' } });
+    expect([box().value, stored(), store.notice()]).toEqual(['', was, null]);
+    // Left empty, it says the name it still has.
+    fireEvent.blur(box());
+    expect(box().value).toBe(was);
+    fireEvent.input(box(), { target: { value: '  ' } });
+    fireEvent.input(box(), { target: { value: 'Pay' } });
+    expect([stored(), store.notice()]).toEqual(['Pay', null]);
+  });
+});
