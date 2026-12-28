@@ -213,18 +213,19 @@ export default function ShareModal() {
           </div>
 
           <Show when={scope() === 'project'}>
+            {/* Chosen on the options: a reload makes them anew, and a
+                `value` set on the select would not be set again. */}
             <select
               class="share-project-select"
-              value={projectId()}
               disabled={shareBusy()}
               onChange={(e) => setProjectId(e.currentTarget.value)}
             >
-              <Show when={!canPickProject()}>
-                <option value="">No projects to share</option>
+              <Show when={!chosenProject()}>
+                <option value="" selected>{canPickProject() ? 'Choose a project' : 'No projects to share'}</option>
               </Show>
               <For each={projects}>
                 {(p) => (
-                  <option value={p.id}>
+                  <option value={p.id} selected={p.id === projectId()}>
                     {p.name} · {countOf(p.commands?.length ?? 0, 'command')}
                   </option>
                 )}

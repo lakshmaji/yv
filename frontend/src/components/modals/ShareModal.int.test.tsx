@@ -35,6 +35,21 @@ describe('the share dialog', () => {
     expect(sharePeer()).toBeNull();
   });
 
+  // A config arriving from another device reloads the list behind the dialog,
+  // which then showed the first project while Send took the chosen one.
+  it('goes on naming the chosen project when the projects are reloaded', () => {
+    const list = () => ['shop', 'docs'].map((name) => ({ id: name, name, workingDir: '/' + name, groups: [], commands: [] }));
+    setProjects(list());
+    setSelectedId('docs');
+    openShareWith({ id: 'x', name: 'Bob', pinRequired: true });
+    pinAccepted('ABCD2345');
+    render(() => <ShareModal />);
+    const picker = document.querySelector<HTMLSelectElement>('.share-project-select')!;
+    expect(picker.value).toBe('docs');
+    setProjects(list());
+    expect(picker.value).toBe('docs');
+  });
+
   // "connect" in the name turned this into "Connection lost".
   it('says which file cannot be sent, whatever it is called', async () => {
     openShareWith({ id: 'x', name: 'Bob', pinRequired: true });
