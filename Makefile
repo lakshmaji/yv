@@ -28,7 +28,7 @@ else
   WEBKIT_DEV := libwebkit2gtk-4.0-dev
 endif
 
-.PHONY: run install fmt test test-go test-frontend test-integration build dmg dmg-background \
+.PHONY: run install fmt test test-go test-frontend test-integration web build dmg dmg-background \
         appicon build-windows installer-windows embed-update-key \
         deps-linux build-linux run-linux deb install-linux uninstall-linux \
         doctor-linux update-keys appimage
@@ -63,6 +63,14 @@ test-frontend:
 # simulation worker, and components rendered into jsdom.
 test-integration:
 	cd frontend && bun run test:integration
+
+# The board as a static web page, in frontend/dist-web. No Wails involved: the
+# board's Go rules are compiled to WebAssembly, with the loader from the same
+# toolchain, which they must match.
+web:
+	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o frontend/web/generated/board.wasm ./cmd/boardwasm
+	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" frontend/web/generated/
+	cd frontend && bun run build:web
 
 build: $(WAILS)
 	$(WAILS) build -platform darwin/arm64 -ldflags "$(LDFLAGS)"

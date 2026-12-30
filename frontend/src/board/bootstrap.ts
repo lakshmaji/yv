@@ -39,6 +39,6 @@ export async function bootBoard(host: BoardHost): Promise<BoardStore> {
   reportSetAside = (m) => store.setNotice({ kind: 'info', text: m });
   if (notice) store.setNotice({ kind: 'error', text: notice });
   await Promise.all([store.refresh(), store.loadComponents()]);
-  saveBeforeQuit(() => store.flush());
+  saveBeforeQuit(() => store.flush(), store.unsaved);
   return store;
 }

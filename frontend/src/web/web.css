@@ -1,0 +1,17 @@
+/* The web shell: the board takes the desktop layout's main column, and the
+   status bar's row says where boards are kept. */
+body.web { grid-template-columns: 0 0 1fr; }
+/* No app tabs here to leave room for. */
+body.web .header-trail { padding-left: 8px; }
+.web-note {
+  grid-area: statusbar;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  line-height: 23px;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}

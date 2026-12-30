@@ -86,6 +86,19 @@ describe('a board in the browser', () => {
     expect(new Set(store.boards().map((b) => b.id)).size).toBe(2);
   });
 
+  it('knows when a change has not been stored yet', async () => {
+    const t = setup();
+    store = await bootBoard(t.host);
+    await store.createSample();
+    await store.flush();
+    expect(store.unsaved()).toBe(false);
+
+    store.edit({ type: 'renameBoard', name: 'Renamed' });
+    expect(store.unsaved()).toBe(true);
+    await store.flush();
+    expect(store.unsaved()).toBe(false);
+  });
+
   it('is still there after a reload', async () => {
     const t = setup();
     store = await bootBoard(t.host);

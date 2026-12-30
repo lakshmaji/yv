@@ -169,6 +169,8 @@ export function createBoardStore(deps: BoardStoreDeps) {
       if (saving) await saving;
       await persister.flush();
     };
+    /** Whether an edit is still waiting to reach the stored snapshot. */
+    const unsaved = () => saveTimer !== null || saving !== null || persister.pending();
 
     // ── editing ─────────────────────────────────────────────────────────
 
@@ -655,7 +657,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       folders: filing.folders, folder: filing.folder, openFolder: filing.openFolder, createFolder: filing.createFolder,
       renameFolder: filing.renameFolder, removeFolder: filing.removeFolder, duplicateFolder: filing.duplicateFolder,
       duplicateBoard: filing.duplicateBoard, moveFolder: filing.moveFolder, moveBoard: filing.moveBoard,
-      edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, setReveal, reveal, transformIds,
+      edit, undo: doUndo, redo: doRedo, flush, unsaved, place, placeAt, setPlacementHint, setDropPoint, setReveal, reveal, transformIds,
       drill, up, focusTo, goTo, arrangeOpenLevel, autoArrange, expanded: openBoxes.open, expandedOrigins: openBoxes.origins,
       toggleExpanded: (id: string) => openBoxes.toggle(id, contentOrigin(hierarchy(), id)),
       runWorkflow, rerun, selectWorkflow, openRun, openedRun, deleteRun, loadRuns, replay,

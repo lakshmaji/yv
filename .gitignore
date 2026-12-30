@@ -64,3 +64,8 @@ yv.exe
 # backstop against an accident, not the reason the key is not committed.
 *-private.pem
 *-public.pem
+
+# The web build of the board (`make web`): its output, and the Go rules it
+# compiles first.
+frontend/dist-web/
+frontend/web/generated/

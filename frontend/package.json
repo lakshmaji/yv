@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:web": "vite build -c vite.web.config.js",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration --project ui"
   },
