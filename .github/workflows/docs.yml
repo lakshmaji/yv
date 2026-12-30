@@ -38,8 +38,22 @@ env:
   BUN_VERSION: "1.3.9"
 
 jobs:
+  # ── Approval ────────────────────────────────────────────────────────────
+  #
+  # A pull request's run waits here until a reviewer approves it, before any
+  # other job takes a runner. The reviewers are set on the `ci-approval`
+  # environment in the repository settings; with none set, nothing waits.
+  # Pushes and tags use an environment with no rules, so releases never wait.
+  approve:
+    name: Approve
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'pull_request' && 'ci-approval' || 'ci-auto' }}
+    steps:
+      - run: echo "Approved"
+
   build:
     name: Build
+    needs: approve
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
