@@ -14,7 +14,10 @@
       --sidebar:  220px;
       --sidebar-collapsed: 48px;
       --groups:   220px;
+      --tabs-left: 8px;
     }
+    /* macOS draws its close, minimize and zoom buttons over the top-left. */
+    body.mac:not(.fullscreen) { --tabs-left: 78px; }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     #root { display: contents; }
@@ -110,8 +113,7 @@
     .app-tabs {
       position: fixed;
       top: 4px;
-      left: 50%;
-      transform: translateX(-50%);
+      left: var(--tabs-left);
       z-index: 50;
       display: inline-flex;
       padding: 2px;
