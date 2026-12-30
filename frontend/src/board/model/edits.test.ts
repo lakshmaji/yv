@@ -82,6 +82,11 @@ describe('applyEdit succeeds', () => {
       check: (b) => expect('fill' in b.elements.find((e) => e.id === 'repo')!).toBe(false),
     },
     {
+      name: 'setBoxColors takes a transparent fill',
+      op: { type: 'setBoxColors', ids: ['repo'], fill: 'transparent' },
+      check: (b) => expect(b.elements.find((e) => e.id === 'repo')!.fill).toBe('transparent'),
+    },
+    {
       name: 'setArrowStyle styles several arrows, colour lower-cased',
       op: { type: 'setArrowStyle', ids: ['r-repo-db', 'r-web-ctrl'], look: { color: '#E03131', strokeWidth: 'bold', strokeStyle: 'dotted', edgeStyle: 'curved', startHead: 'dot', endHead: 'arrow' } },
       check: (b) => {
@@ -280,6 +285,7 @@ describe('applyEdit rejects', () => {
     { name: 'reset with nothing moved', op: { type: 'resetBirdsEye' }, want: /nothing has been moved/ },
     { name: 'box colour not hex', op: { type: 'setBoxColors', ids: ['repo'], fill: 'red' }, want: /#rgb or #rrggbb/ },
     { name: 'box colour injecting css', op: { type: 'setBoxColors', ids: ['repo'], stroke: '#fff;background:url(x)' }, want: /#rgb or #rrggbb/ },
+    { name: 'box stroke transparent', op: { type: 'setBoxColors', ids: ['repo'], stroke: 'transparent' }, want: /#rgb or #rrggbb/ },
     { name: 'colour a ghost box', op: { type: 'setBoxColors', ids: ['ghost'], fill: '#fff' }, want: /no ghost/ },
     { name: 'colour no box', op: { type: 'setBoxColors', ids: [], fill: '#fff' }, want: /no box/ },
     { name: 'updateElement with a bad fill', op: { type: 'updateElement', id: 'repo', patch: { fill: 'blue' } }, want: /#rgb or #rrggbb/ },

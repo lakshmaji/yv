@@ -38,13 +38,13 @@ const nonEmpty = <T>(list: T[]): T[] | undefined => (list.length ? list : undefi
 
 /** The box's own details, which every version keeps its copy of. */
 function detailsOf(e: BoardElement): VersionedComponent {
-  const { name, description, technology, catalogId, props, fill, stroke, transforms } = e;
-  return compact({ name, description, technology, catalogId, props, fill, stroke, transforms });
+  const { name, description, technology, catalogId, props, fill, stroke, corners, transforms } = e;
+  return compact({ name, description, technology, catalogId, props, fill, stroke, corners, transforms });
 }
 
 /** e drawn with d; its id, parent, level and position stay. */
 function withDetails(e: BoardElement, d: VersionedComponent): BoardElement {
-  const { name: _n, description: _d, technology: _t, catalogId: _c, props: _p, fill: _f, stroke: _s, transforms: _x, ...place } = e;
+  const { name: _n, description: _d, technology: _t, catalogId: _c, props: _p, fill: _f, stroke: _s, corners: _k, transforms: _x, ...place } = e;
   return { ...place, ...d };
 }
 

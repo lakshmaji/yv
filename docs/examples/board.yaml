@@ -87,6 +87,8 @@ elements:
     level: container
     catalogId: generic.postgres
     name: Orders DB
+    fill: transparent               # no background, even with fillComponents
+    corners: sharp
     transforms:
       - id: skip-on-hit
         name: Skip the query on a cache hit

@@ -6,7 +6,7 @@
 // transaction. One implementation of every edit, not a reducer plus a SQL
 // twin that can disagree — and undo is just saving an earlier Board.
 import type { PGliteInterface, Transaction } from '@electric-sql/pglite';
-import type { ArrowHead, Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, ComponentVersion, EdgeColors, EdgeStyle, NodeStyle, Packet, StrokeStyle, StrokeWidth, Transform, Workflow } from '../../types';
+import type { ArrowHead, Board, BoardElement, BoardLayout, BoardRelation, BoardRoute, ComponentVersion, Corners, EdgeColors, EdgeStyle, NodeStyle, Packet, StrokeStyle, StrokeWidth, Transform, Workflow } from '../../types';
 import type { RanVersion } from '../replay/ran';
 import type { Trace } from '../sim/trace';
 import { cleanName, sanitizeDoc, type Design } from '../design/doc';
@@ -135,14 +135,14 @@ async function writeContents(tx: Transaction, board: Board): Promise<void> {
   for (const e of parentFirst(board.elements)) {
     await tx.query(
       `INSERT INTO elements (board_id, id, parent_id, level, catalog_id, name, description, technology, props, x, y, w, h, be_x, be_y, fill, stroke, ord,
-         version_name, versions)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+         version_name, versions, corners)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
       [
         board.id, e.id, e.parentId || null, e.level, e.catalogId || null, e.name,
         e.description || null, e.technology || null, e.props ? JSON.stringify(e.props) : null,
         e.x ?? null, e.y ?? null, e.w ?? null, e.h ?? null,
         e.birdsEye?.x ?? null, e.birdsEye?.y ?? null, e.fill || null, e.stroke || null, order.get(e.id),
-        e.versionName || null, e.versions ? JSON.stringify(e.versions) : null,
+        e.versionName || null, e.versions ? JSON.stringify(e.versions) : null, e.corners || null,
       ],
     );
   }
@@ -190,7 +190,7 @@ interface ElementRow {
   id: string; parent_id: string | null; level: BoardElement['level']; catalog_id: string | null;
   name: string; description: string | null; technology: string | null; props: Record<string, unknown> | null;
   x: number | null; y: number | null; w: number | null; h: number | null;
-  be_x: number | null; be_y: number | null; fill: string | null; stroke: string | null;
+  be_x: number | null; be_y: number | null; fill: string | null; stroke: string | null; corners: Corners | null;
   version_name: string | null; versions: ComponentVersion[] | null;
 }
 interface RelationRow {
@@ -230,6 +230,7 @@ function toElement(e: ElementRow, transforms?: Transform[]): BoardElement {
     birdsEye: e.be_x != null && e.be_y != null ? { x: e.be_x, y: e.be_y } : undefined,
     fill: e.fill ?? undefined,
     stroke: e.stroke ?? undefined,
+    corners: e.corners ?? undefined,
     versionName: e.version_name ?? undefined,
     versions: e.versions ?? undefined,
     transforms,

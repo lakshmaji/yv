@@ -14,7 +14,7 @@ import (
 func (v *validator) element(where string, e *models.BoardElement, transforms map[string]bool) {
 	v.details(where, &models.VersionedComponent{
 		Name: e.Name, Description: e.Description, Technology: e.Technology, CatalogID: e.CatalogID,
-		Fill: e.Fill, Stroke: e.Stroke, Transforms: e.Transforms,
+		Fill: e.Fill, Stroke: e.Stroke, Corners: e.Corners, Transforms: e.Transforms,
 	}, transforms)
 	if levelIndex(e.Level) < 0 {
 		v.add("%s: level %q is not one of %v", where, e.Level, Levels)
@@ -40,8 +40,12 @@ func (v *validator) details(where string, c *models.VersionedComponent, transfor
 	if c.CatalogID != "" && !catalogIDRe.MatchString(c.CatalogID) {
 		v.add("%s: catalogId %q must look like provider.name", where, c.CatalogID)
 	}
-	v.color(where, "fill", c.Fill)
+	// A fill may also be "transparent": a box with no background at all.
+	if c.Fill != "" && c.Fill != "transparent" && !colorRe.MatchString(c.Fill) {
+		v.add("%s: fill %q must be #rgb, #rrggbb or transparent", where, c.Fill)
+	}
 	v.color(where, "stroke", c.Stroke)
+	v.oneOf(where, "corners", c.Corners, boxCorners)
 	v.transforms(where, c.Transforms, transforms)
 }
 

@@ -441,9 +441,11 @@ export interface BoardElement {
    * top-left of its parent frame's contents. Absent: the layout places it.
    */
   birdsEye?: { x: number; y: number };
-  /** This box's own colours, #rgb or #rrggbb; absent uses the board's fill, then the theme's. */
+  /** This box's own colours, #rgb or #rrggbb (fill: or 'transparent'); absent uses the board's fill, then the theme's. */
   fill?: string;
   stroke?: string;
+  /** Absent means 'round'. */
+  corners?: Corners;
   transforms?: Transform[];
   /** The name of the version drawn; absent is "version 1". */
   versionName?: string;
@@ -468,7 +470,7 @@ export interface ComponentVersion {
 }
 
 /** What a version keeps of the box itself; its id, parent, level and position are shared. */
-export type VersionedComponent = Pick<BoardElement, 'name' | 'description' | 'technology' | 'catalogId' | 'props' | 'fill' | 'stroke' | 'transforms'>;
+export type VersionedComponent = Pick<BoardElement, 'name' | 'description' | 'technology' | 'catalogId' | 'props' | 'fill' | 'stroke' | 'corners' | 'transforms'>;
 
 /** A box's fill and border colour, each #rgb or #rrggbb. */
 export interface BoxColors {
@@ -527,6 +529,8 @@ export interface Workflow {
   transforms?: Transform[];
 }
 
+/** How a box's corners, and its icon's, are drawn. */
+export type Corners = 'round' | 'sharp';
 /** A box with its icon in the corner, or the icon itself with the name underneath. */
 export type NodeStyle = 'card' | 'icon';
 /** How the bird's-eye view arranges each group's children. Absent means 'grid'. */

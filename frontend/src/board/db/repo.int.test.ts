@@ -25,7 +25,7 @@ function board(): Board {
       { id: 'eks', parentId: 'sys', level: 'container', name: 'EKS', catalogId: 'aws.eks',
         transforms: [{ id: 'e1', name: 'trace', ops: [{ op: 'setHeader', args: { name: 'x-trace', value: '1' } }] }] },
       { id: 'sys', level: 'context', name: 'Shop', props: { team: 'core' } },
-      { id: 'db', level: 'context', name: 'DB', catalogId: 'aws.rds' },
+      { id: 'db', level: 'context', name: 'DB', catalogId: 'aws.rds', fill: 'transparent', corners: 'sharp' },
     ],
     relations: [
       { id: 'r1', from: 'pod', to: 'db', protocol: 'sql', label: 'reads', group: 'db.readers', color: '#d29922', route: { from: { side: 'right', at: 0.25 }, via: [{ x: -35, y: 20 }, { x: 10, y: 20 }] },

@@ -61,9 +61,12 @@ type BoardElement struct {
 	// board, at the top level). Nil means the layout places it.
 	BirdsEye *BoardPoint `json:"birdsEye,omitempty"`
 	// Fill and Stroke colour this box, #rgb or #rrggbb; empty uses the
-	// board's FillComponents colour, or the theme's.
-	Fill       string      `json:"fill,omitempty"`
-	Stroke     string      `json:"stroke,omitempty"`
+	// board's FillComponents colour, or the theme's. Fill may also be
+	// "transparent": no background.
+	Fill   string `json:"fill,omitempty"`
+	Stroke string `json:"stroke,omitempty"`
+	// Corners is "" or "round", or "sharp".
+	Corners    string      `json:"corners,omitempty"`
 	Transforms []Transform `json:"transforms,omitempty"`
 	// VersionName names the version drawn; empty is "version 1".
 	VersionName string `json:"versionName,omitempty"`
@@ -95,6 +98,7 @@ type VersionedComponent struct {
 	Props       map[string]any `json:"props,omitempty"`
 	Fill        string         `json:"fill,omitempty"`
 	Stroke      string         `json:"stroke,omitempty"`
+	Corners     string         `json:"corners,omitempty"`
 	Transforms  []Transform    `json:"transforms,omitempty"`
 }
 

@@ -42,7 +42,7 @@ const revise: EditOp[] = [
   { type: 'deleteElement', id: 'repo' },
   { type: 'addElement', element: queue },
   { type: 'addRelation', relation: { id: 'r-ctrl-queue', from: 'ctrl', to: 'queue' } },
-  { type: 'updateElement', id: 'api', patch: { name: 'API 2', fill: '#112233' } },
+  { type: 'updateElement', id: 'api', patch: { name: 'API 2', fill: '#112233', corners: 'sharp' } },
 ];
 
 describe('newVersion', () => {
@@ -105,7 +105,7 @@ describe('newVersion', () => {
 
 describe('switchVersion', () => {
   const revised = apply(board(), revise);
-  const cases: { name: string; to: string[]; want: ReturnType<typeof drawn>; apiName: string; fill?: string }[] = [
+  const cases: { name: string; to: string[]; want: ReturnType<typeof drawn>; apiName: string; fill?: string; corners?: string }[] = [
     { name: 'version 1 as it was', to: ['version 1'], want: original, apiName: 'API' },
     {
       name: 'and the revision again',
@@ -113,13 +113,15 @@ describe('switchVersion', () => {
       want: drawn(revised),
       apiName: 'API 2',
       fill: '#112233',
+      corners: 'sharp',
     },
   ];
-  it.each(cases)('draws $name', ({ to, want, apiName, fill }) => {
+  it.each(cases)('draws $name', ({ to, want, apiName, fill, corners }) => {
     const b = apply(revised, to.map((name) => ({ type: 'switchVersion', id: 'api', name }) as const));
     expect(drawn(b)).toEqual(want);
     expect(el(b, 'api').name).toBe(apiName);
     expect(el(b, 'api').fill).toBe(fill);
+    expect(el(b, 'api').corners).toBe(corners);
     expect(el(b, 'api').versionName).toBe(to[to.length - 1] === 'version 1' ? undefined : 'version 2');
     // Placement is the box's, not a version's.
     expect(el(b, 'api').parentId).toBe('shop');
