@@ -1,5 +1,6 @@
 // The board UI end to end under jsdom: real PGlite, the real repo, store and
 // simulator (in-process), the DOM-overlay renderer, and only Go faked.
+import { pick } from '../../test/select';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { openBoardDb, type BoardDb } from '../db/client';
@@ -442,7 +443,7 @@ describe("the user's own components", () => {
   async function makeLedger() {
     fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
     fireEvent.input(field('Name'), { target: { value: 'Ledger DB' } });
-    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'db' } });
+    pick(screen.getByLabelText('Kind'), 'db');
     fireEvent.click(screen.getByRole('button', { name: 'Choose image…' }));
     await waitFor(() => expect(document.querySelector('.ce-icon img')?.getAttribute('src')).toBe(PNG));
     fireEvent.click(screen.getByRole('button', { name: 'Add to palette' }));
@@ -484,7 +485,7 @@ describe("the user's own components", () => {
     await openSample();
     fireEvent.click(screen.getByRole('button', { name: '+ New component' }));
     fireEvent.input(field('Name'), { target: { value: 'Someone' } });
-    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'person' } });
+    pick(screen.getByLabelText('Kind'), 'person');
     fireEvent.click(screen.getByRole('button', { name: 'Add to palette' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('a person needs a picture'));
     expect(screen.getByRole('alert').textContent).toContain('second reason');

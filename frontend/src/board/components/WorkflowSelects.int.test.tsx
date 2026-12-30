@@ -36,9 +36,9 @@ afterEach(async () => {
   await db.close();
 });
 
-const dock = () => document.querySelector<HTMLSelectElement>('.dock-workflow select')!;
-const entersAt = () => screen.getByLabelText<HTMLSelectElement>(/Enters at/);
-const shown = (s: HTMLSelectElement) => [s.value, s.selectedOptions[0]?.textContent];
+const dock = () => document.querySelector<HTMLButtonElement>('.dock-workflow [role="combobox"]')!;
+const entersAt = () => screen.getByLabelText<HTMLButtonElement>(/Enters at/);
+const shown = (s: HTMLButtonElement) => [s.value, s.textContent];
 const workflow = () => store.board()!.workflows!.find((w) => w.id === 'checkout')!;
 
 describe('after an edit', () => {

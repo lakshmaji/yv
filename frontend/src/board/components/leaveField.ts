@@ -5,5 +5,5 @@
 /** Takes the focus off a field that was pressed away from. */
 export function leaveField(e: PointerEvent) {
   const field = document.activeElement;
-  if (field instanceof HTMLElement && field.matches('input, textarea, select') && e.target !== field) field.blur();
+  if (field instanceof HTMLElement && field.matches('input, textarea, [role="combobox"]') && e.target !== field) field.blur();
 }

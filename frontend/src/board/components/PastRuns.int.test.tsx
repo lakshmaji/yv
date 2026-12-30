@@ -1,5 +1,6 @@
 // Reopening a past run from the dock: real PGlite, store and simulator, with
 // only Go faked.
+import { pick } from '../../test/select';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openBoardDb, type BoardDb } from '../db/client';
@@ -34,8 +35,8 @@ afterEach(async () => {
   await db.close();
 });
 
-const list = () => screen.getByLabelText<HTMLSelectElement>(/Past runs/);
-const choose = (runId: string) => fireEvent.change(list(), { target: { value: runId } });
+const list = () => screen.getByLabelText<HTMLButtonElement>(/Past runs/);
+const choose = (runId: string) => pick(list(), runId);
 
 describe('the past runs list', () => {
   // A re-run records nothing, so the list is not remade: it went on naming the

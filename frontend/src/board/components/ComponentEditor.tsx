@@ -5,6 +5,7 @@
 // Changing a component changes what the next placed box gets. Boxes already
 // on a board keep the transforms they were given — they were copied, so the
 // board file says everything it does.
+import Select from '../../components/Select';
 import { createSignal, For, Show } from 'solid-js';
 import type { C4Level, CustomComponent, Transform } from '../../types';
 import { customComponents, defaultBadge, slugFor } from '../catalog/custom';
@@ -126,17 +127,12 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
             <button class="text-btn" onClick={() => void pickIcon()}>{c().icon ? 'Change image…' : 'Choose image…'}</button>
             <button class="text-btn" onClick={() => setDrawing(designOf() ?? s.draftDesign())}>{designOf() ? 'Edit drawing…' : 'Draw…'}</button>
             <Show when={s.designs().length}>
-              <select
-                aria-label="Use a design"
+              <Select
+                label="Use a design"
                 value={c().design ?? ''}
-                onChange={(e) => {
-                  const id = e.currentTarget.value;
-                  patch(id ? { design: id, icon: undefined, iconUrl: undefined } : { design: undefined });
-                }}
-              >
-                <option value="">No design</option>
-                <For each={s.designs()}>{(d) => <option value={d.id}>{d.name}</option>}</For>
-              </select>
+                options={[{ value: '', label: 'No design' }, ...s.designs().map((d) => ({ value: d.id, label: d.name }))]}
+                onChange={(id) => patch(id ? { design: id, icon: undefined, iconUrl: undefined } : { design: undefined })}
+              />
             </Show>
             <Show when={c().icon || c().design}>
               <button class="text-btn" onClick={() => patch({ icon: undefined, iconUrl: undefined, design: undefined })}>Remove picture</button>
@@ -151,15 +147,11 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
             <div class="ce-row">
               <label class="field">
                 <span class="field-label">Kind</span>
-                <select value={c().kind} onChange={(e) => patch({ kind: e.currentTarget.value })}>
-                  <For each={COMPONENT_KINDS}>{(k) => <option value={k}>{k}</option>}</For>
-                </select>
+                <Select label="Kind" value={c().kind} options={COMPONENT_KINDS.map((k) => ({ value: k, label: k }))} onChange={(kind) => patch({ kind })} />
               </label>
               <label class="field">
                 <span class="field-label">Usual level</span>
-                <select value={c().level} onChange={(e) => patch({ level: e.currentTarget.value as C4Level })}>
-                  <For each={LEVELS}>{(l) => <option value={l}>{l}</option>}</For>
-                </select>
+                <Select label="Usual level" value={c().level} options={LEVELS.map((l) => ({ value: l, label: l }))} onChange={(v) => patch({ level: v as C4Level })} />
               </label>
             </div>
             <div class="ce-row">

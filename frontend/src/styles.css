@@ -2965,15 +2965,6 @@
       flex-shrink: 0;
     }
     .settings-row-control input[type="number"] { width: 72px; }
-    .settings-row-control select {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      color: var(--text);
-      padding: 5px 8px;
-      font-size: 12px;
-    }
-    .settings-row-control select:focus { outline: none; border-color: var(--accent); }
     .settings-unit { font-size: 11px; color: var(--muted); }
     /* Unstyled, a button is the system's white one in the middle of the dialog. */
     .settings-row-control button:not([class]) {
@@ -2998,7 +2989,6 @@
       white-space: nowrap;
       text-overflow: ellipsis;
     }
-    .settings-row-control select:disabled { opacity: .5; cursor: not-allowed; }
 
     .settings-toggle input[type="checkbox"] {
       width: auto;
@@ -4106,16 +4096,7 @@
     .share-scope-name { font-size: 13px; font-weight: 600; }
     .share-scope-detail { font-size: 11px; color: var(--muted); }
 
-    .share-project-select {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      color: var(--text);
-      padding: 6px 10px;
-      font-size: 13px;
-      width: 100%;
-    }
-    .share-project-select:focus { outline: none; border-color: var(--accent); }
+    .share-project-select { padding: 6px 10px; font-size: 13px; }
 
     /* The connect dialogs are narrower than the share form: each holds one
        thing, and a 420px box around eight characters reads as a form somebody

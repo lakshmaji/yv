@@ -1,0 +1,26 @@
+/* components/Select.tsx: one look on every platform. */
+.select {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-width: 0; max-width: 100%; padding: 4px 8px;
+  font: inherit; color: var(--text); text-align: left;
+  white-space: nowrap; overflow: hidden;
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  cursor: pointer; -webkit-user-select: none; user-select: none;
+}
+.select::after { content: '▾'; color: var(--muted); font-size: 10px; }
+.select:focus-visible, .select[aria-expanded='true'] { outline: none; border-color: var(--accent); }
+.select:disabled { opacity: .5; cursor: not-allowed; }
+.field .select, .op .select { width: 100%; }
+.select-list {
+  position: fixed; z-index: 1000;
+  max-height: 240px; max-width: 90vw; overflow-y: auto;
+  margin: 0; padding: 4px; list-style: none;
+  font-size: 12px; font-weight: 400; letter-spacing: normal; text-transform: none; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(1, 4, 9, .5);
+  -webkit-user-select: none; user-select: none;
+}
+.select-list li { padding: 5px 10px; border-radius: 4px; white-space: nowrap; cursor: pointer; }
+.select-list li.active { background: var(--card); }
+.select-list li[aria-selected='true'] { color: var(--accent); }
+.select-list li[aria-disabled='true'] { color: var(--muted); cursor: default; }

@@ -44,7 +44,7 @@ describe('the share dialog', () => {
     openShareWith({ id: 'x', name: 'Bob', pinRequired: true });
     pinAccepted('ABCD2345');
     render(() => <ShareModal />);
-    const picker = document.querySelector<HTMLSelectElement>('.share-project-select')!;
+    const picker = document.querySelector<HTMLButtonElement>('.share-project-select')!;
     expect(picker.value).toBe('docs');
     setProjects(list());
     expect(picker.value).toBe('docs');

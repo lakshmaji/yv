@@ -120,7 +120,6 @@
 .dock-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; flex-wrap: wrap; }
 .dock-workflow, .dock-runs { display: flex; align-items: center; gap: 6px; }
 /* Two parts over board.css's full-width selects, so these sit in the row. */
-.dock-bar label select { width: auto; max-width: 200px; }
 .dock-spacer { flex: 1; }
 .toggle { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted); }
 .dock-outcome { font-size: 11px; color: var(--green); font-family: var(--mono); }
@@ -130,7 +129,6 @@
    keeps a length worth dragging. */
 .replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 12px; }
 .replay-controls .play { font-size: 15px; color: var(--accent); }
-.replay-controls select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: inherit; padding: 2px; }
 .scrubber { position: relative; flex: 1 1 160px; min-width: 48px; height: 26px; margin: 0 8px; }
 .scrubber input { position: absolute; inset: 0; width: 100%; margin: 0; z-index: 2; }
 .ticks { position: absolute; left: 7px; right: 7px; top: 19px; height: 6px; }
@@ -163,3 +161,4 @@
 .diff del { color: var(--red); margin-right: 6px; }
 .diff ins { color: var(--green); text-decoration: none; }
 .pi-transform { font-size: 11px; color: var(--muted); }
+.dock-bar label .select { max-width: 200px; }

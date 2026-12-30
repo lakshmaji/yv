@@ -1,6 +1,7 @@
 // Component versions from the diagram and the inspector, end to end under
 // jsdom: real PGlite, store and simulator, the DOM-overlay renderer; only Go
 // is faked.
+import { pick } from '../../test/select';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardElement } from '../../types';
@@ -56,7 +57,7 @@ const card = (id: string) => document.querySelector<HTMLElement>(`[data-node-id=
 const badge = (id: string) => card(id)!.querySelector('.node-version')?.textContent ?? null;
 const section = () => within(screen.getByRole('region', { name: 'Versions' }));
 const nameField = () => section().getByLabelText<HTMLInputElement>('Version name');
-const picker = () => section().getByLabelText<HTMLSelectElement>('Showing');
+const picker = () => section().getByLabelText<HTMLButtonElement>('Showing');
 const press = (name: string) => fireEvent.click(section().getByRole('button', { name }));
 const select = (id: string) => store.setSelection({ kind: 'element', id });
 const element = (id: string) => store.board()!.elements.find((e) => e.id === id);
@@ -94,12 +95,12 @@ describe('a component’s versions', () => {
   it('switching draws the other version, and the revision again', () => {
     revise();
     expect(inside()).toEqual([]);
-    fireEvent.change(picker(), { target: { value: 'version 1' } });
+    pick(picker(), 'version 1');
     expect(inside()).toEqual(['ctrl']);
     expect(store.board()!.relations.map((r) => r.id)).toEqual(['r']);
     expect(picker().value).toBe('version 1');
     expect(badge('api')).toBe('version 1');
-    fireEvent.change(picker(), { target: { value: 'version 2' } });
+    pick(picker(), 'version 2');
     expect(inside()).toEqual([]);
     expect(badge('api')).toBe('version 2');
   });
@@ -108,12 +109,12 @@ describe('a component’s versions', () => {
     // Something inside the controller, so it can be looked into.
     store.edit({ type: 'addElement', element: at('fn', 'code', 0, 'ctrl') });
     revise();
-    fireEvent.change(picker(), { target: { value: 'version 1' } });
+    pick(picker(), 'version 1');
     store.drill('ctrl');
     expect(store.focus()).toBe('ctrl');
     select('api');
     // Version 2 has no controller: the view moves out to the box, not the top.
-    fireEvent.change(picker(), { target: { value: 'version 2' } });
+    pick(picker(), 'version 2');
     expect(store.focus()).toBe('api');
     const crumbs = within(screen.getByRole('navigation', { name: 'Level' }));
     expect(crumbs.getByTitle('API').textContent).toBe('APIversion 2');
@@ -169,7 +170,7 @@ describe('a component’s versions', () => {
   it('a half-confirmed delete is dropped when another version is picked', () => {
     revise();
     press('Delete version 2');
-    fireEvent.change(picker(), { target: { value: 'version 1' } });
+    pick(picker(), 'version 1');
     expect(section().queryByRole('button', { name: 'Yes, delete' })).toBeNull();
     expect(section().getByRole('button', { name: 'Delete version 1' })).toBeTruthy();
   });
@@ -182,7 +183,7 @@ describe('a component’s versions', () => {
     const visited = () => new Set(store.trace()!.frames.map((f) => f.at));
     store.edit({ type: 'addRelation', relation: { id: 'r2', from: 'ctrl', to: 'cache' } });
     await waitFor(() => expect(visited().has('cache')).toBe(true));
-    fireEvent.change(picker(), { target: { value: 'version 1' } });
+    pick(picker(), 'version 1');
     await waitFor(() => expect(visited().has('cache')).toBe(false));
     expect(store.activeWorkflow()).toBe('w');
   });
@@ -202,9 +203,9 @@ describe('a component’s versions', () => {
 
   it('a replay stops when the version picked has no such workflow', async () => {
     revise();
-    fireEvent.change(picker(), { target: { value: 'version 1' } });
+    pick(picker(), 'version 1');
     await store.runWorkflow('w');
-    fireEvent.change(picker(), { target: { value: 'version 2' } });
+    pick(picker(), 'version 2');
     expect(store.activeWorkflow()).toBeNull();
     expect(store.trace()).toBeNull();
   });

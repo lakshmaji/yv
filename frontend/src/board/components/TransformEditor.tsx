@@ -1,6 +1,7 @@
 // Edits the transforms attached at one scope — the board, an element at any
 // level, a relation, or a workflow. Every change is one edit through the
 // store, so it is undoable and, with a trace loaded, re-runs the replay.
+import Select from '../../components/Select';
 import { Index, Show } from 'solid-js';
 import type { OpName, Transform, TransformOp } from '../../types';
 import { newId } from '../model/ids';
@@ -127,19 +128,19 @@ export function TransformList(p: {
             <Index each={t().ops ?? []}>
               {(op, oi) => (
                 <div class="op">
-                  <select
+                  <Select
+                    label="Op"
                     value={op().op}
-                    onChange={(e) => {
+                    options={OP_NAMES.map((n) => {
+                      const off = p.onRelation && BOX_OPS.has(n);
+                      return { value: n, label: off ? `${n} (on a box)` : n, disabled: off };
+                    })}
+                    onChange={(v) => {
                       const ops = [...(t().ops ?? [])];
-                      ops[oi] = exampleOp(e.currentTarget.value as OpName);
+                      ops[oi] = exampleOp(v as OpName);
                       updateOps(i, ops);
                     }}
-                  >
-                    {OP_NAMES.map((n) => {
-                      const off = p.onRelation && BOX_OPS.has(n);
-                      return <option value={n} disabled={off}>{off ? `${n} (on a box)` : n}</option>;
-                    })}
-                  </select>
+                  />
                   <button
                     class="icon-btn danger"
                     title="Remove op"

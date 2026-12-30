@@ -1,5 +1,6 @@
 // The bottom dock: choose and run a workflow, reopen past runs, and drive
 // the time machine. One row until there is a run to replay.
+import Select from '../../components/Select';
 import { For, Show } from 'solid-js';
 import { newId } from '../model/ids';
 import { takenIds } from '../model/versions';
@@ -36,12 +37,12 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
       <div class="dock-bar">
         <label class="dock-workflow">
           <span class="field-label">Workflow</span>
-          {/* Chosen on the options: an edit makes them anew, and a `value`
-              set on the select would not be set again. */}
-          <select onChange={(e) => void s.selectWorkflow(e.currentTarget.value || null)}>
-            <option value="" selected={!s.activeWorkflow()}>—</option>
-            <For each={workflows()}>{(w) => <option value={w.id} selected={w.id === s.activeWorkflow()}>{w.name}</option>}</For>
-          </select>
+          <Select
+            label="Workflow"
+            value={s.activeWorkflow() ?? ''}
+            options={[{ value: '', label: '—' }, ...workflows().map((w) => ({ value: w.id, label: w.name }))]}
+            onChange={(v) => void s.selectWorkflow(v || null)}
+          />
         </label>
         <button
           class="primary-btn"
@@ -57,16 +58,16 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
         <Show when={s.runs().length}>
           <label class="dock-runs">
             <span class="field-label">Past runs</span>
-            <select onChange={(e) => e.currentTarget.value && void s.openRun(e.currentTarget.value)}>
-              <option value="">{s.runs().length} recorded</option>
-              <For each={s.runs()}>
-                {(r) => (
-                  <option value={r.id} selected={r.id === s.openedRun()}>
-                    {[new Date(r.createdAt).toLocaleTimeString(), `${r.frames} frames`, ranLabel(r.ran)].filter(Boolean).join(' · ')}
-                  </option>
-                )}
-              </For>
-            </select>
+            <Select
+              label="Past runs"
+              value={s.openedRun() ?? ''}
+              placeholder={`${s.runs().length} recorded`}
+              options={s.runs().map((r) => ({
+                value: r.id,
+                label: [new Date(r.createdAt).toLocaleTimeString(), `${r.frames} frames`, ranLabel(r.ran)].filter(Boolean).join(' · '),
+              }))}
+              onChange={(v) => void s.openRun(v)}
+            />
           </label>
         </Show>
         <Show when={!s.trace()}>

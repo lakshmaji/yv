@@ -6,7 +6,7 @@ import type { PanelControl } from './panels';
 
 function isTyping(t: EventTarget | null) {
   const el = t as HTMLElement | null;
-  return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+  return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA'].includes(el.tagName) || el.getAttribute?.('role') === 'combobox');
 }
 
 // Controls that Space activates: there it presses the control, not Play.

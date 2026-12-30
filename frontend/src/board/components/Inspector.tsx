@@ -1,5 +1,6 @@
 // The right-hand panel: properties of whatever is selected, and its
 // transforms. With nothing selected it shows the board itself.
+import Select from '../../components/Select';
 import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import type { C4Level, Workflow } from '../../types';
 import { getEntry } from '../catalog/registry';
@@ -64,12 +65,12 @@ function ElementInspector(p: { id: string }) {
             <textarea rows={3} value={e().description ?? ''} maxLength={MAX_DESCRIPTION} onInput={(ev) => s.edit({ type: 'updateElement', id: p.id, patch: { description: ev.currentTarget.value || undefined } }, key('desc'))} />
           </label>
           <label class="field"><span class="field-label">C4 level</span>
-            <select value={e().level} onChange={(ev) => {
-              // Refused, the box keeps its level, and the list must say that one.
-              if (!s.edit({ type: 'updateElement', id: p.id, patch: { level: ev.currentTarget.value as C4Level } })) ev.currentTarget.value = e().level;
-            }}>
-              <For each={LEVELS}>{(l) => <option value={l}>{l}</option>}</For>
-            </select>
+            <Select
+              label="C4 level"
+              value={e().level}
+              options={LEVELS.map((l) => ({ value: l, label: l }))}
+              onChange={(v) => s.edit({ type: 'updateElement', id: p.id, patch: { level: v as C4Level } })}
+            />
           </label>
           {/* Keyed to the element: the inspector stays mounted, and a draft or
               error left on one element must not carry over to the next. */}
@@ -166,10 +167,15 @@ function RelationInspector(p: { id: string }) {
               onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { protocol: protocolName(e.currentTarget.value) } }, key('proto'))} />
           </label>
           <label class="field"><span class="field-label">Mode</span>
-            <select value={rel().mode ?? ''} onChange={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { mode: (e.currentTarget.value || undefined) as '' | 'async' | undefined } })}>
-              <option value="">synchronous (waits for a response)</option>
-              <option value="async">asynchronous (fire and forget)</option>
-            </select>
+            <Select
+              label="Mode"
+              value={rel().mode ?? ''}
+              options={[
+                { value: '', label: 'synchronous (waits for a response)' },
+                { value: 'async', label: 'asynchronous (fire and forget)' },
+              ]}
+              onChange={(v) => s.edit({ type: 'updateRelation', id: p.id, patch: { mode: (v || undefined) as '' | 'async' | undefined } })}
+            />
           </label>
           <label class="field"><span class="field-label">Label</span>
             <input value={rel().label ?? ''} maxLength={MAX_FIELD} onInput={(e) => s.edit({ type: 'updateRelation', id: p.id, patch: { label: e.currentTarget.value || undefined } }, key('label'))} />
@@ -240,10 +246,12 @@ function WorkflowInspector(p: { id: string }) {
             <NameInput value={wf().name} onName={(name) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { name } }, key('name'))} />
           </label>
           <label class="field"><span class="field-label">Enters at</span>
-            {/* Chosen on the options, which any edit of a box makes anew. */}
-            <select onChange={(e) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { entry: e.currentTarget.value } })}>
-              <For each={elements()}>{(el) => <option value={el.id} selected={el.id === wf().entry}>{el.label}</option>}</For>
-            </select>
+            <Select
+              label="Enters at"
+              value={wf().entry}
+              options={elements().map((el) => ({ value: el.id, label: el.label }))}
+              onChange={(v) => s.edit({ type: 'updateWorkflow', id: p.id, patch: { entry: v } })}
+            />
           </label>
           <label class="field"><span class="field-label">Seed (same seed, same replay)</span>
             {/* Zero is 1, as in a board file, which leaves a zero out. */}
