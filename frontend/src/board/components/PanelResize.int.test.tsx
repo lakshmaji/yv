@@ -39,7 +39,7 @@ const handle = (name: string) => screen.getByRole('separator', { name });
 const sizeVar = (name: string) => document.querySelector<HTMLElement>('.board-view')!.style.getPropertyValue(name);
 
 const cases: { name: string; handle: string; to: { clientX: number; clientY: number }; property: string; initial: string; want: string }[] = [
-  { name: 'the left panel', handle: 'Resize the boards and components', to: { clientX: 150, clientY: 100 }, property: '--board-left-size', initial: '220px', want: '270px' },
+  { name: 'the left panel', handle: 'Resize the components', to: { clientX: 150, clientY: 100 }, property: '--board-left-size', initial: '220px', want: '270px' },
   { name: 'the inspector', handle: 'Resize the inspector', to: { clientX: 50, clientY: 100 }, property: '--board-right-size', initial: '300px', want: '350px' },
   { name: 'the replay log', handle: 'Resize the replay log', to: { clientX: 100, clientY: 60 }, property: '--board-dock-size', initial: '200px', want: '240px' },
 ];
@@ -72,7 +72,7 @@ describe('a focused handle', () => {
     await store.runWorkflow(store.board()!.workflows![0].id);
     await waitFor(() => expect(store.trace()).not.toBeNull());
     expect(store.timeline().cursor).toBe(0);
-    fireEvent.keyDown(handle('Resize the boards and components'), { key: 'ArrowRight' });
+    fireEvent.keyDown(handle('Resize the components'), { key: 'ArrowRight' });
     expect(sizeVar('--board-left-size')).toBe('236px');
     expect(store.timeline().cursor).toBe(0);
   });
@@ -88,7 +88,7 @@ describe('a folded panel', () => {
   it('has no handle', async () => {
     await store.runWorkflow(store.board()!.workflows![0].id);
     expect(screen.queryAllByRole('separator')).toHaveLength(3);
-    fireEvent.click(screen.getByLabelText('Hide the boards and components'));
+    fireEvent.click(screen.getByLabelText('Hide the components'));
     fireEvent.click(screen.getByLabelText('Hide the inspector'));
     fireEvent.click(screen.getByLabelText('Hide the replay panel'));
     expect(screen.queryAllByRole('separator')).toHaveLength(0);

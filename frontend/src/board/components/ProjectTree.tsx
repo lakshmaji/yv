@@ -1,5 +1,5 @@
-// The top of the left panel: Projects, then the open project's folders and
-// boards. At home it lists the projects.
+// The left panel between diagrams: Projects, then the open project's folders
+// and boards. At home it lists the projects.
 import { createSignal, For, Show } from 'solid-js';
 import type { Folder } from '../db/folders';
 import type { BoardSummary } from '../db/repo';
@@ -14,7 +14,6 @@ import RenameField from '../../components/RenameField';
 const indent = (depth: number, extra = 0) => ({ 'padding-left': `${6 + depth * 14 + extra}px` });
 /** Lines a board inside a folder up with the folder icons beside it, past their carets. */
 const BESIDE_CARETS = 12;
-
 export default function ProjectTree() {
   const s = useBoard();
   const [naming, setNaming] = createSignal<'folder' | 'board' | null>(null);
@@ -22,11 +21,6 @@ export default function ProjectTree() {
   const [renaming, setRenaming] = createSignal<string | null>(null);
   const [closed, setClosed] = createSignal<ReadonlySet<string>>(new Set());
   const project = () => folderPath(s.folders(), s.folder())[0];
-
-  // The open board's name and size are live; the list has them as last read.
-  const live = (b: BoardSummary) => (s.board()?.id === b.id ? s.board() : null);
-  const shownName = (b: BoardSummary) => live(b)?.name ?? b.name;
-
   const toggle = (id: string) => {
     const next = new Set(closed());
     if (!next.delete(id)) next.add(id);
@@ -40,27 +34,27 @@ export default function ProjectTree() {
   };
 
   const BoardRow = (p: { board: BoardSummary; depth: number; extra?: number }) => (
-    <li classList={{ active: s.board()?.id === p.board.id }} style={indent(p.depth, p.extra)}>
+    <li style={indent(p.depth, p.extra)}>
       <Show
         when={renaming() === p.board.id}
         fallback={
           <>
             <button
               class="board-item"
-              onClick={() => s.board()?.id !== p.board.id && void s.open(p.board.id)}
+              onClick={() => void s.open(p.board.id)}
               onDblClick={() => setRenaming(p.board.id)}
               title={p.board.description ? `${p.board.description}\n\nDouble-click to rename` : 'Double-click to rename'}
             >
-              <span class="board-item-name">{shownName(p.board)}</span>
-              <span class="board-item-meta">{live(p.board)?.elements.length ?? p.board.elementCount}</span>
+              <span class="board-item-name">{p.board.name}</span>
+              <span class="board-item-meta">{p.board.elementCount}</span>
             </button>
-            <button class="icon-btn board-rename" title="Rename board" aria-label={`Rename ${shownName(p.board)}`} onClick={() => setRenaming(p.board.id)}>✎</button>
+            <button class="icon-btn board-rename" title="Rename board" aria-label={`Rename ${p.board.name}`} onClick={() => setRenaming(p.board.id)}>✎</button>
           </>
         }
       >
         <RenameField
           class="board-rename-input"
-          name={shownName(p.board)}
+          name={p.board.name}
           label="New board name"
           maxLength={MAX_FIELD}
           onDone={(next) => {
@@ -69,12 +63,12 @@ export default function ProjectTree() {
           }}
         />
       </Show>
-      <button class="icon-btn danger board-delete" title="Delete board" aria-label={`Delete ${shownName(p.board)}`} onClick={() => setDeleting(p.board)}>✕</button>
+      <button class="icon-btn danger board-delete" title="Delete board" aria-label={`Delete ${p.board.name}`} onClick={() => setDeleting(p.board)}>✕</button>
     </li>
   );
 
   const FolderRow = (p: { folder: Folder; depth: number; expands?: boolean }) => (
-    <li classList={{ active: !s.board() && s.folder() === p.folder.id }} style={indent(p.depth)}>
+    <li classList={{ active: s.folder() === p.folder.id }} style={indent(p.depth)}>
       <Show when={p.expands}>
         <button
           class="tree-caret"
@@ -106,7 +100,7 @@ export default function ProjectTree() {
   return (
     <section class="board-list" aria-label="Boards">
       <header class="panel-head">
-        <button class="tree-home" classList={{ current: !s.board() && s.folder() === null }} onClick={() => void s.openFolder(null)}>
+        <button class="tree-home" classList={{ current: s.folder() === null }} onClick={() => void s.openFolder(null)}>
           Projects
         </button>
         <span class="panel-actions">
@@ -145,7 +139,7 @@ export default function ProjectTree() {
       <Show when={deleting()} keyed>
         {(doomed) => (
           <DeleteDialog
-            name={shownName(doomed)}
+            name={doomed.name}
             detail={BOARD_GOES}
             onConfirm={() => { setDeleting(null); void s.remove(doomed.id); }}
             onCancel={() => setDeleting(null)}

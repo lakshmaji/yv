@@ -44,7 +44,7 @@ export default function Palette() {
   let dragged = false;
   onCleanup(() => stop?.());
   const onPress = (e: PointerEvent, entry: CatalogEntry) => {
-    if (e.button !== 0 || (e.currentTarget as HTMLButtonElement).disabled) return;
+    if (e.button !== 0) return;
     // Unprevented, WebKit starts a text selection or a native drag and cancels the pointer.
     e.preventDefault();
     stop?.();
@@ -133,7 +133,6 @@ export default function Palette() {
                                   class="palette-item"
                                   data-kind={e.kind}
                                   title={e.description}
-                                  disabled={!s.board()}
                                   onPointerDown={(ev) => onPress(ev, e)}
                                   onClick={(ev) => onItemClick(e, ev)}
                                 >

@@ -21,7 +21,7 @@ import DesignsPanel from './DesignsPanel';
 import ReplayDock from './ReplayDock';
 import Toolbar from './Toolbar';
 
-const SIDE_LABEL: Record<BoardSide, string> = { left: 'boards and components', right: 'inspector', bottom: 'replay panel' };
+const SIDE_LABEL: Record<BoardSide, string> = { left: 'components', right: 'inspector', bottom: 'replay panel' };
 // A window outline with the panel's side filled in: solid when shown.
 const SIDE_FILL: Record<BoardSide, { x: number; y: number; w: number; h: number }> = {
   left: { x: 2, y: 2, w: 5, h: 12 },
@@ -106,9 +106,8 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
           </Show>
         </header>
         <div class="board-side" hidden={hideLeft()}>
-          <ProjectTree />
-          {/* Inside a project they stay, with or without a board open. */}
-          <Show when={s.board() || s.folder()}>
+          {/* The list is the screen before a diagram; inside one, the column is its components'. */}
+          <Show when={s.board()} fallback={<ProjectTree />}>
             <Palette />
             <DesignsPanel />
           </Show>
@@ -127,7 +126,7 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
           <Inspector hidden={panels.collapsed('right')} />
         </Show>
         <Show when={!hideLeft()}>
-          <PanelResizer side="left" sizes={sizes} label="Resize the boards and components" measure={drawnWidth('.board-side')} />
+          <PanelResizer side="left" sizes={sizes} label="Resize the components" measure={drawnWidth('.board-side')} />
         </Show>
         <Show when={s.board() && !panels.collapsed('right')}>
           <PanelResizer side="right" sizes={sizes} label="Resize the inspector" measure={drawnWidth('.inspector')} />

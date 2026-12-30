@@ -97,7 +97,18 @@ describe('home', () => {
     expect(screen.getByText('Blank board')).toBeTruthy();
     expect(screen.getByText('Open the AWS sample')).toBeTruthy();
     expect(treeRows()).toEqual(['Payments']);
+    // Components wait for a diagram.
+    expect(document.querySelector('.palette')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hide the project list' })).toBeNull();
+  });
+
+  it('an open diagram has components in place of the project list', async () => {
+    await openSampleHere();
     expect(document.querySelector('.palette')).not.toBeNull();
+    expect(document.querySelector('.board-list')).toBeNull();
+    crumb('AWS shop');
+    await waitFor(() => expect(document.querySelector('.board-list')).not.toBeNull());
+    expect(document.querySelector('.palette')).toBeNull();
   });
 
   it('a sample opened at home goes in a project named for it', async () => {
@@ -154,7 +165,8 @@ describe('inside a project', () => {
   it('the tree asks before deleting a board, and Escape only closes the question', async () => {
     await createProject('Payments');
     await openSampleHere();
-    store.focusTo('shop');
+    crumb('Payments');
+    await waitFor(() => expect(store.board()).toBeNull());
     const remove = () => fireEvent.click(tree().getByRole('button', { name: 'Delete Shop on AWS' }));
 
     remove();
@@ -162,22 +174,17 @@ describe('inside a project', () => {
     await waitFor(() => expect(document.activeElement).toBe(keep));
     fireEvent.keyDown(keep, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(store.focus()).toBe('shop');
     expect(store.boards()).toHaveLength(1);
 
     remove();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(store.boards()).toEqual([]));
-    expect(store.board()).toBeNull();
   });
 
-  it("a board's size is right in the tree as it is edited, and on its card after", async () => {
+  it("a board's size is right on its card after it is edited", async () => {
     await createProject('Payments');
     await openSampleHere();
-    const size = () => tree().getByRole('button', { name: /^Shop on AWS/ }).querySelector('.board-item-meta')?.textContent;
-    expect(size()).toBe('19');
     store.place('generic.redis');
-    expect(size()).toBe('20');
     crumb('Payments');
     await waitFor(() => expect(card('Shop on AWS')?.querySelector('.card-meta')?.textContent).toBe('20 elements'));
   });

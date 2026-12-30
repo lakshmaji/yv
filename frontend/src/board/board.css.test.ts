@@ -41,7 +41,6 @@ describe('board styles', () => {
     { name: 'the inspector does not scroll as a whole', selector: '.inspector', property: 'overflow-y', want: undefined },
     { name: 'its fields scroll', selector: '.inspector > .inspector-body', property: 'overflow-y', want: 'auto' },
     // Twenty boards used to push the palette out and the list's header off screen.
-    { name: 'the board list leaves the palette room', selector: '.board-list', property: 'max-height', want: '35%' },
     { name: 'a long board list scrolls', selector: '.board-list > ul', property: 'overflow-y', want: 'auto' },
     { name: 'a long crumb is cut short', selector: '.crumb, .crumb-folder', property: 'text-overflow', want: 'ellipsis' },
     { name: 'the project grid scrolls', selector: '.projects', property: 'overflow-y', want: 'auto' },
