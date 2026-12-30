@@ -70,6 +70,7 @@ test-integration:
 web:
 	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o frontend/web/generated/board.wasm ./cmd/boardwasm
 	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" frontend/web/generated/
+	cd frontend && bunx vite-node scripts/make-empty-board.ts
 	cd frontend && bun run build:web
 
 build: $(WAILS)

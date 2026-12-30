@@ -66,6 +66,28 @@ Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-eval' 'wa
 **Saved boards belong to one origin.** Moving the site to another domain leaves them
 behind; export first.
 
+## Loading
+
+Measured in Playwright WebKit against a local static server with gzip, median
+of three, time until the board can be used:
+
+| | First visit, local | First visit, 1.5 MB/s + 100 ms | Return visit, local |
+|---|---|---|---|
+| Before | 7.8 s | 11.5 s | 4.0 s |
+| Prepared empty database | 4.6 s | 11.3 s | 4.0 s |
+
+- **A first visit restores an empty database made at build time** rather than
+  running `initdb` in the browser. It is 4.2 MB, so below roughly 1.5 MB/s the
+  download costs more than it saves.
+- **`<link rel="preload">` for PGlite's files was tried and removed.** WebKit
+  fetched each file twice: 14.6 s on the slow connection.
+- Folding the board's chunk into the first one made no measurable difference.
+- Already there: PGlite and the rules compile while they download, and the
+  simulator, ELK and the rules load only when used.
+
+The host should compress `.wasm` and `.data` (15.8 MB raw, about 5.3 MB
+gzipped) and may cache `assets/` for good: every name carries its hash.
+
 ## Ruled out
 
 **Rewriting validation in TypeScript.** Two validators drift, and a file one accepts and

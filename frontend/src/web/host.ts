@@ -17,6 +17,9 @@ export interface WebHostDeps {
   confirm: (message: string) => boolean;
   /** Asks the browser not to evict the site's data; once, after a first save. */
   persist?: () => unknown;
+  /** A ready-made empty database for a first visit, "" if it cannot be had:
+   *  restoring one is far quicker than creating one in the browser. */
+  emptyDatabase?: () => Promise<string>;
   now?: () => number;
 }
 
@@ -66,7 +69,9 @@ export function createWebHost(d: WebHostDeps): BoardHost {
   return {
     // A read that fails throws, so the board does not open: starting empty
     // would let the next save replace boards that were never read.
-    LoadBoardSnapshot: async () => ({ data: (await store.get<string>(SNAPSHOT_KEY)) ?? '' }),
+    LoadBoardSnapshot: async () => ({
+      data: (await store.get<string>(SNAPSHOT_KEY)) ?? (await d.emptyDatabase?.().catch(() => '')) ?? '',
+    }),
 
     async SaveBoardSnapshot(b64) {
       try {

@@ -10,6 +10,7 @@ import { storedPanels } from '../src/web/panels';
 import { createRules } from '../src/web/rules';
 import { indexedDbStore } from '../src/web/storage';
 import WebApp from '../src/web/WebApp';
+import emptyBoardUrl from './generated/empty-board.pgdata?url';
 
 // Before the app renders, so it is ahead of every other key listener.
 guardComposing();
@@ -21,6 +22,12 @@ const host = createWebHost({
   saveFile,
   confirm: (message) => window.confirm(message),
   persist: () => navigator.storage?.persist?.(),
+  async emptyDatabase() {
+    const res = await fetch(emptyBoardUrl);
+    if (!res.ok) return '';
+    const { blobToBase64 } = await import('../src/board/db/client');
+    return blobToBase64(await res.blob());
+  },
 });
 
 document.getElementById('boot')?.remove();

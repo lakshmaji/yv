@@ -111,6 +111,19 @@ describe('a board in the browser', () => {
   });
 });
 
+describe('a first visit', () => {
+  it.each<{ name: string; stored?: string; empty?: () => Promise<string>; data: string }>([
+    { name: 'starts from the prepared database', empty: async () => 'ready', data: 'ready' },
+    { name: 'never takes it over one that is stored', stored: 'mine', empty: async () => 'ready', data: 'mine' },
+    { name: 'makes its own when the prepared one cannot be had', empty: () => Promise.reject(new Error('offline')), data: '' },
+    { name: 'makes its own when there is none', data: '' },
+  ])('$name', async ({ stored, empty, data }) => {
+    const t = setup({ values: new Map(stored === undefined ? [] : [['snapshot', stored]]) });
+    const host = createWebHost({ ...t.deps, emptyDatabase: empty });
+    expect(await host.LoadBoardSnapshot()).toEqual({ data });
+  });
+});
+
 describe('the stored database', () => {
   it.each<{ name: string; before?: string; notice: RegExp; after: [string, unknown][] }>([
     {
