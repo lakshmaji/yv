@@ -1,6 +1,7 @@
 // Edits the transforms attached at one scope — the board, an element at any
 // level, a relation, or a workflow. Every change is one edit through the
 // store, so it is undoable and, with a trace loaded, re-runs the replay.
+import Checkbox from '../../components/Checkbox';
 import Select from '../../components/Select';
 import { Index, Show } from 'solid-js';
 import type { OpName, Transform, TransformOp } from '../../types';
@@ -98,8 +99,7 @@ export function TransformList(p: {
         {(t, i) => (
           <div class="transform" classList={{ disabled: !!t().disabled }}>
             <div class="transform-head">
-              <input
-                type="checkbox"
+              <Checkbox
                 title="Enabled"
                 checked={!t().disabled}
                 onChange={(e) => update(i, { disabled: e.currentTarget.checked ? undefined : true })}

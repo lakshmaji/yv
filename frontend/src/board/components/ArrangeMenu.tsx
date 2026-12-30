@@ -1,6 +1,7 @@
 // The toolbar's Arrange menu: how each level is laid out, how arrows are
 // drawn, and whether they are coloured by protocol. Every choice is an edit,
 // so it is saved with the board, exported in its YAML, and undoable.
+import Checkbox from '../../components/Checkbox';
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import type { BoardLayout, EdgeStyle } from '../../types';
 import { useBoard } from './context';
@@ -102,7 +103,7 @@ export default function ArrangeMenu() {
             </For>
           </div>
           <label class="arrange-check">
-            <input type="checkbox" checked={byProtocol()}
+            <Checkbox checked={byProtocol()}
               onChange={(e) => s.edit({ type: 'setLook', edgeColors: e.currentTarget.checked ? 'protocol' : 'plain' })} />
             Colour arrows by protocol
           </label>

@@ -1,3 +1,4 @@
+import Checkbox from '../Checkbox';
 import { Show, For, createSignal, createEffect, on } from 'solid-js';
 import { selectedProject, editingShortcut, setEditingShortcut } from '../../store';
 import { saveShortcut } from '../../lib/projectEdits';
@@ -159,8 +160,7 @@ export default function ShortcutModal() {
                     onPointerDown={(e) => handlePointerDown(e, item.cmd.id)}
                   >⠿</span>
                   <label class="sc-cmd-cb-label-wrap">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       class="sc-cmd-cb"
                       checked={item.checked}
                       onChange={() => toggleCmd(item.cmd.id)}

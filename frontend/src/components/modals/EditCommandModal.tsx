@@ -1,3 +1,4 @@
+import Checkbox from '../Checkbox';
 import { Show, Index, createSignal, createEffect, on } from 'solid-js';
 import { selectedProject, editingCmd, setEditingCmd, getCmdState, rowKey } from '../../store';
 import { deleteCommand, insertCommand, saveCommand } from '../../lib/projectEdits';
@@ -239,8 +240,7 @@ export default function EditCommandModal() {
           </div>
 
           <label class="interactive-toggle">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={interactive()}
               onChange={e => setInteractive(e.currentTarget.checked)}
             />
