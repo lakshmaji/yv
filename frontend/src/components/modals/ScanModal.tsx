@@ -1,3 +1,4 @@
+import Checkbox from '../Checkbox';
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js';
 import {
   appSettings, scanHits, setScanHits, scanModalOpen, setScanModalOpen, setProjects,
@@ -205,8 +206,7 @@ export default function ScanModal() {
               {(hit) => (
                 <div class={'scan-hit' + (hit.error ? ' broken' : '')}>
                   <div class="scan-hit-main">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       disabled={!usable(hit)}
                       checked={selected().has(hit.path)}
                       onChange={() => setSelected(toggled(selected(), hit, pending()))}

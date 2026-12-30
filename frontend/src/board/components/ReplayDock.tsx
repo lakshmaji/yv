@@ -1,5 +1,6 @@
 // The bottom dock: choose and run a workflow, reopen past runs, and drive
 // the time machine. One row until there is a run to replay.
+import Checkbox from '../../components/Checkbox';
 import Select from '../../components/Select';
 import { For, Show } from 'solid-js';
 import { newId } from '../model/ids';
@@ -75,10 +76,10 @@ export default function ReplayDock(p: { sizes: PanelSizes }) {
         </Show>
         <span class="dock-spacer" />
         <label class="toggle" title="Re-run the replay after each edit, keeping your place">
-          <input type="checkbox" checked={s.autoRerun()} onChange={(e) => s.setAutoRerun(e.currentTarget.checked)} /> live re-run
+          <Checkbox checked={s.autoRerun()} onChange={(e) => s.setAutoRerun(e.currentTarget.checked)} /> live re-run
         </label>
         <label class="toggle" title="Open whichever level the packet is on">
-          <input type="checkbox" checked={s.follow()} onChange={(e) => s.setFollow(e.currentTarget.checked)} /> follow packet
+          <Checkbox checked={s.follow()} onChange={(e) => s.setFollow(e.currentTarget.checked)} /> follow packet
         </label>
         <Show when={s.trace()}>
           {(t) => (

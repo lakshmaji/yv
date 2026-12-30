@@ -1,3 +1,4 @@
+import Checkbox from '../../components/Checkbox';
 import { createSignal, Show } from 'solid-js';
 import { customUsedBy } from '../catalog/custom';
 import { catalogUses } from '../model/versions';
@@ -52,8 +53,7 @@ export default function Toolbar(p: { onFind: () => void }) {
           >◈ Icons</button>
         </div>
         <label class="fill-check" title="Fill every component with its own colour in card style (containers and icons stay unfilled); a box's own colour still wins">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={!!s.board()?.fillComponents}
             onChange={(e) => s.edit({ type: 'setLook', fillComponents: e.currentTarget.checked })}
           />

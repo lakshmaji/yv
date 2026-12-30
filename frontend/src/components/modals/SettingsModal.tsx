@@ -1,3 +1,4 @@
+import Checkbox from '../Checkbox';
 import Select from '../Select';
 import { createEffect, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import { appSettings, setAppSettings, settingsModalOpen, setSettingsModalOpen } from '../../store';
@@ -409,8 +410,7 @@ export default function SettingsModal() {
                   is off, nothing is written to disk.
                 </div>
               </div>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={enabled()}
                 onChange={(e) => setEnabled(e.currentTarget.checked)}
               />
@@ -463,8 +463,7 @@ export default function SettingsModal() {
                     <div class="settings-row-label">{panel.label}</div>
                     <div class="settings-row-hint">{panel.description}</div>
                   </div>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={panels().includes(panel.id)}
                     onChange={() => setPanels(togglePanel(panels(), panel.id))}
                   />
@@ -485,8 +484,7 @@ export default function SettingsModal() {
                   in the Discovery toolbar to stop everything.
                 </div>
               </div>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={waterOn()}
                 onChange={(e) => setWaterOn(e.currentTarget.checked)}
               />
@@ -507,8 +505,7 @@ export default function SettingsModal() {
                   Plays the clip once. Clicking the same dinosaur again replays the same clip.
                 </div>
               </div>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={soundOn()}
                 onChange={(e) => setSoundOn(e.currentTarget.checked)}
               />

@@ -1,3 +1,4 @@
+import Checkbox from '../Checkbox';
 import { For, Index, Show, createEffect, createSignal } from 'solid-js';
 import {
   envModalOpen, setEnvModalOpen, projectEnvs, setProjectEnvs, selectedId,
@@ -192,8 +193,7 @@ export default function EnvironmentsModal() {
                         onInput={e => updateEnv(env().id, { name: e.currentTarget.value })}
                       />
                       <label class="env-active-toggle" title="Use this environment when running commands">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={env().id === activeId()}
                           onChange={e => setActiveId(e.currentTarget.checked ? env().id : '')}
                         />

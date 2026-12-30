@@ -1,0 +1,17 @@
+/* components/Checkbox.tsx. The doubled selector outranks `.modal-box input`,
+   and min-width the `width: auto` rules written for the native box. */
+input[type='checkbox'].checkbox {
+  -webkit-appearance: none; appearance: none;
+  display: inline-grid; place-content: center; flex-shrink: 0;
+  width: 15px; min-width: 15px; height: 15px; margin: 0; padding: 0;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+  cursor: pointer;
+}
+input[type='checkbox'].checkbox:hover:not(:disabled) { border-color: var(--muted); }
+input[type='checkbox'].checkbox:checked { background: var(--accent); border-color: var(--accent); }
+input[type='checkbox'].checkbox:checked::after {
+  content: ''; width: 4px; height: 8px; margin-top: -2px;
+  border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+input[type='checkbox'].checkbox:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type='checkbox'].checkbox:disabled { opacity: .5; cursor: not-allowed; }

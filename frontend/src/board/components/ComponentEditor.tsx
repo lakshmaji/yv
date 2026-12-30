@@ -5,6 +5,7 @@
 // Changing a component changes what the next placed box gets. Boxes already
 // on a board keep the transforms they were given — they were copied, so the
 // board file says everything it does.
+import Checkbox from '../../components/Checkbox';
 import Select from '../../components/Select';
 import { createSignal, For, Show } from 'solid-js';
 import type { C4Level, CustomComponent, Transform } from '../../types';
@@ -178,7 +179,7 @@ export default function ComponentEditor(p: { initial: CustomComponent; onClose: 
               </label>
             </div>
             <label class="field ce-check">
-              <input type="checkbox" checked={!!c().holds} onChange={(e) => patch({ holds: e.currentTarget.checked || undefined })} />
+              <Checkbox checked={!!c().holds} onChange={(e) => patch({ holds: e.currentTarget.checked || undefined })} />
               <span>Usually holds other boxes (a cluster, a network)</span>
             </label>
             <label class="field">

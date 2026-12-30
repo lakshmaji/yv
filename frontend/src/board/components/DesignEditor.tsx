@@ -5,6 +5,7 @@
 // here needs HTML-in-Canvas or the clipboard. Every change is an edit through
 // design/edits.ts, so undo and redo come for free; nothing is stored until
 // Save, and the store writes it to PGlite.
+import Checkbox from '../../components/Checkbox';
 import { batch, createMemo, createSignal, For, Show } from 'solid-js';
 import { isColor, MAX_ITEMS, MAX_POINTS, MAX_TEXT, SIZE, type Design, type DesignItem } from '../design/doc';
 import { commitDesign, hitItem, redoDesign, startDesignHistory, undoDesign, type DesignEdit } from '../design/edits';
@@ -321,7 +322,7 @@ export default function DesignEditor(p: { design: Design; onClose: () => void; o
               }} />
             </label>
             <label class="field ce-check">
-              <input type="checkbox" checked={bold()} onChange={(e) => setBold(e.currentTarget.checked)} />
+              <Checkbox checked={bold()} onChange={(e) => setBold(e.currentTarget.checked)} />
               <span>Bold text</span>
             </label>
             <div class="field">
