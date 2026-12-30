@@ -1,6 +1,6 @@
-import { For } from 'solid-js';
+import { For, onMount } from 'solid-js';
 import { appMode, setAppMode, type AppMode } from '../store';
-import { withMod } from '../lib/platform';
+import { platform, withMod } from '../lib/platform';
 
 const TABS: { mode: AppMode; label: string; key: string }[] = [
   { mode: 'commands', label: 'Commands', key: withMod('1') },
@@ -8,10 +8,11 @@ const TABS: { mode: AppMode; label: string; key: string }[] = [
 ];
 
 /**
- * The switch between the command runner and the board, centred in the empty
+ * The switch between the command runner and the board, at the left of the empty
  * band every column header leaves at the top of the window.
  */
 export default function AppTabs() {
+  onMount(() => document.body.classList.toggle('mac', platform === 'mac'));
   return (
     <div class="app-tabs" role="tablist" aria-label="App">
       <For each={TABS}>

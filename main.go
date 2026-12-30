@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	goruntime "runtime"
 	"time"
 
 	"github.com/wailsapp/wails/v2"
@@ -51,7 +52,15 @@ func main() {
 		logger.Fatal("frontend/dist embed", err)
 	}
 
+	frameless := customTitleBar(goruntime.GOOS)
+	windowMenu := appMenu(app.getCtx)
+	if frameless {
+		windowMenu = nil
+	}
+
 	err = wails.Run(&options.App{
+		Frameless: frameless,
+
 		Title:     "yv",
 		Width:     1200,
 		Height:    800,
@@ -70,7 +79,7 @@ func main() {
 
 		Bind: []any{app},
 
-		Menu: appMenu(app.getCtx),
+		Menu: windowMenu,
 
 		OnStartup: func(ctx context.Context) {
 			app.startup(ctx)

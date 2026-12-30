@@ -287,6 +287,14 @@ Environments are always excluded from exports, so a config you share carries no 
 
 ---
 
+## Window on Linux
+
+There is no system title bar or menu bar on Linux. Settings, help, minimize,
+maximize and close sit in the app's top-right corner; the menu's other entries
+(dashboard, scan, shortcuts, updates, about, GitHub) are under **?**. Drag the
+empty strip above a column's header to move the window, double-click it to
+maximize, and drag any edge to resize.
+
 ## Keyboard shortcuts
 
 `⌘/` opens a rendered keyboard layout showing every shortcut the app understands.

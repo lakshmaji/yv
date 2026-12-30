@@ -14,7 +14,10 @@
       --sidebar:  220px;
       --sidebar-collapsed: 48px;
       --groups:   220px;
+      --tabs-left: 8px;
     }
+    /* macOS draws its close, minimize and zoom buttons over the top-left. */
+    body.mac:not(.fullscreen) { --tabs-left: 78px; }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     #root { display: contents; }
@@ -110,8 +113,7 @@
     .app-tabs {
       position: fixed;
       top: 4px;
-      left: 50%;
-      transform: translateX(-50%);
+      left: var(--tabs-left);
       z-index: 50;
       display: inline-flex;
       padding: 2px;
@@ -132,6 +134,47 @@
     }
     .app-tab:hover { color: var(--text); }
     .app-tab.active { background: var(--card); color: var(--text); }
+
+    /* ── Window controls (Linux, which has no title bar) ─── */
+    /* Over the splash and every dialog: the window must always close. */
+    .window-controls {
+      position: fixed;
+      top: 4px;
+      right: 6px;
+      z-index: 9500;
+      display: flex;
+      gap: 2px;
+    }
+    .window-controls button {
+      font: inherit;
+      color: var(--muted);
+      background: transparent;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .window-controls > button { width: 26px; height: 24px; }
+    .window-controls button:hover { background: var(--card); color: var(--text); }
+    .window-controls > button.window-close:hover { background: var(--red); color: #fff; }
+    .window-menu {
+      position: absolute;
+      top: 28px;
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      min-width: 200px;
+      padding: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .window-menu button { padding: 6px 10px; text-align: left; }
+    /* The band above each column's header moves the window. Only the header's
+       own surface: the property is inherited, so its contents opt out. */
+    body.frameless :is(#sidebar-header, #groups-header, #project-header, #dashboard-header, .board-header) { --wails-draggable: drag; }
+    body.frameless :is(#sidebar-header, #groups-header, #project-header, #dashboard-header, .board-header) * { --wails-draggable: no-drag; }
+    /* The board's panel toggles sit where the window's buttons are. */
+    body.frameless .panel-toggles { margin-right: 140px; }
 
     body.board-mode #sidebar,
     body.board-mode #groups-panel,

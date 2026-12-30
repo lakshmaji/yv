@@ -11,14 +11,14 @@ import {
   setUpdateModalOpen, setUpdateState,
   activeView,
   appMode,
-  setSettingsModalOpen, loadAppSettings,
+  loadAppSettings,
   setScanModalOpen, setScanHits,
   splashDone,
   incomingConnect,
   incomingShare,
 } from './store';
 import { go, runtime } from './wails';
-import { anyModalOpen, appKeydown, dialogHeld, openDashboard } from './lib/appKeys';
+import { appKeydown, dialogHeld, openDashboard, openScan, openSettings } from './lib/appKeys';
 import { keepAProjectSelected } from './lib/keepSelection';
 import { loadStoredProjects } from './lib/loadProjects';
 import Sidebar from './components/Sidebar';
@@ -43,6 +43,8 @@ import DashboardPanel from './components/DashboardPanel';
 import DiscoveryPanel from './components/DiscoveryPanel';
 import Notice from './components/Notice';
 import AppTabs from './components/AppTabs';
+import WindowControls from './components/WindowControls';
+import { platform } from './lib/platform';
 
 // Lazy so the command runner never downloads PGlite's WASM unless the Board
 // tab is opened.
@@ -190,13 +192,9 @@ export default function App() {
     // reach the webview, so they arrive only as these events.
     // Not over a dialog: drawn over an editor, Escape would then ask about
     // discarding in the one underneath, out of sight.
-    unsubSettings = runtime.EventsOn('open-settings', () => {
-      if (!anyModalOpen()) setSettingsModalOpen(true);
-    });
+    unsubSettings = runtime.EventsOn('open-settings', openSettings);
     unsubDashboard = runtime.EventsOn('open-dashboard', openDashboard);
-    unsubScan = runtime.EventsOn('open-scan', () => {
-      if (!anyModalOpen()) setScanModalOpen(true);
-    });
+    unsubScan = runtime.EventsOn('open-scan', openScan);
     // Go is holding the quit until what only this webview holds is saved.
     unsubFlush = runtime.EventsOn('app:flush', () => void flushBeforeQuit().then(() => go.FlushDone()));
 
@@ -292,6 +290,9 @@ export default function App() {
   return (
     <>
       <AppTabs />
+      <Show when={platform === 'linux'}>
+        <WindowControls />
+      </Show>
       <Sidebar onResize={applyColumnWidths} />
       <Show when={activeView() === 'commands'}>
         <GroupsPanel onResize={applyColumnWidths} />

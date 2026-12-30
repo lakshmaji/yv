@@ -48,7 +48,7 @@ describe('board styles', () => {
     { name: 'a card\'s actions are faded, not hidden', selector: '.card-actions', property: 'opacity', want: '0' },
     { name: 'its actions show with focus inside', selector: '.card:hover .card-actions, .card:focus-within .card-actions', property: 'opacity', want: '1' },
     // The app tabs float over the middle of the first row.
-    { name: 'the crumbs stop short of the app tabs', selector: '.header-trail', property: 'max-width', want: 'calc(50vw - 92px)' },
+    { name: 'the crumbs start after the app tabs', selector: '.header-trail', property: 'padding-left', want: 'calc(var(--tabs-left) + 184px)' },
     // A board file full of mistakes lists every one, which filled the board.
     { name: 'a long list of problems stops growing', selector: '.board-notice ul', property: 'max-height', want: '30vh' },
     { name: 'and scrolls', selector: '.board-notice ul', property: 'overflow-y', want: 'auto' },
