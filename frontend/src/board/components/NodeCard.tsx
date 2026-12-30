@@ -4,6 +4,7 @@ import { Show } from 'solid-js';
 import type { NodeStyle } from '../../types';
 import { shownVersion } from '../model/versions';
 import type { SceneNode } from '../render/scene';
+import { TRANSPARENT } from '../model/edits';
 import { boxStyle } from '../render/boxColors';
 import Glyph from './Glyph';
 
@@ -68,6 +69,7 @@ function GroupFrame(p: NodeCardProps & { depth: number }) {
       data-kind={n().entry?.kind ?? 'service'}
       data-level={n().el.level}
       data-depth={Math.min(p.depth, 5)}
+      data-corners={n().el.corners}
       style={boxStyle(n().colors ?? {}, true)}
       classList={{ selected: p.selected, 'packet-here': n().packet === 'here', error: n().error, linked: !!n().linked }}
     >
@@ -116,7 +118,11 @@ function Card(p: NodeCardProps) {
       title={`${n().el.name} · ${n().el.level}`}
       style={boxStyle(n().colors ?? {})}
       data-style={p.style}
+      data-corners={n().el.corners}
       classList={{
+        // Icon style puts a background on the icon; transparent takes the badge's away.
+        filled: !!n().colors?.fill,
+        'see-through': n().colors?.fill === TRANSPARENT,
         ghost: n().ghost,
         selected: p.selected,
         'has-children': n().hasChildren,

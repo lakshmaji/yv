@@ -5,7 +5,7 @@ import { HEX_COLOR } from '../model/edits';
 // @ts-expect-error: the frontend has no Node types; vitest runs on Node, and
 // a ?raw import of a .css file comes back empty under vitest.
 import { readFileSync } from 'node:fs';
-import { boxColors, boxStyle, contrast, inkOn, KIND_COLORS, longHex, luminance } from './boxColors';
+import { boxColors, boxStyle, contrast, fillsByKind, inkOn, KIND_COLORS, longHex, luminance } from './boxColors';
 
 const el = (x: Partial<BoardElement> = {}): BoardElement => ({ id: 'a', level: 'container', name: 'A', ...x });
 
@@ -14,6 +14,8 @@ describe('boxColors', () => {
     { name: 'nothing set: the theme', el: el(), kind: 'cache', want: {} },
     { name: 'board fills components: its component\'s colour', el: el(), kind: 'cache', fill: true, want: { fill: '#f0883e' } },
     { name: 'its own fill wins over the board fill', el: el({ fill: '#ffc9c9' }), kind: 'cache', fill: true, want: { fill: '#ffc9c9' } },
+    { name: 'a transparent fill wins over the board fill', el: el({ fill: 'transparent' }), kind: 'cache', fill: true, want: { fill: 'transparent' } },
+    { name: 'a stroke is never transparent', el: el({ stroke: 'transparent' }), kind: 'cache', want: {} },
     { name: 'a box holding boxes is never filled', el: el(), kind: 'cluster', group: true, fill: true, want: {} },
     { name: 'a box with children keeps its own colours', el: el({ fill: '#abc', stroke: '#def' }), group: true, want: { fill: '#abc', stroke: '#def' } },
     { name: 'no catalog entry: the theme', el: el(), fill: true, want: {} },
@@ -35,14 +37,14 @@ describe('kind colours', () => {
   });
 });
 
-describe('icon style', () => {
-  // Icons are never filled: no icon-style rule may read the fill variables.
-  const css = readFileSync(new URL('../board.css', import.meta.url), 'utf8');
-  const iconRules: string[] = (css as string).split('}').filter((r) => r.includes("[data-style='icon']"));
-  it('has icon-style rules to check', () => expect(iconRules.length).toBeGreaterThan(3));
-  it.each(['--node-fill', '--node-ink'])('no icon-style rule uses %s', (v) => {
-    expect(iconRules.filter((r) => r.includes(v))).toEqual([]);
-  });
+describe('fillsByKind', () => {
+  const cases: { name: string; board: Parameters<typeof fillsByKind>[0]; want: boolean }[] = [
+    { name: 'no board', board: null, want: false },
+    { name: 'the switch off', board: {}, want: false },
+    { name: 'cards', board: { fillComponents: true }, want: true },
+    { name: 'icons are left to their own fill', board: { fillComponents: true, nodeStyle: 'icon' }, want: false },
+  ];
+  it.each(cases)('$name → $want', ({ board, want }) => expect(fillsByKind(board)).toBe(want));
 });
 
 describe('ink on a fill', () => {
@@ -85,6 +87,8 @@ describe('boxStyle', () => {
     { name: 'a card stroke', c: { stroke: '#e03131' }, group: false, want: { '--node-stroke': '#e03131' } },
     { name: 'a frame: stroke is its border, fill a wash', c: { fill: '#abc', stroke: '#e03131' }, group: true, want: { '--frame': '#e03131', '--group-bg': '#aabbcc2e' } },
     { name: 'never anything but a colour', c: { fill: '#fff;background:url(x)', stroke: 'expression(1)' }, group: false, want: {} },
+    { name: 'a transparent card keeps the theme\'s text', c: { fill: 'transparent' }, group: false, want: { '--node-fill': 'transparent' } },
+    { name: 'a transparent frame has no wash', c: { fill: 'transparent' }, group: true, want: { '--group-bg': 'transparent' } },
   ];
   it.each(cases)('$name', ({ c, group, want }) => expect(boxStyle(c, group)).toEqual(want));
 });

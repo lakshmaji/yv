@@ -52,7 +52,7 @@ describe('the arrow panel', () => {
     expect(panel()).not.toBeNull();
     store.setSelection({ kind: 'element', id: store.board()!.elements[0].id });
     expect(panel()).toBeNull();
-    expect(document.querySelector('[aria-label="Box colours"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="Box style"]')).not.toBeNull();
   });
 
   it('starts on the defaults: thin, solid, the board shape, no start head, a triangle', () => {

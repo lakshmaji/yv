@@ -109,14 +109,17 @@ breadcrumbs and `Esc` go back up.
   "+" adds a corner, Delete removes one. Saved per connection; **Reset route** in
   the inspector, or **Reset drawn arrows** in Arrange, hands it back to
   automatic. All of it is saved with the board and exported in its YAML.
-- **Box colours.** **Use fill colour** in the toolbar fills every component
+- **Box style.** **Use fill colour** in the toolbar fills every component
   with its own colour (the one its badge has) in card style; containers —
-  boxes that hold other boxes — and icon style stay unfilled. Select a box and a floating panel opens at the
-  canvas's left, Excalidraw style: stroke and background swatches, the
-  default, and a picker for any colour override that one box. Text on a light
-  fill turns dark so it stays readable. Saved with the board and in its YAML.
-  **Style ▾** folds the panel away (and the arrow one) when it covers the
-  diagram.
+  boxes that hold other boxes — and icon style stay unfilled. Select a box and
+  a floating panel opens at the canvas's left, Excalidraw style, for that one
+  box: stroke and background swatches, the default (↺), a picker for any
+  colour, a transparent background, and round or sharp corners. In icon style
+  the background colours the icon itself (a picture gets it as a plate behind
+  the art).
+  Text on a light fill turns dark so it stays readable. Saved with the board
+  and in its YAML. **Style ▾** folds the panel away (and the arrow one) when it
+  covers the diagram.
 - **Highlight.** Click an arrow to pick it and the two boxes it joins out of
   the rest; select a box to light every arrow in and out of it. A click on
   empty canvas lets go of either; `Esc` lets go of an arrow (on a box it goes

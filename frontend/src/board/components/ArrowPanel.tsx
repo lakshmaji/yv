@@ -12,14 +12,7 @@ import { edgeLook, type EdgeLook } from '../render/edgeLook';
 import { pickerSession } from './pickerSession';
 import { STROKES } from './StylePanel';
 import { useBoard } from './context';
-import StyleShell from './StyleShell';
-
-/** A small line drawing for a button; stroke follows the text colour. */
-const Icon = (p: { children: JSX.Element }) => (
-  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    {p.children}
-  </svg>
-);
+import StyleShell, { choices, Icon } from './StyleShell';
 
 const WIDTH_ICONS: { value: EdgeLook['width']; label: string; w: number }[] = [
   { value: 'thin', label: 'Thin', w: 1.5 },
@@ -62,26 +55,6 @@ export default function ArrowPanel() {
     const r = rel();
     if (r) s.edit({ type: 'setArrowStyle', ids: [r.id], look: l }, coalesce);
   };
-
-  /** A row of radio buttons, one per choice; the drawn value is the one checked. */
-  function choices<T extends string>(label: string, items: readonly { value: T; label: string }[], current: () => T,
-    pick: (v: T) => void, icon: (v: T) => JSX.Element) {
-    return (
-      <div class="style-row">
-        <div class="style-label">{label}</div>
-        <div class="style-choices" role="radiogroup" aria-label={label}>
-          <For each={items}>
-            {(it) => (
-              <button class="choice" role="radio" aria-checked={current() === it.value} aria-label={`${label}: ${it.label}`}
-                title={it.label} onClick={() => pick(it.value)}>
-                {icon(it.value)}
-              </button>
-            )}
-          </For>
-        </div>
-      </div>
-    );
-  }
 
   const heads = (end: 'start' | 'end') => choices(end === 'start' ? 'Start' : 'End', HEADS, () => look()[end],
     (v) => set(end === 'start' ? { startHead: v } : { endHead: v }),

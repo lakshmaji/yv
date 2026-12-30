@@ -151,13 +151,72 @@ describe('the colour panel', () => {
     expect(fillOf(first)).toBe(kindColor(first));
   });
 
-  it('in icon style the panel offers no background: icons are never filled', () => {
-    const { first } = boxes();
+  const boxed: { what: string; which: 'first' | 'parent' }[] = [
+    { what: 'a component', which: 'first' },
+    { what: 'a container', which: 'parent' },
+  ];
+  it.each(boxed)('in icon style $what takes a background on its icon', ({ which }) => {
+    const id = boxes()[which]!;
     store.edit({ type: 'setNodeStyle', style: 'icon' });
+    select(id);
+    fireEvent.click(screen.getByRole('radio', { name: 'Background: #a5d8ff' }));
+    expect(el(id).fill).toBe('#a5d8ff');
+    expect(fillOf(id)).toBe('#a5d8ff');
+    expect(card(id).classList.contains('filled')).toBe(true);
+    store.undo();
+    expect(card(id).classList.contains('filled')).toBe(false);
+  });
+
+  it("'Use fill colour' leaves icons unfilled", () => {
+    const { first } = boxes();
+    fireEvent.click(fillBox());
+    expect(fillOf(first)).toBe(kindColor(first));
+    store.edit({ type: 'setNodeStyle', style: 'icon' });
+    expect(fillOf(first)).toBe('');
+    expect(card(first).classList.contains('filled')).toBe(false);
+  });
+
+  // The default is the theme's (or the component's) colour; transparent is none at all.
+  it('a transparent background is not the default', () => {
+    const { first } = boxes();
+    fireEvent.click(fillBox());
     select(first);
-    expect(screen.queryByRole('radiogroup', { name: 'Background' })).toBeNull();
-    expect(screen.getByRole('radiogroup', { name: 'Stroke' })).not.toBeNull();
-    expect(screen.getByText('Icons are never filled.')).not.toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Background: transparent' }));
+    expect(el(first).fill).toBe('transparent');
+    expect(fillOf(first)).toBe('transparent');
+    expect(card(first).classList.contains('see-through')).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: 'Background: default' }));
+    expect(fillOf(first)).toBe(kindColor(first));
+  });
+
+  const frames: { style: 'card' | 'icon' }[] = [{ style: 'card' }, { style: 'icon' }];
+  it.each(frames)("bird's-eye, $style style: a container's frame takes transparent and sharp", ({ style }) => {
+    const { parent } = boxes();
+    store.edit({ type: 'setNodeStyle', style });
+    store.setView('birdseye');
+    select(parent!);
+    fireEvent.click(screen.getByRole('radio', { name: 'Background: transparent' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Corners: Sharp' }));
+    expect(card(parent!).classList.contains('node-group')).toBe(true);
+    expect(card(parent!).style.getPropertyValue('--group-bg')).toBe('transparent');
+    expect(card(parent!).getAttribute('data-corners')).toBe('sharp');
+  });
+
+  it.each(frames)('in $style style a box turns sharp and back, one undo step each', ({ style }) => {
+    const { first, twin } = boxes();
+    store.edit({ type: 'setNodeStyle', style });
+    select(first);
+    const radio = (name: string) => screen.getByRole('radio', { name: `Corners: ${name}` });
+    expect(radio('Round').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(radio('Sharp'));
+    expect(el(first).corners).toBe('sharp');
+    expect(card(first).getAttribute('data-corners')).toBe('sharp');
+    expect(card(twin!).getAttribute('data-corners')).toBeNull();
+    fireEvent.click(radio('Round'));
+    expect(el(first).corners).toBeUndefined();
+    expect(card(first).getAttribute('data-corners')).toBeNull();
+    store.undo();
+    expect(el(first).corners).toBe('sharp');
   });
 
   it('the picker takes any colour, as one undo step however long it is dragged', () => {
