@@ -26,7 +26,7 @@
 .board-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-item-meta { color: var(--muted); font-size: 11px; }
 .board-new { padding: 6px 12px; }
-.board-new input, .palette-search, .field input, .field select, .field textarea, .transform input, .op select, .dock-bar select {
+.board-new input, .palette-search, .field input, .field textarea, .transform input {
   width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
   border-radius: 4px; padding: 4px 6px; font: inherit;
 }

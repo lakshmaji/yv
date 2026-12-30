@@ -1,7 +1,7 @@
 // Tab stays in the dialog in front. The page behind it still takes focus, and
 // what is typed there lands in a form nobody can see.
 
-const FIELDS = 'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), select:not(:disabled)';
+const FIELDS = 'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), button[role="combobox"]:not(:disabled)';
 /** What a dialog with no fields is gone round by. */
 const ACTIONS = 'button:not(:disabled), a[href]';
 

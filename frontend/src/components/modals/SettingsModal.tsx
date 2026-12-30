@@ -1,3 +1,4 @@
+import Select from '../Select';
 import { createEffect, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import { appSettings, setAppSettings, settingsModalOpen, setSettingsModalOpen } from '../../store';
 import { createDiscardGuard } from '../../lib/discardGuard';
@@ -610,11 +611,7 @@ export default function SettingsModal() {
                 </div>
               </div>
               <span class="settings-row-control">
-                <select value={variantId()} onChange={(e) => setVariantId(e.currentTarget.value)}>
-                  <For each={DRONE_VARIANTS}>
-                    {(v) => <option value={v.id}>{v.label}</option>}
-                  </For>
-                </select>
+                <Select label="Airframe" value={variantId()} options={DRONE_VARIANTS.map((v) => ({ value: v.id, label: v.label }))} onChange={setVariantId} />
               </span>
             </div>
 
@@ -681,15 +678,13 @@ export default function SettingsModal() {
                 </div>
               </div>
               <span class="settings-row-control">
-                <select
+                <Select
+                  label="Scan automatically"
                   disabled={!scanDir()}
                   value={String(scanInterval())}
-                  onChange={(e) => setScanInterval(Number(e.currentTarget.value))}
-                >
-                  <For each={SCAN_INTERVALS}>
-                    {(opt) => <option value={String(opt.minutes)}>{opt.label}</option>}
-                  </For>
-                </select>
+                  options={SCAN_INTERVALS.map((o) => ({ value: String(o.minutes), label: o.label }))}
+                  onChange={(v) => setScanInterval(Number(v))}
+                />
               </span>
             </div>
           </div>

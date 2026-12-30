@@ -1,4 +1,5 @@
 // Play, pause, resume, step, scrub and jump — the time machine's buttons.
+import Select from '../../components/Select';
 import { For, Show } from 'solid-js';
 import { SPEEDS } from '../replay/timeline';
 import { useBoard } from './context';
@@ -51,9 +52,13 @@ export default function ReplayControls() {
         </div>
       </div>
 
-      <select value={tl().speed} onChange={(e) => s.replay({ type: 'setSpeed', speed: Number(e.currentTarget.value) })} title="Speed" aria-label="Speed">
-        <For each={SPEEDS}>{(sp) => <option value={sp}>{sp}×</option>}</For>
-      </select>
+      <Select
+        label="Speed"
+        title="Speed"
+        value={String(tl().speed)}
+        options={SPEEDS.map((sp) => ({ value: String(sp), label: `${sp}×` }))}
+        onChange={(v) => s.replay({ type: 'setSpeed', speed: Number(v) })}
+      />
       <button class="icon-btn" classList={{ on: tl().loop }} onClick={() => s.replay({ type: 'toggleLoop' })} title="Loop" aria-label="Loop">⟲</button>
 
       <span class="frame-counter">

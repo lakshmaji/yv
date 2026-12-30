@@ -1,3 +1,4 @@
+import Select from '../Select';
 import { createMemo, createSignal, Show, For } from 'solid-js';
 import {
   projects,
@@ -213,24 +214,15 @@ export default function ShareModal() {
           </div>
 
           <Show when={scope() === 'project'}>
-            {/* Chosen on the options: a reload makes them anew, and a
-                `value` set on the select would not be set again. */}
-            <select
+            <Select
               class="share-project-select"
+              label="Project"
               disabled={shareBusy()}
-              onChange={(e) => setProjectId(e.currentTarget.value)}
-            >
-              <Show when={!chosenProject()}>
-                <option value="" selected>{canPickProject() ? 'Choose a project' : 'No projects to share'}</option>
-              </Show>
-              <For each={projects}>
-                {(p) => (
-                  <option value={p.id} selected={p.id === projectId()}>
-                    {p.name} · {countOf(p.commands?.length ?? 0, 'command')}
-                  </option>
-                )}
-              </For>
-            </select>
+              value={chosenProject() ? projectId() : ''}
+              placeholder={canPickProject() ? 'Choose a project' : 'No projects to share'}
+              options={projects.map((p) => ({ value: p.id, label: `${p.name} · ${countOf(p.commands?.length ?? 0, 'command')}` }))}
+              onChange={setProjectId}
+            />
           </Show>
 
           <Show when={scope() === 'files'}>

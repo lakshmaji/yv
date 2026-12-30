@@ -1,6 +1,7 @@
 // A box's versions in the inspector: which one is drawn and its name, and
 // making or deleting one. Mounted once per box (keyed by the caller), so a
 // half-typed name stays with its box.
+import Select from '../../components/Select';
 import { For, onCleanup, Show } from 'solid-js';
 import { MAX_FIELD } from '../model/limits';
 import { MAX_VERSIONS, versionName, versionNames } from '../model/versions';
@@ -44,9 +45,7 @@ export default function VersionsSection(p: { id: string }) {
       </header>
       <Show when={names().length > 1}>
         <label class="field"><span class="field-label">Showing</span>
-          <select onChange={(e) => switchVersion(s, id, e.currentTarget.value)}>
-            <For each={names()}>{(n) => <option value={n} selected={n === current()}>{n}</option>}</For>
-          </select>
+          <Select label="Showing" value={current()} options={names().map((n) => ({ value: n, label: n }))} onChange={(v) => switchVersion(s, id, v)} />
         </label>
       </Show>
       <label class="field"><span class="field-label">Version name</span>

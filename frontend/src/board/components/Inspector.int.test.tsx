@@ -1,5 +1,6 @@
 // The inspector's fields under jsdom: the box sizes they ask for. Layout itself
 // is asserted in board.css.test.ts and was checked in WebKit.
+import { pick } from '../../test/select';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openBoardDb, type BoardDb } from '../db/client';
@@ -86,8 +87,9 @@ describe('the ops on offer', () => {
     store.setSelection({ kind, id });
     const inspector = await waitFor(() => document.querySelector('.inspector') as HTMLElement);
     fireEvent.click(within(inspector).getByRole('button', { name: '+ Add' }));
-    const disabled = [...inspector.querySelectorAll<HTMLOptionElement>('.op select option:disabled')];
-    expect(disabled.map((o) => o.value)).toEqual(off);
+    fireEvent.click(inspector.querySelector('.op [role="combobox"]')!);
+    const disabled = [...inspector.querySelectorAll<HTMLElement>('[role="option"][aria-disabled="true"]')];
+    expect(disabled.map((o) => o.dataset.value)).toEqual(off);
   });
 });
 
@@ -325,9 +327,9 @@ describe('a name being retyped', () => {
 describe('a level the board refuses', () => {
   it('leaves the list on the level the box has', () => {
     store.setSelection({ kind: 'element', id: 'shop' });
-    const list = () => within(document.querySelector('.inspector') as HTMLElement).getByLabelText<HTMLSelectElement>('C4 level');
+    const list = () => within(document.querySelector('.inspector') as HTMLElement).getByLabelText<HTMLButtonElement>('C4 level');
     // Shop Platform holds containers, which cannot sit inside a component.
-    fireEvent.change(list(), { target: { value: 'component' } });
+    pick(list(), 'component');
     expect([list().value, store.notice()?.kind]).toEqual(['context', 'error']);
   });
 });
