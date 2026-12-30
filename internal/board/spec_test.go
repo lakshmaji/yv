@@ -66,6 +66,9 @@ func TestDocumentedExample(t *testing.T) {
 	if api.Fill != "#ffec99" || api.Stroke != "" {
 		t.Errorf("api colours: fill %q stroke %q", api.Fill, api.Stroke)
 	}
+	if db := b.Elements[el["db"]]; db.Fill != "transparent" || db.Corners != "sharp" {
+		t.Errorf("db look: fill %q corners %q", db.Fill, db.Corners)
+	}
 
 	if api.VersionName != "version 2" || len(api.Versions) != 2 || api.Versions[1].Name != "version 2" || api.Versions[1].Component != nil {
 		t.Fatalf("api versions: drawn %q, %+v", api.VersionName, api.Versions)

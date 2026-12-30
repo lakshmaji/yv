@@ -131,20 +131,26 @@
    layout are unchanged; only the drawing differs. Highlights move to the icon. */
 .node-card[data-style='icon'] {
   background: transparent; border: none; box-shadow: none;
-  align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center;
+  align-items: center; justify-content: center; gap: 1px; padding: 4px; text-align: center;
 }
 .node-card[data-style='icon'] .node-icon-wrap { position: relative; border-radius: 10px; padding: 2px; }
 .node-card .node-top, .node-card .node-tech { color: var(--node-muted, var(--muted)); }
 /* The inline ink is for text on the fill; under an icon the name is on the canvas. */
 .node-card[data-style='icon'], .node-card[data-style='icon'] .node-tech { color: var(--text); }
 .node-card[data-style='icon'] .node-tech { color: var(--muted); }
-/* Icons take no fill (the board's or a box's own): a logo reads best on the
-   canvas. Only a box's own stroke shows, as a ring round the icon. */
+/* A box's own stroke is a ring round the icon. */
 .node-card[data-style='icon'] .node-icon-wrap { box-shadow: 0 0 0 1px var(--node-stroke, transparent); }
 .node-card[data-style='icon'] .badge-lg { min-width: 56px; height: 56px; font-size: 14px; border-radius: 10px; background: var(--kind); color: #fff; }
+/* The icon is the box here, so a box's own background colours the icon itself,
+   never a box round it: the text badge, or the plate behind a picture (which is
+   never recoloured). Transparent leaves a dark logo its plate, or it would vanish. */
+.node-card[data-style='icon'].filled .badge-lg { background: var(--node-fill); color: var(--node-ink, var(--text)); }
+.node-card[data-style='icon'].filled:not(.see-through) .glyph-lg { background: var(--node-fill); padding: 4px; }
 .node-card[data-style='icon'] .node-chip { position: absolute; right: -16px; top: -4px; }
-.node-card[data-style='icon'] .node-name { font-size: 12px; max-width: 100%; }
-.node-card[data-style='icon'] .node-tech { font-size: 10px; }
+/* The line heights make the column fit a 96px box: 4 + 60 (icon) + 1 + 14 + 1 +
+   12 + 4. Taller lines are squeezed by the flex column, cutting descenders off. */
+.node-card[data-style='icon'] .node-name { font-size: 12px; line-height: 14px; max-width: 100%; }
+.node-card[data-style='icon'] .node-tech { font-size: 10px; line-height: 12px; }
 .node-card[data-style='icon'] .node-open { position: absolute; top: 46px; left: calc(50% + 34px); right: auto; bottom: auto; font-size: 0; }
 .node-card[data-style='icon'] .node-open::before { content: '⤵'; font-size: 13px; }
 .node-card[data-style='icon']:hover .node-icon-wrap { box-shadow: 0 0 0 1px var(--kind); }
@@ -308,6 +314,11 @@
 .node-group .group-head .node-level { margin-left: auto; color: var(--frame); }
 .node-group.selected { box-shadow: 0 0 0 2px color-mix(in srgb, var(--frame) 45%, transparent); }
 .node-group.packet-here { background: color-mix(in srgb, var(--frame) 14%, transparent); }
+/* Sharp corners, chosen per box. !important: it beats every state's own radius. */
+.node-card[data-corners='sharp'],
+.node-card[data-corners='sharp'] .node-icon-wrap,
+.node-card[data-corners='sharp'] .glyph,
+.node-card[data-corners='sharp'] .node-badge { border-radius: 0 !important; }
 .palette-note { padding: 6px 12px 0; }
 
 /* Arrange menu, legend, colour field */
@@ -368,7 +379,7 @@
    canvas clips what overflows it, so on a short canvas (a 600px window with
    the replay dock open) the panel scrolls rather than losing its last rows. */
 .style-panel {
-  position: absolute; top: 12px; left: 12px; z-index: 6; width: 262px;
+  position: absolute; top: 12px; left: 12px; z-index: 6; width: 280px;
   max-height: calc(100% - 24px); overflow-y: auto;
   display: flex; flex-direction: column; gap: 10px; padding: 12px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
@@ -378,17 +389,17 @@
 .style-fold { flex-shrink: 0; align-self: flex-start; font: inherit; font-size: 11px; background: none; border: none; padding: 0; color: var(--muted); cursor: pointer; }
 .style-row { display: flex; flex-direction: column; gap: 6px; }
 .style-label { font-size: 11px; color: var(--muted); }
-.style-note { font-size: 12px; color: var(--muted); }
 .style-swatches { display: flex; gap: 5px; align-items: center; }
 .swatch {
   flex: none; width: 22px; height: 22px; border-radius: 5px; padding: 0; cursor: pointer; position: relative;
   border: 1px solid rgba(255, 255, 255, .18);
 }
 .swatch[aria-checked='true'] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
-/* The default: checkered, like Excalidraw's transparent. */
-.swatch-default {
-  background: repeating-conic-gradient(#30363d 0 25%, #161b22 0 50%) 50% / 10px 10px;
-}
+/* The default: back to the theme's (or the component's) colour. */
+.swatch-default { background: var(--card); color: var(--muted); font-size: 14px; line-height: 1; }
+.swatch-default::before { content: '↺'; }
+/* Checkered, the usual sign for transparent. */
+.swatch-clear { background: repeating-conic-gradient(#30363d 0 25%, #161b22 0 50%) 50% / 10px 10px; }
 .swatch-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
 .swatch-custom { overflow: hidden; outline: 1px dashed var(--muted); outline-offset: 1px; }
 .swatch-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }

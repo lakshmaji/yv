@@ -19,7 +19,7 @@ func validBoard() models.Board {
 		Elements: []models.BoardElement{
 			{ID: "sys", Level: "context", Name: "Shop"},
 			{ID: "api", ParentID: "sys", Level: "container", Name: "API", CatalogID: "aws.alb", BirdsEye: &models.BoardPoint{X: 12, Y: 0}, Fill: "#1f6feb", Stroke: "#fff"},
-			{ID: "db", ParentID: "sys", Level: "container", Name: "DB",
+			{ID: "db", ParentID: "sys", Level: "container", Name: "DB", Fill: "transparent", Corners: "sharp",
 				Transforms: []models.Transform{{ID: "t-db", Ops: []models.TransformOp{op("log")}}}},
 		},
 		Relations:  []models.BoardRelation{{ID: "r1", From: "api", To: "db", Protocol: "sql", Group: "db.writers-1", Color: "#3fb950", StrokeWidth: "bold", StrokeStyle: "dotted", EdgeStyle: "curved", StartHead: "dot", EndHead: "arrow", Route: &models.BoardRoute{From: &models.BoardPort{Side: "right", At: 0.25}, Via: []models.BoardPoint{{X: -40, Y: 25}, {X: 30, Y: 25}}}}},
@@ -101,6 +101,8 @@ func TestValidateRejects(t *testing.T) {
 		{"bad catalog id", func(b *models.Board) { b.Elements[1].CatalogID = "ALB" }, `catalogId "ALB"`},
 		{"element fill not a colour", func(b *models.Board) { b.Elements[1].Fill = "red" }, `element "api": fill "red"`},
 		{"element stroke injecting css", func(b *models.Board) { b.Elements[1].Stroke = "#fff;background:url(x)" }, `stroke "#fff;background:url(x)"`},
+		{"element stroke transparent", func(b *models.Board) { b.Elements[1].Stroke = "transparent" }, `stroke "transparent"`},
+		{"element corners unknown", func(b *models.Board) { b.Elements[1].Corners = "bevel" }, `corners "bevel" must be one of round, sharp`},
 		{"negative size", func(b *models.Board) { b.Elements[1].W = -1 }, "size must not be negative"},
 		{"dangling parent", func(b *models.Board) { b.Elements[1].ParentID = "ghost" }, `parentId "ghost"`},
 		{"level shallower than parent", func(b *models.Board) { b.Elements[0].Level, b.Elements[1].Level = "container", "context" }, "a context cannot sit inside a container"},

@@ -2,7 +2,7 @@
 // packet is. Both renderers consume this, so what is on screen is decided
 // once and tested without a DOM.
 import type { Board, BoardElement, BoxColors, NodeStyle } from '../../types';
-import { boxColors } from './boxColors';
+import { boxColors, fillsByKind } from './boxColors';
 import { getEntry } from '../catalog/registry';
 import type { CatalogEntry } from '../catalog/types';
 import {
@@ -269,7 +269,7 @@ export function buildScene(
     if (at) node.offset = at;
     const f = frames.get(id);
     if (f) node.frame = f;
-    const colors = boxColors(el, node.entry?.kind, node.hasChildren, !!board.fillComponents);
+    const colors = boxColors(el, node.entry?.kind, node.hasChildren, fillsByKind(board));
     if (colors.fill || colors.stroke) node.colors = colors;
     return node;
   });
@@ -353,7 +353,7 @@ export function buildBirdsEyeScene(board: Board, h: Hierarchy, frame?: Frame, pr
       node.frame = { depth: b.depth };
       node.content = b.content;
     }
-    const colors = boxColors(el, node.entry?.kind, b.group, !!board.fillComponents);
+    const colors = boxColors(el, node.entry?.kind, b.group, fillsByKind(board));
     if (colors.fill || colors.stroke) node.colors = colors;
     return node;
   });

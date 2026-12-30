@@ -1,9 +1,10 @@
 // A box's colours: its own, else (when the board fills components) its
 // component's, else the theme's. Colours are written into inline styles, so only #rgb /
-// #rrggbb ever leaves this module — whatever the board file or database held.
-import type { BoardElement, BoxColors } from '../../types';
+// #rrggbb (or a fill's "transparent") ever leaves this module — whatever the
+// board file or database held.
+import type { Board, BoardElement, BoxColors } from '../../types';
 import type { ComponentKind } from '../catalog/types';
-import { HEX_COLOR } from '../model/edits';
+import { HEX_COLOR, isFill, isSolid, TRANSPARENT } from '../model/edits';
 
 /**
  * Each kind's colour: its badge's, and a filled box's background. board.css
@@ -23,6 +24,11 @@ export const KIND_COLORS: Record<ComponentKind, string> = {
 };
 
 const valid = (c: string | undefined) => (c && HEX_COLOR.test(c) ? c : undefined);
+const validFill = (c: string | undefined) => (c && isFill(c) ? c : undefined);
+
+/** "Use fill colour" paints cards only: an icon is filled when its box says so. */
+export const fillsByKind = (b: Pick<Board, 'fillComponents' | 'nodeStyle'> | null | undefined): boolean =>
+  !!b?.fillComponents && b.nodeStyle !== 'icon';
 
 /**
  * The colours a box is drawn with; a missing one means the theme's. A box
@@ -34,7 +40,7 @@ export function boxColors(
 ): BoxColors {
   const out: BoxColors = {};
   const byKind = fillComponents && !hasChildren && kind ? KIND_COLORS[kind] : undefined;
-  const fill = valid(el.fill) ?? byKind;
+  const fill = validFill(el.fill) ?? byKind;
   const stroke = valid(el.stroke);
   if (fill) out.fill = fill;
   if (stroke) out.stroke = stroke;
@@ -82,16 +88,17 @@ export function inkOn(fill: string): { ink: string; muted: string } {
 /** CSS custom properties for a box: a card, or (group) a bird's-eye frame. */
 export function boxStyle(c: BoxColors, group = false): Record<string, string> {
   const out: Record<string, string> = {};
-  const fill = valid(c.fill), stroke = valid(c.stroke);
+  const fill = validFill(c.fill), stroke = valid(c.stroke);
   if (group) {
     if (stroke) out['--frame'] = stroke;
     // A frame is a place, not a box: its fill is a wash, so what is inside reads.
-    if (fill) out['--group-bg'] = `${longHex(fill)}2e`;
+    if (fill) out['--group-bg'] = fill === TRANSPARENT ? fill : `${longHex(fill)}2e`;
     return out;
   }
-  if (fill) {
+  if (fill) out['--node-fill'] = fill;
+  // On a see-through box the text is on the canvas, in the theme's ink.
+  if (fill && isSolid(fill)) {
     const { ink, muted } = inkOn(fill);
-    out['--node-fill'] = fill;
     out['--node-ink'] = ink;
     out['--node-muted'] = muted;
   }

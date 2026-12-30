@@ -54,6 +54,19 @@ describe('board styles', () => {
     { name: 'and scrolls', selector: '.board-notice ul', property: 'overflow-y', want: 'auto' },
     // .icon-btn is muted, and would win over a single class.
     { name: 'a shown panel\'s toggle is not muted', selector: '.icon-btn.panel-toggle', property: 'color', want: 'var(--text)' },
+    // Icon style draws no box round an icon: a background colours the icon itself.
+    { name: 'icon style draws no box', selector: ".node-card[data-style='icon']", property: 'background', want: 'transparent' },
+    { name: 'a background colours the text badge', selector: ".node-card[data-style='icon'].filled .badge-lg", property: 'background', want: 'var(--node-fill)' },
+    { name: 'its letters are inked for it', selector: ".node-card[data-style='icon'].filled .badge-lg", property: 'color', want: 'var(--node-ink, var(--text))' },
+    { name: 'a picture gets it as its plate', selector: ".node-card[data-style='icon'].filled:not(.see-through) .glyph-lg", property: 'background', want: 'var(--node-fill)' },
+    // 4 + 60 (icon) + 1 + 14 + 1 + 12 + 4 = 96: any taller and the flex column cuts descenders off.
+    { name: 'an icon box\'s name fits', selector: ".node-card[data-style='icon'] .node-name", property: 'line-height', want: '14px' },
+    { name: 'and its technology', selector: ".node-card[data-style='icon'] .node-tech", property: 'line-height', want: '12px' },
+    {
+      name: 'sharp corners beat every state\'s radius',
+      selector: ".node-card[data-corners='sharp'], .node-card[data-corners='sharp'] .node-icon-wrap, .node-card[data-corners='sharp'] .glyph, .node-card[data-corners='sharp'] .node-badge",
+      property: 'border-radius', want: '0 !important',
+    },
   ];
   it.each(cases)('$name', ({ selector, property, want }) => {
     expect(cssRule(css, selector).get(property)).toBe(want);

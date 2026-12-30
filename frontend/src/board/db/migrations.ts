@@ -274,6 +274,14 @@ export const migrations: Migration[] = [
       ALTER TABLE runs DROP CONSTRAINT runs_board_id_workflow_id_fkey;
     `,
   },
+  {
+    version: 15,
+    name: 'box corners',
+    sql: `
+      -- A box's own corners, round or sharp; null is round.
+      ALTER TABLE elements ADD COLUMN corners text;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

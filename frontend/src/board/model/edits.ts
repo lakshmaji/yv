@@ -140,13 +140,19 @@ function cleanRoute(r: BoardRoute): BoardRoute | null {
 /** Matches board.colorRe in Go. */
 export const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
+/** A fill that draws no background at all, unlike no fill (the theme's or the component's). */
+export const TRANSPARENT = 'transparent';
+export const isFill = (v: string) => v === TRANSPARENT || HEX_COLOR.test(v);
+/** Whether a fill paints something. */
+export const isSolid = (fill: string | undefined) => !!fill && fill !== TRANSPARENT;
+
 /** Applies a colour change to a pair: given replaces, null clears, absent keeps. */
 function recolor<T extends BoxColors>(c: T, op: { fill?: string | null; stroke?: string | null }): T {
   const out = { ...c };
   for (const k of ['fill', 'stroke'] as const) {
     const v = op[k];
     if (v === undefined) continue;
-    must(v === null || HEX_COLOR.test(v), `a colour is #rgb or #rrggbb, not ${v}`);
+    must(v === null || (k === 'fill' ? isFill(v) : HEX_COLOR.test(v)), `a colour is #rgb or #rrggbb, not ${v}`);
     if (v === null) delete out[k];
     else out[k] = v.toLowerCase();
   }
@@ -309,7 +315,8 @@ export function applyEdit(b: Board, op: EditOp): Board {
     case 'updateElement': {
       const elements = replaceWhere(b.elements, op.id, (e) => ({ ...e, ...op.patch }));
       const el = elements.find((e) => e.id === op.id)!;
-      for (const c of [el.fill, el.stroke]) must(!c || HEX_COLOR.test(c), `a colour is #rgb or #rrggbb, not ${c}`);
+      must(!el.fill || isFill(el.fill), `a colour is #rgb or #rrggbb, not ${el.fill}`);
+      must(!el.stroke || HEX_COLOR.test(el.stroke), `a colour is #rgb or #rrggbb, not ${el.stroke}`);
       must(el.name.trim(), 'an element needs a name');
       checkParent(buildHierarchy(b.elements), el);
       // Children may not end up shallower than their newly-deeper parent, in

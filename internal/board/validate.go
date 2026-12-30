@@ -105,12 +105,13 @@ func (v *validator) length(where, field, s string, limit int) {
 	}
 }
 
-// How an arrow may be drawn; empty is always allowed and means the default.
+// How arrows and boxes may be drawn; empty is always allowed and means the default.
 var (
 	strokeWidths = []string{"bold", "extra"}
 	strokeStyles = []string{"solid", "dashed", "dotted"}
 	edgeStyles   = []string{"straight", "orthogonal", "curved", "bus"}
 	arrowHeads   = []string{"none", "arrow", "triangle", "dot", "bar"}
+	boxCorners   = []string{"round", "sharp"}
 )
 
 // oneOf checks an optional field against the values it may take.

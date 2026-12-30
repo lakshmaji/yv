@@ -125,6 +125,19 @@ describe('migrations', () => {
     await db.close();
   });
 
+  it('upgrades a v14 database: boxes start with no corners of their own', async () => {
+    const db = new PGlite();
+    await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
+    for (const m of migrations.filter((m) => m.version <= 14)) await db.exec(m.sql);
+    await db.query(`INSERT INTO schema_version (version) SELECT generate_series(1, 14)`);
+    await db.query(`INSERT INTO boards (id, name) VALUES ('b', 'B')`);
+    await db.query(`INSERT INTO elements (board_id, id, level, name, fill, ord) VALUES ('b', 'x', 'context', 'X', '#abc', 0)`);
+
+    await expect(migrate(db)).resolves.toBe(latestVersion);
+    expect((await db.query(`SELECT id, fill, corners FROM elements`)).rows).toEqual([{ id: 'x', fill: '#abc', corners: null }]);
+    await db.close();
+  });
+
   it('upgrades a v10 database: arrows start with no look of their own', async () => {
     const db = new PGlite();
     await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
