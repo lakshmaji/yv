@@ -34,7 +34,7 @@ export function boardKeydown(s: BoardStore, e: KeyboardEvent, panels?: PanelCont
     s.redo();
     return true;
   }
-  // ⌘B folds the boards and components, as it does the runner's sidebar. With
+  // ⌘B folds the components, as it does the runner's sidebar. With
   // no board open they are the way in, and stay.
   if (mod && e.key.toLowerCase() === 'b') {
     if (!s.board() || !panels) return false;

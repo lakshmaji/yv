@@ -245,7 +245,7 @@ describe('keyboard', () => {
   });
 
   // With the app's own keys listening first, as in the app.
-  it('⌘B folds the boards and components away, and back', async () => {
+  it('⌘B folds the components away, and back', async () => {
     setAppMode('board');
     document.addEventListener('keydown', appKeydown, true);
     onTestFinished(() => {
@@ -303,41 +303,6 @@ describe('renderer', () => {
 });
 
 describe('board list', () => {
-  const nameInList = (name: string) => [...document.querySelectorAll('.board-item-name')].some((n) => n.textContent === name);
-
-  const cases: { name: string; how: 'pencil' | 'double-click'; finish: 'Enter' | 'blur' }[] = [
-    { name: 'pencil + Enter', how: 'pencil', finish: 'Enter' },
-    { name: 'double-click + blur', how: 'double-click', finish: 'blur' },
-  ];
-  it.each(cases)('renames a board with $name', async ({ how, finish }) => {
-    await openSample();
-    const item = document.querySelector<HTMLElement>('.board-item')!;
-    if (how === 'pencil') fireEvent.click(screen.getByLabelText('Rename Shop on AWS'));
-    else fireEvent.dblClick(item);
-    const input = screen.getByLabelText<HTMLInputElement>('New board name');
-    fireEvent.input(input, { target: { value: 'My shop' } });
-    if (finish === 'Enter') fireEvent.keyDown(input, { key: 'Enter' });
-    else fireEvent.blur(input);
-    await waitFor(() => expect(nameInList('My shop')).toBe(true));
-    expect(store.board()?.name).toBe('My shop');
-    // The list shows the open board's live name at once; wait for the rename
-    // to reach the database and the stored list too, so nothing is still
-    // writing when the test closes the database.
-    await waitFor(() => expect(store.boards().map((b) => b.name)).toEqual(['My shop']));
-  });
-
-  it('Escape cancels a rename', async () => {
-    await openSample();
-    fireEvent.click(screen.getByLabelText('Rename Shop on AWS'));
-    const input = screen.getByLabelText<HTMLInputElement>('New board name');
-    fireEvent.input(input, { target: { value: 'Nope' } });
-    fireEvent.keyDown(input, { key: 'Escape' });
-    expect(nameInList('Shop on AWS')).toBe(true);
-    expect(store.board()?.name).toBe('Shop on AWS');
-    await store.flush();
-    expect(store.boards().map((b) => b.name)).toEqual(['Shop on AWS']);
-  });
-
   it('opens the chat sample from the empty list', async () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open the chat app sample' }));
     await waitFor(() => expect(store.board()?.name).toBe('Chat app'));
@@ -661,10 +626,10 @@ describe('collapsible panels', () => {
 
   const cases: { name: string; clicks: RegExp[]; want: { left: boolean; right: boolean; bottom: boolean } }[] = [
     { name: 'all shown by default', clicks: [], want: { left: true, right: true, bottom: true } },
-    { name: 'hide the left panel', clicks: [/Hide the boards and components/], want: { left: false, right: true, bottom: true } },
+    { name: 'hide the left panel', clicks: [/Hide the components/], want: { left: false, right: true, bottom: true } },
     { name: 'hide the inspector', clicks: [/Hide the inspector/], want: { left: true, right: false, bottom: true } },
     { name: 'hide the replay panel', clicks: [/Hide the replay panel/], want: { left: true, right: true, bottom: false } },
-    { name: 'hide all three', clicks: [/Hide the boards/, /Hide the inspector/, /Hide the replay/], want: { left: false, right: false, bottom: false } },
+    { name: 'hide all three', clicks: [/Hide the components/, /Hide the inspector/, /Hide the replay/], want: { left: false, right: false, bottom: false } },
     { name: 'hide then show again', clicks: [/Hide the inspector/, /Show the inspector/], want: { left: true, right: true, bottom: true } },
   ];
   it.each(cases)('$name', async ({ clicks, want }) => {
@@ -754,7 +719,7 @@ describe('collapsible panels', () => {
 
   it('the boards list comes back when no board is open', async () => {
     await openSample();
-    toggle(/Hide the boards and components/);
+    toggle(/Hide the components/);
     await store.close();
     await waitFor(() => expect(document.querySelector<HTMLElement>('.board-side')!.hidden).toBe(false));
   });
