@@ -25,3 +25,21 @@ func TestDashboardAccelerator(t *testing.T) {
 		})
 	}
 }
+
+func TestCustomTitleBar(t *testing.T) {
+	tests := []struct {
+		goos string
+		want bool
+	}{
+		{goos: "linux", want: true},
+		{goos: "darwin", want: false},
+		{goos: "windows", want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.goos, func(t *testing.T) {
+			if got := customTitleBar(tc.goos); got != tc.want {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

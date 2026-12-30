@@ -12,6 +12,7 @@ import { stopAllCommands } from './commands';
 import { dialogShowing, topDialog } from './dialogs';
 import { escapeCloses } from './discardGuard';
 import { keepTabIn } from './keepTabIn';
+import { platform } from './platform';
 import { dismissNotice, notice } from './notify';
 import { pressSave } from './saveDialog';
 import { findInView } from './viewFind';
@@ -38,6 +39,25 @@ export function openDashboard(): void {
   setActiveView('dashboard');
 }
 
+/** Settings and the scan, from a menu or its key: not over another dialog. */
+export function openSettings(): void {
+  if (!anyModalOpen()) setSettingsModalOpen(true);
+}
+export function openScan(): void {
+  if (!anyModalOpen()) setScanModalOpen(true);
+}
+
+/** The keys the native menu binds. Linux has no menu, so they are read here. */
+function menuKey(e: KeyboardEvent): boolean {
+  if (platform !== 'linux' || !e.ctrlKey || e.altKey) return false;
+  if (!e.shiftKey && e.key === ',') openSettings();
+  else if (!e.shiftKey && e.key === '/') setShortcutsModalOpen(true);
+  else if (e.shiftKey && e.key.toLowerCase() === 'd') openDashboard();
+  else return false;
+  e.preventDefault();
+  return true;
+}
+
 /** The app's dialogs other than the information ones: the editors, a
  *  description and the scan. Escape closes these together. */
 function workDialogOpen(): boolean {
@@ -59,6 +79,7 @@ function closeInfoDialog(): boolean {
 }
 
 export function appKeydown(e: KeyboardEvent): void {
+  if (menuKey(e)) return;
   // A shortcut's letter, which Caps Lock gives in capitals. With Shift it is
   // another key.
   const letter = e.shiftKey ? '' : e.key.toLowerCase();

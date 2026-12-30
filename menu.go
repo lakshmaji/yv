@@ -38,6 +38,13 @@ func dashboardAccelerator(goos string) *keys.Accelerator {
 	return keys.Combo("d", keys.CmdOrCtrlKey, keys.ShiftKey)
 }
 
+// customTitleBar says whether the app draws its own window controls instead of
+// the system's title bar and this menu. On Linux the two took a tall strip off
+// the window; see WindowControls.tsx, which has the menu's entries.
+func customTitleBar(goos string) bool {
+	return goos == "linux"
+}
+
 // appMenu builds the macOS menu bar. It reconstructs the standard App / Edit /
 // Window menus (which Wails provides automatically when no menu is set) and adds
 // custom "View" and "Help" menus.
