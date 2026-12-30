@@ -42,8 +42,7 @@ export default function ProjectTree() {
             <button
               class="board-item"
               onClick={() => void s.open(p.board.id)}
-              onDblClick={() => setRenaming(p.board.id)}
-              title={p.board.description ? `${p.board.description}\n\nDouble-click to rename` : 'Double-click to rename'}
+              title={p.board.description}
             >
               <span class="board-item-name">{p.board.name}</span>
               <span class="board-item-meta">{p.board.elementCount}</span>

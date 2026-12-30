@@ -189,6 +189,15 @@ describe('inside a project', () => {
     await waitFor(() => expect(card('Shop on AWS')?.querySelector('.card-meta')?.textContent).toBe('20 elements'));
   });
 
+  // Opening a board takes the list away, so a rename begun by a double-click
+  // went with it. The pencil is the way to rename from the list.
+  it('a double-click in the tree starts no rename, and the handle names the list', async () => {
+    await payments();
+    expect(screen.getByRole('separator', { name: 'Resize the project list' })).toBeTruthy();
+    fireEvent.dblClick(tree().getByRole('button', { name: /^Shop on AWS/ }));
+    expect(screen.queryByLabelText('New board name')).toBeNull();
+  });
+
   it('the tree makes an empty board in the current folder', async () => {
     await createProject('Payments');
     click('New board');

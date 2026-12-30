@@ -126,7 +126,7 @@ export default function BoardWorkspace(p: { store: BoardStore; active: () => boo
           <Inspector hidden={panels.collapsed('right')} />
         </Show>
         <Show when={!hideLeft()}>
-          <PanelResizer side="left" sizes={sizes} label="Resize the components" measure={drawnWidth('.board-side')} />
+          <PanelResizer side="left" sizes={sizes} label={s.board() ? 'Resize the components' : 'Resize the project list'} measure={drawnWidth('.board-side')} />
         </Show>
         <Show when={s.board() && !panels.collapsed('right')}>
           <PanelResizer side="right" sizes={sizes} label="Resize the inspector" measure={drawnWidth('.inspector')} />
