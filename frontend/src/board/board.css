@@ -131,7 +131,7 @@
    layout are unchanged; only the drawing differs. Highlights move to the icon. */
 .node-card[data-style='icon'] {
   background: transparent; border: none; box-shadow: none;
-  align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center;
+  align-items: center; justify-content: center; gap: 1px; padding: 4px; text-align: center;
 }
 .node-card[data-style='icon'] .node-icon-wrap { position: relative; border-radius: 10px; padding: 2px; }
 .node-card .node-top, .node-card .node-tech { color: var(--node-muted, var(--muted)); }
@@ -143,8 +143,10 @@
 .node-card[data-style='icon'] .node-icon-wrap { box-shadow: 0 0 0 1px var(--node-stroke, transparent); }
 .node-card[data-style='icon'] .badge-lg { min-width: 56px; height: 56px; font-size: 14px; border-radius: 10px; background: var(--kind); color: #fff; }
 .node-card[data-style='icon'] .node-chip { position: absolute; right: -16px; top: -4px; }
-.node-card[data-style='icon'] .node-name { font-size: 12px; max-width: 100%; }
-.node-card[data-style='icon'] .node-tech { font-size: 10px; }
+/* The line heights make the column fit a 96px box: 4 + 60 (icon) + 1 + 14 + 1 +
+   12 + 4. Taller lines are squeezed by the flex column, cutting descenders off. */
+.node-card[data-style='icon'] .node-name { font-size: 12px; line-height: 14px; max-width: 100%; }
+.node-card[data-style='icon'] .node-tech { font-size: 10px; line-height: 12px; }
 .node-card[data-style='icon'] .node-open { position: absolute; top: 46px; left: calc(50% + 34px); right: auto; bottom: auto; font-size: 0; }
 .node-card[data-style='icon'] .node-open::before { content: '⤵'; font-size: 13px; }
 .node-card[data-style='icon']:hover .node-icon-wrap { box-shadow: 0 0 0 1px var(--kind); }
