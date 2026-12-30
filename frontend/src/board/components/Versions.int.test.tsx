@@ -189,7 +189,11 @@ describe('a component’s versions', () => {
   });
 
   it('past runs name the versions they went through', async () => {
-    const listed = () => [...document.querySelectorAll('.dock-runs option')].slice(1).map((o) => o.textContent);
+    const listed = () => {
+      const trigger = document.querySelector('.dock-runs [role="combobox"][aria-expanded="false"]');
+      if (trigger) fireEvent.click(trigger);
+      return [...document.querySelectorAll('.dock-runs [role="option"]')].map((o) => o.textContent);
+    };
     await store.runWorkflow('w');
     await waitFor(() => expect(listed()).toHaveLength(1));
     expect(listed()[0]).not.toContain('API');

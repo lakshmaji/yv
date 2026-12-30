@@ -34,7 +34,7 @@ describe('board styles', () => {
     // At 380px the controls are wider than the column: nothing may spill over the inspector.
     { name: 'the centre column clips its contents', selector: '.board-center', property: 'overflow', want: 'hidden' },
     { name: 'the frame counter gives way', selector: '.frame-counter', property: 'min-width', want: '0' },
-    { name: 'the dock\'s selects fit its one row', selector: '.dock-bar label select', property: 'width', want: 'auto' },
+    { name: 'the dock\'s selects fit its one row', selector: '.dock-bar label .select', property: 'max-width', want: '200px' },
     { name: 'a narrow replay bar wraps rather than shrink the scrubber away', selector: '.replay-controls', property: 'flex-wrap', want: 'wrap' },
     { name: 'the scrubber asks for a length worth dragging', selector: '.scrubber', property: 'flex', want: '1 1 160px' },
     // The header holds the ✕ back to the board: it must not scroll away.
