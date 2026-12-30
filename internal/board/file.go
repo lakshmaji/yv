@@ -3,6 +3,7 @@ package board
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"yv/internal/jsonyaml"
 	"yv/internal/models"
@@ -67,6 +68,24 @@ func Marshal(b *models.Board) ([]byte, error) {
 		return nil, fmt.Errorf("board is %d bytes as a file, limit %d; delete some versions or scripts", len(data), MaxFileBytes)
 	}
 	return data, nil
+}
+
+// FileName turns a board name into a safe default file name for its export.
+func FileName(name string) string {
+	var sb strings.Builder
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			sb.WriteRune(r)
+		case sb.Len() > 0 && !strings.HasSuffix(sb.String(), "-"):
+			sb.WriteByte('-')
+		}
+	}
+	slug := strings.TrimSuffix(sb.String(), "-")
+	if slug == "" {
+		slug = "board"
+	}
+	return slug + ".board.yaml"
 }
 
 // WriteFile exports b to path. Export files are the user's own, so a plain
