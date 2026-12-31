@@ -4,6 +4,7 @@ import { createEffect, createSignal, For, onCleanup, Show, untrack } from 'solid
 import { appSettings, setAppSettings, settingsModalOpen, setSettingsModalOpen } from '../../store';
 import { createDiscardGuard } from '../../lib/discardGuard';
 import DiscardConfirm from './DiscardConfirm';
+import StatusBarSetting from './StatusBarSetting';
 import { go } from '../../wails';
 import { PANELS, togglePanel } from '../../lib/dashboardPanels';
 import { addClips, clipDir, clipLabel, playClip } from '../../lib/audio';
@@ -43,6 +44,7 @@ export default function SettingsModal() {
   const [defaultName, setDefaultName] = createSignal('');
   const [soundOn, setSoundOn] = createSignal(true);
   const [waterOn, setWaterOn] = createSignal(true);
+  const [statusBarShown, setStatusBarShown] = createSignal(true);
   const [clips, setClips] = createSignal<string[]>([]);
   // The Discovery drone: which airframe goes out, and the clip its rotors hum.
   const [variantId, setVariantId] = createSignal('');
@@ -69,7 +71,7 @@ export default function SettingsModal() {
   // What Save would write, to ask before Escape drops changes to it.
   const staged = () => JSON.stringify([
     enabled(), retention(), panels(), username(), soundOn(), waterOn(), clips(),
-    variantId(), fanClip(), crashClip(), scanDir(), scanInterval(),
+    variantId(), fanClip(), crashClip(), scanDir(), scanInterval(), statusBarShown(),
   ]);
   let loaded = '';
   const guard = createDiscardGuard(settingsModalOpen, () => staged() !== loaded);
@@ -90,6 +92,7 @@ export default function SettingsModal() {
     setUsername(current.username || '');
     setSoundOn(!current.soundMuted);
     setWaterOn(!current.waterStill);
+    setStatusBarShown(!current.statusBarHidden);
     setClips([...(current.audioClips || [])]);
     setVariantId(variantById(current.droneVariant).id);
     setFanClip(current.droneFanClip || '');
@@ -231,6 +234,7 @@ export default function SettingsModal() {
       username: username().trim(),
       soundMuted: !soundOn(),
       waterStill: !waterOn(),
+      statusBarHidden: !statusBarShown(),
       audioClips: clips(),
       droneVariant: variantId(),
       droneFanClip: fanClip().trim(),
@@ -451,6 +455,8 @@ export default function SettingsModal() {
               </button>
             </div>
           </div>
+
+          <StatusBarSetting shown={statusBarShown()} onChange={setStatusBarShown} />
 
           <div class="settings-section">
             <div class="settings-section-title">Dashboard panels</div>

@@ -21,20 +21,17 @@ type Monitor struct {
 	runner *runner.Runner
 	sink   Sink
 	procs  sampler
+	// measuring is whether the last Poll measured; only Poll touches it.
+	measuring bool
 }
 
 func NewMonitor(r *runner.Runner, sink Sink) *Monitor {
 	return &Monitor{runner: r, sink: sink}
 }
 
-// Start begins the 3-second resource polling loop. It exits cleanly when ctx is cancelled.
-//
-// The sink is fed from this loop only, and only when the poll succeeded — a
-// failed reading must not be recorded as a genuine zero-RSS sample. It runs
-// synchronously: on the common path it is a mutex-guarded map update, and once
-// a minute it is a single buffered append, which keeps the shutdown flush
-// trivially correct.
-func (m *Monitor) Start(ctx context.Context) {
+// Start begins the 3-second resource polling loop, measuring only while wanted
+// says so. It exits cleanly when ctx is cancelled.
+func (m *Monitor) Start(ctx context.Context, wanted func() bool) {
 	go func() {
 		defer logger.Recover("resource-monitor")
 		ticker := time.NewTicker(3 * time.Second)
@@ -44,14 +41,35 @@ func (m *Monitor) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				stats, ok := m.collectStats()
-				if ok && m.sink != nil {
-					m.sink.Observe(time.Now(), stats)
+				if stats, publish := m.Poll(time.Now(), wanted()); publish {
+					wailsRuntime.EventsEmit(ctx, "resource-stats", stats)
 				}
-				wailsRuntime.EventsEmit(ctx, "resource-stats", stats)
 			}
 		}
 	}()
+}
+
+// Poll takes one reading, if wanted. publish is whether the window should hear
+// of it: after the last wanted reading it is told once more, with nothing, so
+// old figures do not stay on screen.
+//
+// The sink is fed from here only, and only when the reading succeeded — a
+// failed one must not be recorded as a genuine zero-RSS sample. It runs
+// synchronously: on the common path it is a mutex-guarded map update, and once
+// a minute it is a single buffered append, which keeps the shutdown flush
+// trivially correct.
+func (m *Monitor) Poll(now time.Time, wanted bool) (stats models.ResourceStats, publish bool) {
+	if !wanted {
+		stopped := m.measuring
+		m.measuring = false
+		return models.ResourceStats{}, stopped
+	}
+	m.measuring = true
+	stats, ok := m.collectStats()
+	if ok && m.sink != nil {
+		m.sink.Observe(now, stats)
+	}
+	return stats, true
 }
 
 // GetResourceStats returns current resource usage on demand.

@@ -91,7 +91,7 @@ func NewApp(version string) *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	a.mon.Start(ctx)
+	a.mon.Start(ctx, a.wantsReadings)
 	a.startFullscreenMonitor(ctx)
 	// Clean up expired metrics on launch, so a long-idle app prunes without
 	// waiting for the first day rollover.
@@ -105,6 +105,12 @@ func (a *App) startup(ctx context.Context) {
 	// Icons picked in a component editor that was then cancelled. Done here,
 	// before the window can open an editor, so no unsaved pick is swept.
 	a.components.SweepIcons()
+}
+
+// wantsReadings is whether a measurement would be shown or kept. With the
+// status bar hidden and no metrics collected, nothing is measured.
+func (a *App) wantsReadings() bool {
+	return !a.set.StatusBarHidden() || a.set.MetricsEnabled()
 }
 
 // closeMetrics flushes the partial metrics bucket and releases the day files.

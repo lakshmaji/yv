@@ -82,6 +82,7 @@ type Store struct {
 	mu sync.Mutex
 
 	enabled   atomic.Bool
+	barHidden atomic.Bool
 	retention atomic.Int64
 
 	obsMu     sync.Mutex
@@ -93,6 +94,7 @@ func NewStore() *Store {
 	s := &Store{}
 	cur := Normalize(s.load())
 	s.enabled.Store(cur.MetricsEnabled)
+	s.barHidden.Store(cur.StatusBarHidden)
 	s.retention.Store(int64(cur.RetentionDays))
 	return s
 }
@@ -133,6 +135,7 @@ func (s *Store) Save(in models.Settings) (models.Settings, error) {
 		return models.Settings{}, err
 	}
 	s.enabled.Store(next.MetricsEnabled)
+	s.barHidden.Store(next.StatusBarHidden)
 	s.retention.Store(int64(next.RetentionDays))
 	s.mu.Unlock()
 
@@ -143,6 +146,9 @@ func (s *Store) Save(in models.Settings) (models.Settings, error) {
 // MetricsEnabled reports whether metrics collection is on. Safe and cheap to
 // call from any goroutine — it never touches the disk or the mutex.
 func (s *Store) MetricsEnabled() bool { return s.enabled.Load() }
+
+// StatusBarHidden reports whether the status bar is hidden, as cheaply.
+func (s *Store) StatusBarHidden() bool { return s.barHidden.Load() }
 
 // RetentionDays returns the configured retention window in days.
 func (s *Store) RetentionDays() int { return int(s.retention.Load()) }

@@ -277,7 +277,7 @@ Each command can have:
 - **Pre-hooks** — shell commands that run before the main command (e.g. `direnv exec .`); one that exits non-zero stops the run
 - **Post-commands** — run one after another once the command has started, alongside it (to seed a server, say), each with a timeout; skipped if it fails or is stopped
 - **Interactive mode** — reveals a stdin field while the command is running; Enter sends text, Ctrl+C sends interrupt, Ctrl+D sends EOF
-- **Live resource badge** — CPU and memory usage updated every 3 seconds
+- **Live resource badge** — CPU and memory usage updated every 3 seconds. The bar along the bottom shows the same for yv and all commands; **Settings → Status bar** hides it, and yv then measures nothing (no badges either) unless usage metrics are on
 - **Exit status and duration** — once it ends, its output says how it went and how long it took
 
 **Duplicate** in a command's editor adds what the form shows as a new command

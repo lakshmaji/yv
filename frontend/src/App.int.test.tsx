@@ -18,7 +18,10 @@ const events = vi.hoisted(() => {
 });
 
 import App from './App';
-import { editingCmd, scanModalOpen, setEditingCmd, setScanModalOpen, setSettingsModalOpen, settingsModalOpen } from './store';
+import {
+  appSettings, editingCmd, scanModalOpen, setAppSettings, setEditingCmd, setScanModalOpen, setSettingsModalOpen,
+  settingsModalOpen,
+} from './store';
 
 beforeEach(async () => {
   render(() => <App />);
@@ -29,6 +32,19 @@ afterEach(() => {
   setEditingCmd(null);
   setScanModalOpen(false);
   setSettingsModalOpen(false);
+});
+
+describe('the status bar', () => {
+  it.each([
+    { name: 'is shown unless the settings hide it', hidden: false },
+    { name: 'goes, and its row with it, when they do', hidden: true },
+  ])('$name', async ({ hidden }) => {
+    // After the settings have loaded, which replaces them whole.
+    await new Promise((resolve) => setTimeout(resolve));
+    setAppSettings({ ...appSettings(), statusBarHidden: hidden });
+    expect(!!document.querySelector('#status-bar')).toBe(!hidden);
+    expect(document.body.classList.contains('no-status-bar')).toBe(hidden);
+  });
 });
 
 // Drawn over an editor, Escape then asked about discarding in the one under it.

@@ -36,6 +36,7 @@
         "statusbar statusbar statusbar";
       overflow: hidden;
     }
+    body.no-status-bar { grid-template-rows: 1fr 0; }
 
     /* ── Resize handles ──────────────────────────────────── */
     .resize-handle {

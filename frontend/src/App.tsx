@@ -11,6 +11,7 @@ import {
   setUpdateModalOpen, setUpdateState,
   activeView,
   appMode,
+  appSettings,
   loadAppSettings,
   setScanModalOpen, setScanHits,
   splashDone,
@@ -276,6 +277,8 @@ export default function App() {
   // Column widths are driven by one effect, so a resize, a collapse, or a view
   // switch all converge on the same code path.
   createEffect(applyColumnWidths);
+  // Its grid row goes with the status bar.
+  createEffect(() => document.body.classList.toggle('no-status-bar', !!appSettings().statusBarHidden));
 
   // The board is mounted the first time its tab opens and then stays mounted
   // (hidden by the body class), so switching tabs keeps the open board, the
@@ -310,7 +313,9 @@ export default function App() {
           <BoardView active={() => appMode() === 'board'} />
         </Suspense>
       </Show>
-      <StatusBar />
+      <Show when={!appSettings().statusBarHidden}>
+        <StatusBar />
+      </Show>
       <EditCommandModal />
       <DescriptionPreviewModal />
       <ShortcutModal />
