@@ -9,6 +9,16 @@ on:
       - "FEATURES.md"
       - "DEVELOPMENT.md"
       - "RELEASING.md"
+      # The web board at /board is built from these.
+      - "frontend/**"
+      - "cmd/boardwasm/**"
+      - "internal/board/**"
+      - "internal/jsonyaml/**"
+      - "internal/models/**"
+      - "go.mod"
+      - "go.sum"
+      - "Makefile"
+      - ".github/workflows/docs.yml"
   pull_request:
     branches: [main]
     paths:
@@ -17,6 +27,15 @@ on:
       - "FEATURES.md"
       - "DEVELOPMENT.md"
       - "RELEASING.md"
+      - "frontend/**"
+      - "cmd/boardwasm/**"
+      - "internal/board/**"
+      - "internal/jsonyaml/**"
+      - "internal/models/**"
+      - "go.mod"
+      - "go.sum"
+      - "Makefile"
+      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 # One group per PR: a new push to a PR cancels the run it supersedes, since
@@ -69,6 +88,13 @@ jobs:
         working-directory: website
       - run: bun run build
         working-directory: website
+      # The board as a static page, served at /board/. It ships in the site's
+      # artifact because a Pages deploy replaces the whole site.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make web
+      - run: cp -r frontend/dist-web website/build/board
       - uses: actions/configure-pages@v5
         if: github.event_name == 'push'
       - uses: actions/upload-pages-artifact@v3
