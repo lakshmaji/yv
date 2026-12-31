@@ -1,5 +1,33 @@
 # yv
 
+## 0.8.0
+
+### Minor Changes
+
+- [#70](https://github.com/lakshmaji/yv/pull/70) [`2b06823`](https://github.com/lakshmaji/yv/commit/2b0682311f9585750c21e5fe0c38559b1debffd8) Thanks [@lakshmaji](https://github.com/lakshmaji)! - Boards: in icon style "Use fill colour" is now on by default and fills each icon with its component's colour. Untick it to leave icons plain.
+
+- [#63](https://github.com/lakshmaji/yv/pull/63) [`5bc5e3d`](https://github.com/lakshmaji/yv/commit/5bc5e3de770e84a43b62a2b7fa4a270a56ae65b6) Thanks [@lakshmaji](https://github.com/lakshmaji)! - On Linux the system title bar and menu bar are replaced by buttons in the app's own top edge: settings, help, minimize, maximize and close. This gives the space back to the app.
+
+- [#68](https://github.com/lakshmaji/yv/pull/68) [`01f4b07`](https://github.com/lakshmaji/yv/commit/01f4b07487cf9887deff55085ef3308e084113fb) Thanks [@lakshmaji](https://github.com/lakshmaji)! - A new setting hides the memory and CPU bar along the bottom. While it is hidden yv stops measuring, unless usage metrics are on.
+
+- [#67](https://github.com/lakshmaji/yv/pull/67) [`a0178d7`](https://github.com/lakshmaji/yv/commit/a0178d7cef9ebb04816bb3e6fbd24c4750be477a) Thanks [@lakshmaji](https://github.com/lakshmaji)! - Boards: any box, containers included, can have a background in icon style too (it colours the icon itself), a transparent background, and round or sharp corners.
+
+- [#68](https://github.com/lakshmaji/yv/pull/68) [`01f4b07`](https://github.com/lakshmaji/yv/commit/01f4b07487cf9887deff55085ef3308e084113fb) Thanks [@lakshmaji](https://github.com/lakshmaji)! - The board can also be built as a web page (`make web`) and served from any static host. Boards are saved in the browser and export to the same files the app imports.
+
+### Patch Changes
+
+- [#63](https://github.com/lakshmaji/yv/pull/63) [`5bc5e3d`](https://github.com/lakshmaji/yv/commit/5bc5e3de770e84a43b62a2b7fa4a270a56ae65b6) Thanks [@lakshmaji](https://github.com/lakshmaji)! - The Commands and Board switch moved to the top-left, with the board's breadcrumbs beside it.
+
+- [#64](https://github.com/lakshmaji/yv/pull/64) [`5b43667`](https://github.com/lakshmaji/yv/commit/5b436676fddad723f3347526774dbcc60a09528d) Thanks [@lakshmaji](https://github.com/lakshmaji)! - Dropdowns look and behave the same on macOS, Linux and Windows.
+
+- [#60](https://github.com/lakshmaji/yv/pull/60) [`0597797`](https://github.com/lakshmaji/yv/commit/0597797a59bf17e1314f13a75e47421efd2019a9) Thanks [@lakshmaji](https://github.com/lakshmaji)! - With a diagram open the left panel holds only the components; the project list stays on the screens before it.
+
+- [#65](https://github.com/lakshmaji/yv/pull/65) [`37d0769`](https://github.com/lakshmaji/yv/commit/37d0769a991e3f7d986c87e0e0c575c52a54282f) Thanks [@lakshmaji](https://github.com/lakshmaji)! - Checkboxes look the same on macOS, Linux and Windows.
+
+- [#68](https://github.com/lakshmaji/yv/pull/68) [`01f4b07`](https://github.com/lakshmaji/yv/commit/01f4b07487cf9887deff55085ef3308e084113fb) Thanks [@lakshmaji](https://github.com/lakshmaji)! - The launch screen closes by itself after a minute. A click still closes it at once, and replaying it starts the minute again.
+
+- [#67](https://github.com/lakshmaji/yv/pull/67) [`a0178d7`](https://github.com/lakshmaji/yv/commit/a0178d7cef9ebb04816bb3e6fbd24c4750be477a) Thanks [@lakshmaji](https://github.com/lakshmaji)! - Board: names and technologies in icon style no longer lose their descenders.
+
 ## 0.7.0
 
 ### Minor Changes
