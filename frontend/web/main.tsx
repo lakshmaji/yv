@@ -8,6 +8,7 @@ import { pickFile, saveFile } from '../src/web/files';
 import { createWebHost } from '../src/web/host';
 import { storedPanels } from '../src/web/panels';
 import { createRules } from '../src/web/rules';
+import { fetchDatabase } from '../src/web/seed';
 import { indexedDbStore } from '../src/web/storage';
 import WebApp from '../src/web/WebApp';
 import emptyBoardUrl from './generated/empty-board.pgdata?url';
@@ -22,12 +23,7 @@ const host = createWebHost({
   saveFile,
   confirm: (message) => window.confirm(message),
   persist: () => navigator.storage?.persist?.(),
-  async emptyDatabase() {
-    const res = await fetch(emptyBoardUrl);
-    if (!res.ok) return '';
-    const { blobToBase64 } = await import('../src/board/db/client');
-    return blobToBase64(await res.blob());
-  },
+  emptyDatabase: () => fetchDatabase(emptyBoardUrl),
 });
 
 document.getElementById('boot')?.remove();

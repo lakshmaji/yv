@@ -1,7 +1,40 @@
-import { describe, expect, it } from 'vitest';
-import { createRules, type Call } from './rules';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRules, fetchModule, type Call } from './rules';
 
 const answering = (answer: string): Call => () => answer;
+
+describe('fetchModule', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+  const built = (how: string) => ({ how }) as unknown as WebAssembly.WebAssemblyInstantiatedSource;
+
+  it.each<{ name: string; status: number; streams: boolean; how?: string; error?: RegExp }>([
+    { name: 'compiles while it downloads', status: 200, streams: true, how: 'streamed' },
+    { name: 'compiles the bytes where a server mislabels the file', status: 200, streams: false, how: 'from bytes' },
+    { name: 'says so when the file is not there', status: 404, streams: true, error: /404/ },
+  ])('$name', async ({ status, streams, how, error }) => {
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([1, 2]), { status }));
+    vi.spyOn(WebAssembly, 'instantiateStreaming').mockImplementation(async () => {
+      if (!streams) throw new TypeError('wrong MIME type');
+      return built('streamed');
+    });
+    let compiled = 0;
+    vi.spyOn(WebAssembly, 'instantiate').mockImplementation((async (bytes: ArrayBuffer) => {
+      compiled = bytes.byteLength;
+      return built('from bytes');
+    }) as never);
+
+    const module = fetchModule('./board.wasm', {});
+    if (error) {
+      await expect(module).rejects.toThrow(error);
+      return;
+    }
+    expect(await module).toEqual({ how });
+    expect(compiled).toBe(streams ? 0 : 2);
+  });
+});
 
 describe('createRules', () => {
   it.each<{ name: string; op: 'parse' | 'icon'; answer: string; want: object }>([
