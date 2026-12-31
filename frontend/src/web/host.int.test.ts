@@ -215,10 +215,12 @@ describe('your own components', () => {
     expect((await t.host.ListBoardComponents()).map((c) => c.id)).toEqual(['a', 'b']);
   });
 
-  it('drops icons left by an editor that was cancelled', async () => {
-    const t = setup({ values: new Map<string, unknown>([[`icon:${PNG_NAME}`, 'data:x']]) });
-    // Queued behind the sweep, so it has run once this resolves.
-    await t.host.DeleteBoardComponent('none');
-    expect(t.values.has(`icon:${PNG_NAME}`)).toBe(false);
+  it('keeps an icon one tab has picked when another tab opens', async () => {
+    const first = setup({ file: PNG });
+    await first.host.PickBoardComponentIcon();
+    const second = createWebHost(first.deps);
+    // Queued behind anything the second tab does as it starts.
+    await second.DeleteBoardComponent('none');
+    expect(await first.host.SaveBoardComponent(component({ icon: PNG_NAME }))).toBe('');
   });
 });

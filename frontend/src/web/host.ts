@@ -57,15 +57,8 @@ export function createWebHost(d: WebHostDeps): BoardHost {
     return '';
   };
 
-  // Icons picked in an editor that was then cancelled. Only now, before any
-  // editor can be open. Best effort.
-  void serial(async () => {
-    const used = new Set((await components()).map((c) => c.icon));
-    for (const name of await storedIcons()) {
-      if (!used.has(name)) await store.delete(ICON_PREFIX + name);
-    }
-  }).catch(() => {});
-
+  // No sweep of unused icons at start, as the desktop does: another tab's open
+  // editor may hold one it has not saved yet. A cancelled pick stays stored.
   return {
     // A read that fails throws, so the board does not open: starting empty
     // would let the next save replace boards that were never read.
