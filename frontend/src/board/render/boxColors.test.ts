@@ -40,9 +40,11 @@ describe('kind colours', () => {
 describe('fillsByKind', () => {
   const cases: { name: string; board: Parameters<typeof fillsByKind>[0]; want: boolean }[] = [
     { name: 'no board', board: null, want: false },
-    { name: 'the switch off', board: {}, want: false },
-    { name: 'cards', board: { fillComponents: true }, want: true },
-    { name: 'icons are left to their own fill', board: { fillComponents: true, nodeStyle: 'icon' }, want: false },
+    { name: 'cards, never chosen', board: {}, want: false },
+    { name: 'cards switched on', board: { fillComponents: true }, want: true },
+    { name: 'icons, never chosen', board: { nodeStyle: 'icon' }, want: true },
+    { name: 'icons switched on', board: { fillComponents: true, nodeStyle: 'icon' }, want: true },
+    { name: 'icons switched off', board: { fillComponents: false, nodeStyle: 'icon' }, want: false },
   ];
   it.each(cases)('$name → $want', ({ board, want }) => expect(fillsByKind(board)).toBe(want));
 });

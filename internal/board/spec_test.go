@@ -28,7 +28,7 @@ func TestDocumentedExample(t *testing.T) {
 	if b.ID != "orders" || b.Name != "Orders" || b.Version != 1 || b.Description == "" || b.NodeStyle != "icon" {
 		t.Errorf("board header: got %q %q v%d %q style %q", b.ID, b.Name, b.Version, b.Description, b.NodeStyle)
 	}
-	if b.Layout != "layered-lr" || b.EdgeStyle != "orthogonal" || b.EdgeColors != "" || !b.FillComponents {
+	if b.Layout != "layered-lr" || b.EdgeStyle != "orthogonal" || b.EdgeColors != "" || b.FillComponents == nil || !*b.FillComponents {
 		t.Errorf("look: layout %q edgeStyle %q edgeColors %q fillComponents %v", b.Layout, b.EdgeStyle, b.EdgeColors, b.FillComponents)
 	}
 	if len(b.Elements) != 12 || len(b.Relations) != 9 || len(b.Workflows) != 1 || len(b.Transforms) != 1 {

@@ -10,7 +10,7 @@ version: 1
 nodeStyle: icon
 layout: layered-lr
 edgeStyle: orthogonal
-fillComponents: true
+fillComponents: true                # the default for icon style; false leaves icons plain
 elements:
   - id: customer
     level: context

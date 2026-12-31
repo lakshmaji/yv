@@ -123,6 +123,16 @@ describe('repo', () => {
     expect((await loadBoard(db, 'shop'))!.nodeStyle).toBe(style === 'icon' ? undefined : 'icon');
   });
 
+  const fills: { name: string; fillComponents?: boolean }[] = [
+    { name: 'never chosen' },
+    { name: 'on', fillComponents: true },
+    { name: 'off', fillComponents: false },
+  ];
+  it.each(fills)('fill colour round-trips: $name', async ({ fillComponents }) => {
+    await saveBoard(db, { ...board(), fillComponents });
+    expect((await loadBoard(db, 'shop'))!.fillComponents).toBe(fillComponents);
+  });
+
   it('renames a board without touching its contents', async () => {
     await insertBoard(db, board());
     expect(await renameBoard(db, 'shop', 'Storefront')).toBe(true);

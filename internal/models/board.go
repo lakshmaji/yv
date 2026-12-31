@@ -33,7 +33,8 @@ type Board struct {
 	EdgeColors string `json:"edgeColors,omitempty"`
 	// FillComponents fills every box that holds no other boxes with its
 	// component's own colour (its badge's). Containers are never filled.
-	FillComponents bool            `json:"fillComponents,omitempty"`
+	// Nil is the node style's default: filled in "icon", not in "card".
+	FillComponents *bool           `json:"fillComponents,omitempty"`
 	Elements       []BoardElement  `json:"elements"`
 	Relations      []BoardRelation `json:"relations"`
 	// Transforms here apply to every hop of every workflow on the board.

@@ -117,7 +117,7 @@ describe('the colour panel', () => {
     expect(parent).toBeDefined();
     expect(fillOf(parent!)).toBe('');
     fireEvent.click(fillBox());
-    expect('fillComponents' in store.board()!).toBe(false);
+    expect(store.board()!.fillComponents).toBe(false);
     expect(fillOf(first)).toBe('');
     store.undo();
     expect(store.board()!.fillComponents).toBe(true);
@@ -158,22 +158,33 @@ describe('the colour panel', () => {
   it.each(boxed)('in icon style $what takes a background on its icon', ({ which }) => {
     const id = boxes()[which]!;
     store.edit({ type: 'setNodeStyle', style: 'icon' });
+    const before = fillOf(id);
     select(id);
     fireEvent.click(screen.getByRole('radio', { name: 'Background: #a5d8ff' }));
     expect(el(id).fill).toBe('#a5d8ff');
     expect(fillOf(id)).toBe('#a5d8ff');
     expect(card(id).classList.contains('filled')).toBe(true);
     store.undo();
-    expect(card(id).classList.contains('filled')).toBe(false);
+    expect(fillOf(id)).toBe(before);
   });
 
-  it("'Use fill colour' leaves icons unfilled", () => {
-    const { first } = boxes();
-    fireEvent.click(fillBox());
+  it('icon style fills components by default; unticking holds, and cards stay as they were', () => {
+    const { first, parent } = boxes();
+    store.edit({ type: 'setNodeStyle', style: 'icon' });
+    expect(fillBox().checked).toBe(true);
     expect(fillOf(first)).toBe(kindColor(first));
+    expect(card(first).classList.contains('filled')).toBe(true);
+    expect(fillOf(parent!)).toBe('');
+    store.edit({ type: 'setNodeStyle', style: 'card' });
+    expect(fillBox().checked).toBe(false);
+    expect(fillOf(first)).toBe('');
+    store.edit({ type: 'setNodeStyle', style: 'icon' });
+    fireEvent.click(fillBox());
+    expect(fillBox().checked).toBe(false);
+    expect(fillOf(first)).toBe('');
+    store.edit({ type: 'setNodeStyle', style: 'card' });
     store.edit({ type: 'setNodeStyle', style: 'icon' });
     expect(fillOf(first)).toBe('');
-    expect(card(first).classList.contains('filled')).toBe(false);
   });
 
   // The default is the theme's (or the component's) colour; transparent is none at all.

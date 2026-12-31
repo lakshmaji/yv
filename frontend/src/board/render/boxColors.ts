@@ -26,9 +26,9 @@ export const KIND_COLORS: Record<ComponentKind, string> = {
 const valid = (c: string | undefined) => (c && HEX_COLOR.test(c) ? c : undefined);
 const validFill = (c: string | undefined) => (c && isFill(c) ? c : undefined);
 
-/** "Use fill colour" paints cards only: an icon is filled when its box says so. */
+/** "Use fill colour": until the board says, on in icon style and off in card style. */
 export const fillsByKind = (b: Pick<Board, 'fillComponents' | 'nodeStyle'> | null | undefined): boolean =>
-  !!b?.fillComponents && b.nodeStyle !== 'icon';
+  b?.fillComponents ?? b?.nodeStyle === 'icon';
 
 /**
  * The colours a box is drawn with; a missing one means the theme's. A box

@@ -282,6 +282,17 @@ export const migrations: Migration[] = [
       ALTER TABLE elements ADD COLUMN corners text;
     `,
   },
+  {
+    version: 16,
+    name: 'fill follows the box style until chosen',
+    sql: `
+      -- Null is the box style's default: filled as icons, not as cards. A false
+      -- from before was the column's default rather than a choice.
+      ALTER TABLE boards ALTER COLUMN fill_components DROP NOT NULL;
+      ALTER TABLE boards ALTER COLUMN fill_components DROP DEFAULT;
+      UPDATE boards SET fill_components = NULL WHERE NOT fill_components;
+    `,
+  },
 ];
 
 /** The version a fully migrated database reports. */

@@ -2,6 +2,7 @@ import Checkbox from '../../components/Checkbox';
 import { createSignal, Show } from 'solid-js';
 import { customUsedBy } from '../catalog/custom';
 import { catalogUses } from '../model/versions';
+import { fillsByKind } from '../render/boxColors';
 import { shifted, withMod } from '../../lib/platform';
 import { useBoard } from './context';
 import ArrangeMenu from './ArrangeMenu';
@@ -52,9 +53,9 @@ export default function Toolbar(p: { onFind: () => void }) {
             title="Icons only, named underneath — like an AWS architecture diagram"
           >◈ Icons</button>
         </div>
-        <label class="fill-check" title="Fill every component with its own colour in card style (containers and icons stay unfilled); a box's own colour still wins">
+        <label class="fill-check" title="Fill every component with its own colour (containers stay unfilled); a box's own colour still wins. On by default in icon style">
           <Checkbox
-            checked={!!s.board()?.fillComponents}
+            checked={fillsByKind(s.board())}
             onChange={(e) => s.edit({ type: 'setLook', fillComponents: e.currentTarget.checked })}
           />
           Use fill colour

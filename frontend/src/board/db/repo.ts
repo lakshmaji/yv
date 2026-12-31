@@ -108,7 +108,7 @@ export async function saveBoard(db: PGliteInterface, board: Board): Promise<void
 function boardRow(board: Board) {
   return [
     board.id, board.name, board.description ?? '', board.nodeStyle ?? 'card',
-    board.layout ?? 'grid', board.edgeStyle ?? 'straight', board.edgeColors ?? 'protocol', !!board.fillComponents,
+    board.layout ?? 'grid', board.edgeStyle ?? 'straight', board.edgeColors ?? 'protocol', board.fillComponents ?? null,
   ];
 }
 
@@ -240,7 +240,7 @@ function toElement(e: ElementRow, transforms?: Transform[]): BoardElement {
 export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
   const { rows: boards } = await db.query<{
     id: string; name: string; description: string; node_style: NodeStyle;
-    layout: BoardLayout; edge_style: EdgeStyle; edge_colors: EdgeColors; fill_components: boolean;
+    layout: BoardLayout; edge_style: EdgeStyle; edge_colors: EdgeColors; fill_components: boolean | null;
   }>(
     `SELECT id, name, description, node_style, layout, edge_style, edge_colors, fill_components FROM boards WHERE id = $1`, [id],
   );
@@ -280,7 +280,7 @@ export async function loadBoard(db: Tx, id: string): Promise<Board | null> {
     layout: b.layout === 'grid' ? undefined : b.layout,
     edgeStyle: b.edge_style === 'straight' ? undefined : b.edge_style,
     edgeColors: b.edge_colors === 'protocol' ? undefined : b.edge_colors,
-    fillComponents: b.fill_components || undefined,
+    fillComponents: b.fill_components ?? undefined,
     elements: els.rows.map((e) => toElement(e, scoped(`element:${e.id}`))),
     relations: rels.rows.map((r) => compact<BoardRelation>({
       id: r.id,

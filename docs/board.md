@@ -40,7 +40,7 @@ relations: []
 | `layout` | | How the bird's-eye view arranges each group's children: `grid` (the default — reading order, packed into rows), `layered-lr` (columns that follow the connections, left to right) or `layered-tb` (rows, top to bottom). See [Arrangement](#arrangement-and-arrows). |
 | `edgeStyle` | | How connections are drawn: `straight` (the default), `orthogonal` (right-angle bends routed around boxes), `curved` or `bus` (right-angle bends, with the arrows into one box sharing a trunk). |
 | `edgeColors` | | `protocol` (the default — each protocol its own colour, with a legend) or `plain` (grey, except relations that set a `color`). |
-| `fillComponents` | | `true` fills every box that holds no other boxes with its component's own colour (its badge's), in `card` style. Containers are never filled; a box's own `fill` wins. |
+| `fillComponents` | | `true` fills every box that holds no other boxes with its component's own colour (its badge's); `false` does not. Left out, it follows `nodeStyle`: filled in `icon` style, not in `card`. In icon style the colour goes on the icon itself. Containers are never filled; a box's own `fill` wins. |
 | `elements` | yes | The boxes, at every level. |
 | `relations` | yes | Who calls whom. |
 | `transforms` | | Board-wide transforms: they run at every element, first. |

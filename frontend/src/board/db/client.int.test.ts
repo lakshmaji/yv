@@ -89,7 +89,22 @@ describe('migrations', () => {
     const els = await db.query(`SELECT id, fill, stroke FROM elements`);
     expect(els.rows).toEqual([{ id: 'x', fill: null, stroke: null }]);
     const boards = await db.query(`SELECT fill_components FROM boards`);
-    expect(boards.rows).toEqual([{ fill_components: false }]);
+    expect(boards.rows).toEqual([{ fill_components: null }]);
+    await db.close();
+  });
+
+  it('upgrades a v15 database: a switch left off is unset, one turned on stays', async () => {
+    const db = new PGlite();
+    await db.exec(`CREATE TABLE schema_version (version integer NOT NULL)`);
+    for (const m of migrations.filter((m) => m.version <= 15)) {
+      await db.exec(m.sql);
+      await db.query(`INSERT INTO schema_version (version) VALUES ($1)`, [m.version]);
+    }
+    await db.query(`INSERT INTO boards (id, name, fill_components) VALUES ('off', 'Off', false), ('on', 'On', true)`);
+
+    await expect(migrate(db)).resolves.toBe(latestVersion);
+    expect((await db.query(`SELECT id, fill_components FROM boards ORDER BY id`)).rows)
+      .toEqual([{ id: 'off', fill_components: null }, { id: 'on', fill_components: true }]);
     await db.close();
   });
 
@@ -119,7 +134,7 @@ describe('migrations', () => {
 
     await expect(migrate(db)).resolves.toBe(latestVersion);
     expect((await db.query(`SELECT id, fill FROM elements`)).rows).toEqual([{ id: 'x', fill: '#abc' }]);
-    expect((await db.query(`SELECT fill_components FROM boards`)).rows).toEqual([{ fill_components: false }]);
+    expect((await db.query(`SELECT fill_components FROM boards`)).rows).toEqual([{ fill_components: null }]);
     const cols = await db.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'elements' AND column_name = 'filled'`);
     expect(cols.rows).toEqual([]);
     await db.close();
