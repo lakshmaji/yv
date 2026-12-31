@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>yv board</title>
+  <meta name="description" content="Draw a system and replay requests through it, in your browser." />
+  <link rel="icon" href="data:," />
+  <!-- Painted before any script has arrived: the board's outline, so there is
+       something to look at while the database downloads. -->
+  <style>
+    html, body { margin: 0; background: #0d1117; color: #8b949e; font: 13px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    #boot { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 220px) 1fr minmax(0, 300px); }
+    #boot div { background: #161b22; }
+    #boot p { margin: 0; place-self: center; }
+  </style>
+</head>
+<body class="web board-mode no-status-bar">
+  <div id="boot"><div></div><p>Opening boards…</p><div></div></div>
+  <div id="root"></div>
+  <script type="module" src="/main.tsx"></script>
+</body>
+</html>

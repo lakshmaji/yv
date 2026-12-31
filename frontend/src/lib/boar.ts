@@ -90,18 +90,19 @@ export const SPLASH = {
   markAt: 1800,
   markDur: 380,
   /**
-   * When the sequence is finished and the splash SETTLES — it does not leave.
-   *
-   * Nothing dismisses the splash but the user. An auto-dismiss makes the
-   * continue affordance a lie: either it does nothing the clock was not already
-   * going to do, or it races the clock and the user loses. The last beat lands
-   * here, the Continue button appears, and the splash waits.
+   * When the sequence is finished and the splash SETTLES — it does not leave
+   * yet: a click dismisses it, or `autoLeave` does.
    */
   settleAt: 2200,
-  /** The fade out, played when they finally leave. */
+  /** The fade out. */
   exitDur: 300,
   /** Reduced motion: no timeline at all, and the same plain fade on the way out. */
   reducedFade: 400,
+  /**
+   * Left alone this long, it leaves by itself. Far past the sequence, so it
+   * never races someone about to click; a replay starts the wait again.
+   */
+  autoLeave: 60_000,
 } as const;
 
 export type StrokeRole = 'silhouette' | 'interior' | 'detail' | 'bristle' | 'tusk';

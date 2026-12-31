@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:web": "vite build -c vite.web.config.js",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration --project ui"
   },
@@ -22,6 +23,7 @@
     "@sentry/vite-plugin": "^5.4.0",
     "@solidjs/testing-library": "^0.8.10",
     "@vitest/web-worker": "^3",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^30.0.1",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",

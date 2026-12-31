@@ -258,23 +258,6 @@ func TestBoardSnapshotSetAsideBeforeSave(t *testing.T) {
 	}
 }
 
-func TestExportFileName(t *testing.T) {
-	tests := []struct{ in, want string }{
-		{"Shop Platform", "shop-platform.board.yaml"},
-		{"  ../../etc/passwd ", "etc-passwd.board.yaml"},
-		{"", "board.board.yaml"},
-		{"日本", "board.board.yaml"},
-		{"API v2!!", "api-v2.board.yaml"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.in, func(t *testing.T) {
-			if got := exportFileName(tc.in); got != tc.want {
-				t.Errorf("exportFileName(%q) = %q, want %q", tc.in, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestPickBoardComponentIcon(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, body string) string {

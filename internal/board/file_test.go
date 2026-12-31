@@ -51,6 +51,23 @@ relations: []
 	}
 }
 
+func TestFileName(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"words become a slug", "Shop Platform", "shop-platform.board.yaml"},
+		{"a path cannot escape", "  ../../etc/passwd ", "etc-passwd.board.yaml"},
+		{"empty falls back", "", "board.board.yaml"},
+		{"nothing latin falls back", "日本", "board.board.yaml"},
+		{"trailing punctuation is dropped", "API v2!!", "api-v2.board.yaml"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := FileName(tc.in); got != tc.want {
+				t.Errorf("FileName(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestWriteReadRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "board.yaml")
 	b := validBoard()

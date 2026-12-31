@@ -1,0 +1,5 @@
+/* The web shell: the board takes the desktop layout's main column, and
+   index.html's no-status-bar takes the status bar's row away. */
+body.web { grid-template-columns: 0 0 1fr; }
+/* No app tabs here to leave room for. */
+body.web .header-trail { padding-left: 8px; }

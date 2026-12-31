@@ -1,4 +1,9 @@
+//go:build !js
+
 package board
+
+// Desktop only: in a browser the snapshot is kept by the web adapter, and this
+// file's logger would pull Sentry and net/http into the WASM.
 
 import (
 	"archive/tar"

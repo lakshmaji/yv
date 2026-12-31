@@ -89,7 +89,7 @@ func (a *App) ImportBoard() models.BoardImportResult {
 // ExportBoard asks where to save b and writes it as YAML. Returns the path,
 // or "" when the user cancelled.
 func (a *App) ExportBoard(b models.Board) (string, error) {
-	path, err := a.dialogs.saveFile("Export Board", exportFileName(b.Name))
+	path, err := a.dialogs.saveFile("Export Board", board.FileName(b.Name))
 	if err != nil || path == "" {
 		return "", err
 	}
@@ -135,22 +135,4 @@ func (a *App) PickBoardComponentIcon() models.IconPick {
 		return models.IconPick{Error: err.Error()}
 	}
 	return models.IconPick{Icon: name, URL: url}
-}
-
-// exportFileName turns a board name into a safe default file name.
-func exportFileName(name string) string {
-	var sb strings.Builder
-	for _, r := range strings.ToLower(name) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
-			sb.WriteRune(r)
-		case sb.Len() > 0 && !strings.HasSuffix(sb.String(), "-"):
-			sb.WriteByte('-')
-		}
-	}
-	slug := strings.TrimSuffix(sb.String(), "-")
-	if slug == "" {
-		slug = "board"
-	}
-	return slug + ".board.yaml"
 }

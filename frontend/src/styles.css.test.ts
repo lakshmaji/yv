@@ -28,6 +28,17 @@ describe('the environment list', () => {
   });
 });
 
+describe('a window with no status bar', () => {
+  // Hiding the bar alone left its 24px row empty under the board.
+  it('gives the bar’s row away', () => {
+    expect(cssRule(css, 'body.no-status-bar').get('grid-template-rows')).toBe('1fr 0');
+  });
+  it('is what the web page starts as, having no bar', () => {
+    const page: string = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+    expect(page).toMatch(/<body class="[^"]*\bno-status-bar\b/);
+  });
+});
+
 describe('command and shortcut rows', () => {
   const cases: { name: string; selector: string; property: string; want: string }[] = [
     // With a basis of 0 and the preview taking 220px first, names drew 0px wide.

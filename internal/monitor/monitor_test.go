@@ -134,6 +134,40 @@ func TestGetResourceStatsDoesNotFeedSink(t *testing.T) {
 	}
 }
 
+func TestPoll(t *testing.T) {
+	tests := []struct {
+		name     string
+		wanted   []bool
+		publish  []bool
+		observed int
+	}{
+		{name: "measures while wanted", wanted: []bool{true, true}, publish: []bool{true, true}, observed: 2},
+		{name: "measures nothing while unwanted", wanted: []bool{false, false}, publish: []bool{false, false}},
+		{name: "tells the window once that it stopped", wanted: []bool{true, false, false}, publish: []bool{true, true, false}, observed: 1},
+		{name: "only takes a baseline on the first poll after a pause", wanted: []bool{false, true}, publish: []bool{false, false}},
+		{name: "reports again from the second", wanted: []bool{false, true, true}, publish: []bool{false, false, true}, observed: 1},
+		{name: "needs a new baseline after each pause", wanted: []bool{true, false, true, false}, publish: []bool{true, true, false, false}, observed: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sink := &countingSink{}
+			m := NewMonitor(runner.NewRunner(), sink)
+			for i, wanted := range tc.wanted {
+				stats, publish := m.Poll(time.Now(), wanted)
+				if publish != tc.publish[i] {
+					t.Errorf("poll %d: publish = %v, want %v", i, publish, tc.publish[i])
+				}
+				if !wanted && (stats.AppRSS != 0 || len(stats.Commands) != 0) {
+					t.Errorf("poll %d: unwanted, yet measured %+v", i, stats)
+				}
+			}
+			if got := sink.count(); got != tc.observed {
+				t.Errorf("sink observed %d samples, want %d", got, tc.observed)
+			}
+		})
+	}
+}
+
 func TestNilSinkIsSafe(t *testing.T) {
 	m := NewMonitor(runner.NewRunner(), nil)
 	if stats := m.GetResourceStats(); stats.AppRSS == 0 {

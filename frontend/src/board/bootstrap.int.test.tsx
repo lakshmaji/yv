@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { bootBoard, type GoBoardApi } from './bootstrap';
+import { bootBoard } from './bootstrap';
+import type { BoardHost } from './ports';
 import { blobToBase64, dumpBoardDb, openBoardDb } from './db/client';
 import { latestVersion } from './db/migrations';
 import { flushBeforeQuit } from '../lib/quitFlush';
@@ -15,7 +16,7 @@ interface Disk {
   calls: string[];
 }
 
-function fakeGo(disk: Disk): GoBoardApi {
+function fakeGo(disk: Disk): BoardHost {
   return {
     LoadBoardSnapshot: async () => ({ data: disk.file }),
     SaveBoardSnapshot: async (b64) => {

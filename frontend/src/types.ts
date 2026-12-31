@@ -147,6 +147,8 @@ export interface AppSettings {
   panels: PanelId[];
   /** Board tab panels folded away. Empty or missing shows them all. */
   boardCollapsed?: BoardSide[];
+  /** Hides the bottom bar, and stops the measuring unless metrics are on. */
+  statusBarHidden?: boolean;
   /**
    * What this device calls itself to nearby peers. Optional — empty means the
    * machine's hostname. It seeds the peer's dinosaur and its roar on the other

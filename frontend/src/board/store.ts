@@ -140,20 +140,26 @@ export function createBoardStore(deps: BoardStoreDeps) {
 
     let saveTimer: ReturnType<typeof setTimeout> | null = null;
     let saving: Promise<void> | null = null;
+    // Edits made, and edits PGlite has. Counted, because a timer says nothing
+    // about a write under way or one that failed.
+    let edits = 0;
+    let written = 0;
 
     const writeNow = async () => {
       saveTimer = null;
       const b = board();
-      if (!b) return;
+      const upTo = edits;
       try {
-        await repo.saveBoard(db, b);
-        persister.schedule();
+        if (b) await repo.saveBoard(db, b);
+        written = Math.max(written, upTo);
+        if (b) persister.schedule();
       } catch (e) {
         fail(e, 'could not save the board: ');
       }
     };
 
     const saveSoon = () => {
+      edits++;
       if (saveTimer) clearTimeout(saveTimer);
       saveTimer = setTimeout(() => {
         saving = writeNow().finally(() => (saving = null));
@@ -162,13 +168,15 @@ export function createBoardStore(deps: BoardStoreDeps) {
 
     /** Writes everything pending to PGlite and the snapshot to disk. */
     const flush = async () => {
-      if (saveTimer) {
-        clearTimeout(saveTimer);
-        await writeNow();
-      }
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = null;
       if (saving) await saving;
+      // Still behind: the timer had not fired, or the last write failed.
+      if (written < edits) await writeNow();
       await persister.flush();
     };
+    /** Whether an edit is still waiting to reach the stored snapshot. */
+    const unsaved = () => written < edits || persister.pending();
 
     // ── editing ─────────────────────────────────────────────────────────
 
@@ -655,7 +663,7 @@ export function createBoardStore(deps: BoardStoreDeps) {
       folders: filing.folders, folder: filing.folder, openFolder: filing.openFolder, createFolder: filing.createFolder,
       renameFolder: filing.renameFolder, removeFolder: filing.removeFolder, duplicateFolder: filing.duplicateFolder,
       duplicateBoard: filing.duplicateBoard, moveFolder: filing.moveFolder, moveBoard: filing.moveBoard,
-      edit, undo: doUndo, redo: doRedo, flush, place, placeAt, setPlacementHint, setDropPoint, setReveal, reveal, transformIds,
+      edit, undo: doUndo, redo: doRedo, flush, unsaved, place, placeAt, setPlacementHint, setDropPoint, setReveal, reveal, transformIds,
       drill, up, focusTo, goTo, arrangeOpenLevel, autoArrange, expanded: openBoxes.open, expandedOrigins: openBoxes.origins,
       toggleExpanded: (id: string) => openBoxes.toggle(id, contentOrigin(hierarchy(), id)),
       runWorkflow, rerun, selectWorkflow, openRun, openedRun, deleteRun, loadRuns, replay,

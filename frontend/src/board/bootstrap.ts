@@ -1,21 +1,15 @@
-// Opens the board database from the snapshot Go keeps and builds the store.
-// Called once, the first time the Board tab is opened, so a user who never
+// Opens the board database from the snapshot the host keeps and builds the
+// store. Called once, the first time the board is shown, so a user who never
 // opens it never loads PGlite's WASM.
-import type { BoardSnapshot } from '../types';
 import { base64ToBlob, blobToBase64, dumpBoardDb, openBoardDb } from './db/client';
 import { createPersister, setAsideFirst } from './db/persist';
+import type { BoardHost } from './ports';
 import { createSimRunner } from './sim/host';
 import { saveBeforeQuit } from '../lib/quitFlush';
-import { createBoardStore, type BoardBridge, type BoardStore, type ComponentBridge } from './store';
+import { createBoardStore, type BoardStore } from './store';
 
-export interface GoBoardApi extends BoardBridge, ComponentBridge {
-  LoadBoardSnapshot(): Promise<BoardSnapshot>;
-  SaveBoardSnapshot(b64: string): Promise<string>;
-  SetAsideBoardSnapshot(reason: string): Promise<string>;
-}
-
-export async function bootBoard(go: GoBoardApi): Promise<BoardStore> {
-  const snap = await go.LoadBoardSnapshot();
+export async function bootBoard(host: BoardHost): Promise<BoardStore> {
+  const snap = await host.LoadBoardSnapshot();
   let db;
   let notice = snap.notice ?? null;
   // Set when the snapshot on disk could not be opened. This session starts
@@ -31,20 +25,20 @@ export async function bootBoard(go: GoBoardApi): Promise<BoardStore> {
   }
   let reportError: (m: string) => void = () => {};
   let reportSetAside: (m: string) => void = () => {};
-  const save = (b64: string) => go.SaveBoardSnapshot(b64);
+  const save = (b64: string) => host.SaveBoardSnapshot(b64);
   const reason = unopened;
   const persister = createPersister({
     dump: async () => blobToBase64(await dumpBoardDb(db)),
     save: reason === null
       ? save
-      : setAsideFirst(() => go.SetAsideBoardSnapshot(reason), save, (m) => reportSetAside(m)),
+      : setAsideFirst(() => host.SetAsideBoardSnapshot(reason), save, (m) => reportSetAside(m)),
     onError: (m) => reportError(m),
   });
-  const store = createBoardStore({ db, persister, sim: createSimRunner(), bridge: go, components: go });
+  const store = createBoardStore({ db, persister, sim: createSimRunner(), bridge: host, components: host });
   reportError = (m) => store.setNotice({ kind: 'error', text: `could not save boards to disk: ${m}` });
   reportSetAside = (m) => store.setNotice({ kind: 'info', text: m });
   if (notice) store.setNotice({ kind: 'error', text: notice });
   await Promise.all([store.refresh(), store.loadComponents()]);
-  saveBeforeQuit(() => store.flush());
+  saveBeforeQuit(() => store.flush(), store.unsaved);
   return store;
 }

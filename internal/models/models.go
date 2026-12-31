@@ -189,6 +189,11 @@ type Settings struct {
 	// dock). Empty — the zero value — shows them all, which is the default.
 	BoardCollapsed []string `json:"boardCollapsed,omitempty"`
 
+	// StatusBarHidden hides the memory and CPU bar along the bottom, and with
+	// it the measuring, unless metrics are being collected. Stored inverted so
+	// that the zero value shows the bar.
+	StatusBarHidden bool `json:"statusBarHidden,omitempty"`
+
 	// Username is what this device calls itself to nearby peers. Optional: the
 	// zero value means the machine's hostname, which is what shipped before this
 	// existed, so an older settings file needs no migration.
