@@ -30,9 +30,10 @@ afterEach(() => {
 const mount = () => render(() => <WebApp host={host} panels={localPanels()} />);
 
 describe('WebApp', () => {
-  it('shows the board, without Go, and says where boards are kept', async () => {
+  it('shows the board alone, without Go', async () => {
     mount();
-    expect(screen.getByText(/saved in this browser only/)).toBeTruthy();
+    // Nothing of the shell's own takes room from it.
+    expect(document.querySelector('footer')).toBeNull();
     fireEvent.click(await screen.findByText('Open the AWS sample', {}, { timeout: 20000 }));
     await waitFor(() => expect(document.querySelectorAll('.node-card').length).toBeGreaterThan(0), { timeout: 20000 });
     expect((window as { go?: unknown }).go).toBeUndefined();

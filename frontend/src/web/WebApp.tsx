@@ -46,11 +46,8 @@ export default function WebApp(p: { host: BoardHost; panels: PanelControl }) {
   });
 
   return (
-    <>
-      <Suspense fallback={<div class="board-view board-loading">Opening boards…</div>}>
-        <BoardMount host={p.host} panels={p.panels} active={() => true} />
-      </Suspense>
-      <footer class="web-note">Boards are saved in this browser only. Export a board to keep a copy.</footer>
-    </>
+    <Suspense fallback={<div class="board-view board-loading">Opening boards…</div>}>
+      <BoardMount host={p.host} panels={p.panels} active={() => true} />
+    </Suspense>
   );
 }
