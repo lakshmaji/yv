@@ -21,8 +21,10 @@ type Monitor struct {
 	runner *runner.Runner
 	sink   Sink
 	procs  sampler
-	// measuring is whether the last Poll measured; only Poll touches it.
-	measuring bool
+	// measuring is whether the window has figures from the last Poll, and gap
+	// whether a Poll has been skipped since the last reading. Only Poll touches
+	// either.
+	measuring, gap bool
 }
 
 func NewMonitor(r *runner.Runner, sink Sink) *Monitor {
@@ -51,7 +53,9 @@ func (m *Monitor) Start(ctx context.Context, wanted func() bool) {
 
 // Poll takes one reading, if wanted. publish is whether the window should hear
 // of it: after the last wanted reading it is told once more, with nothing, so
-// old figures do not stay on screen.
+// old figures do not stay on screen. The first reading after a pause is not
+// reported or recorded: CPU use is worked out since the previous reading, so it
+// would be an average over the whole pause. It only sets the baseline.
 //
 // The sink is fed from here only, and only when the reading succeeded — a
 // failed one must not be recorded as a genuine zero-RSS sample. It runs
@@ -61,11 +65,15 @@ func (m *Monitor) Start(ctx context.Context, wanted func() bool) {
 func (m *Monitor) Poll(now time.Time, wanted bool) (stats models.ResourceStats, publish bool) {
 	if !wanted {
 		stopped := m.measuring
-		m.measuring = false
+		m.measuring, m.gap = false, true
 		return models.ResourceStats{}, stopped
 	}
-	m.measuring = true
 	stats, ok := m.collectStats()
+	if m.gap {
+		m.gap = false
+		return models.ResourceStats{}, false
+	}
+	m.measuring = true
 	if ok && m.sink != nil {
 		m.sink.Observe(now, stats)
 	}

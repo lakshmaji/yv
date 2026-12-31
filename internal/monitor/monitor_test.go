@@ -144,7 +144,9 @@ func TestPoll(t *testing.T) {
 		{name: "measures while wanted", wanted: []bool{true, true}, publish: []bool{true, true}, observed: 2},
 		{name: "measures nothing while unwanted", wanted: []bool{false, false}, publish: []bool{false, false}},
 		{name: "tells the window once that it stopped", wanted: []bool{true, false, false}, publish: []bool{true, true, false}, observed: 1},
-		{name: "starts again when wanted", wanted: []bool{false, true}, publish: []bool{false, true}, observed: 1},
+		{name: "only takes a baseline on the first poll after a pause", wanted: []bool{false, true}, publish: []bool{false, false}},
+		{name: "reports again from the second", wanted: []bool{false, true, true}, publish: []bool{false, false, true}, observed: 1},
+		{name: "needs a new baseline after each pause", wanted: []bool{true, false, true, false}, publish: []bool{true, true, false, false}, observed: 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
