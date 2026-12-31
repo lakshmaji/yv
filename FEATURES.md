@@ -11,6 +11,9 @@ A board opens on its top level — people and systems. Click a box to open it an
 see the containers inside, then the components inside those, down to code;
 breadcrumbs and `Esc` go back up.
 
+- **In a browser.** The board also builds as a web page for any static host,
+  with no commands tab. Boards are saved in that browser; export one to keep a
+  copy as a file, the same file the app imports.
 - **Projects and folders.** Boards are kept in projects, and a project can hold
   folders inside folders. With no board open the tab is a grid: your projects,
   and inside one its folders and boards, each with a small picture of its top

@@ -329,6 +329,16 @@ namespace. A new bound type needs an alias there and a mirror in
 
 ### Board
 
+- **The board also ships as a web page** (`make web`,
+  `specs/003-live-board`). What it needs from outside goes through the port
+  `board/ports.ts`, answered by the Go bindings on the desktop and by
+  `src/web/host.ts` in a browser, so a new binding needs both. Board code
+  never imports `wails.ts` (only `BoardView` does): there is no `window.go`
+  there. The Go rules are compiled to WebAssembly (`board/wasmapi`), so disk
+  access and the logger stay in `!js` files of `internal/board`, or the
+  module grows Sentry and `net/http`. A page cannot hold its own unload:
+  anything unsaved must say so through `saveBeforeQuit`'s second argument.
+  `<link rel="preload">` for PGlite's files made WebKit download each twice.
 - **Two renderers, chosen by feature detection** (`render/detect.ts`). Chrome's
   HTML-in-Canvas exists only in Chromium; WKWebView and WebKitGTK don't have it,
   so macOS and Linux users get `DomOverlaySurface`. Both render the same

@@ -87,6 +87,38 @@ A build that goes through the Makefile embeds the current version. A build that 
 
 ---
 
+## The board as a web page
+
+The Board tab also builds on its own, for a browser. It needs Go and Bun, not Wails.
+
+```bash
+make web                                   # → frontend/dist-web/
+cd frontend && bunx vite preview -c vite.web.config.js   # try it locally
+```
+
+`dist-web/` is a plain folder with relative paths: put it on any static host, at
+the domain's root or under any path. Boards are saved in the visitor's browser,
+so they belong to that address. Moving the site leaves them behind.
+
+The host should:
+
+- serve `.wasm` as `application/wasm`;
+- compress `.wasm` and `.data` (15.8 MB raw, about 5.3 MB gzipped);
+- if it can set headers, send this policy, which stops a script in an imported
+  board from sending anything to another origin (it does not stop the script
+  reading what this site has stored):
+
+```
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'
+```
+
+- optionally cache `assets/` for good: every name there carries its hash.
+
+The design, and what was measured, is in
+[specs/003-live-board/design.md](./specs/003-live-board/design.md).
+
+---
+
 ## Project structure
 
 ```text
@@ -110,11 +142,15 @@ yv/
 │   ├── updatesign/      — signature format for update verification
 │   ├── settings/        — settings store, validation, normalization
 │   ├── board/           — board file format (parse, validate, export), PGlite snapshot store
+│   │   └── wasmapi/     — the same rules as one call, for the web build
 │   ├── jsonyaml/        — YAML keyed by JSON tags, shared by config and board
 │   └── atomicfile/      — write-beside-fsync-rename; every config write goes through it
+├── cmd/boardwasm/       — puts wasmapi on a web page (GOOS=js)
 └── frontend/
     ├── index.html
+    ├── web/             — the web build's page and entry (vite.web.config.js)
     └── src/
+        ├── web/             — the web adapter and shell round the board
         ├── index.tsx        — SolidJS entry point
         ├── App.tsx          — root: project loading, keyboard shortcuts, event wiring
         ├── store.ts         — SolidJS signals (projects, selectedId, cmdState, etc.)
