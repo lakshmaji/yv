@@ -100,6 +100,10 @@ cd frontend && bunx vite preview -c vite.web.config.js   # try it locally
 the domain's root or under any path. Boards are saved in the visitor's browser,
 so they belong to that address. Moving the site leaves them behind.
 
+`.github/workflows/docs.yml` publishes it with the docs site, at
+<https://lakshmaji.github.io/yv/board/>. GitHub Pages cannot set headers, so the
+policy below is not sent there.
+
 The host should:
 
 - serve `.wasm` as `application/wasm`;
