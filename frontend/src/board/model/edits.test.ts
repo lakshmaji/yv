@@ -135,9 +135,9 @@ describe('applyEdit succeeds', () => {
       check: (b) => expect(b.fillComponents).toBe(true),
     },
     {
-      name: 'setLook fillComponents false leaves no field',
+      name: 'setLook fillComponents false is kept, so icons stay unfilled',
       op: { type: 'setLook', fillComponents: false },
-      check: (b) => expect('fillComponents' in b).toBe(false),
+      check: (b) => expect(b.fillComponents).toBe(false),
     },
     {
       name: 'setRoute rounds corners and clamps ports to their side',
@@ -389,7 +389,7 @@ describe('history', () => {
   // A radio clicked while already checked sends what the board already says.
   const same: { name: string; op: EditOp }[] = [
     { name: 'the node style drawn', op: { type: 'setNodeStyle', style: 'card' } },
-    { name: 'the layout in use', op: { type: 'setLook', layout: 'grid', fillComponents: false } },
+    { name: 'the layout in use', op: { type: 'setLook', layout: 'grid' } },
     { name: 'the default colour of a box with none', op: { type: 'setBoxColors', ids: ['web'], fill: null } },
     { name: 'the default look of a plain arrow', op: { type: 'setArrowStyle', ids: ['r-web-ctrl'], look: { color: null, strokeWidth: 'thin' } } },
     { name: 'the name it has', op: { type: 'updateElement', id: 'web', patch: { name: 'Web', technology: undefined } } },

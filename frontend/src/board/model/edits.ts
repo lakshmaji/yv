@@ -241,8 +241,8 @@ export function applyEdit(b: Board, op: EditOp): Board {
         if (op.edgeColors === 'protocol') delete next.edgeColors;
         else next.edgeColors = op.edgeColors;
       }
-      if (op.fillComponents === true) next.fillComponents = true;
-      else if (op.fillComponents === false) delete next.fillComponents;
+      // Kept either way: unset means the box style's default, not off.
+      if (op.fillComponents !== undefined) next.fillComponents = op.fillComponents;
       return next;
     }
 
