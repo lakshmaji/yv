@@ -44,7 +44,7 @@ func TestCall(t *testing.T) {
 		{
 			name: "never stores the derived URL", op: "saveComponent",
 			payload: `{"list":[],"component":{"id":"a","label":"A","kind":"db","level":"container","iconUrl":"data:x"}}`,
-			not:     []string{"iconUrl"},
+			want:    []string{`"list":[{"id":"a"`}, not: []string{"iconUrl", `"errors"`},
 		},
 		{
 			name: "takes an icon the host holds", op: "saveComponent",
@@ -86,11 +86,9 @@ func TestCall(t *testing.T) {
 	}
 }
 
-func TestCallRecoversFromAPanic(t *testing.T) {
-	operations["boom"] = func([]byte) any { panic("kaboom") }
-	t.Cleanup(func() { delete(operations, "boom") })
-
-	if got := string(Call("boom", nil)); got != `{"error":"boom failed: kaboom"}` {
-		t.Errorf("Call = %s", got)
+func TestAPanicIsAnsweredNotPropagated(t *testing.T) {
+	got := string(answer("boom", func() any { panic("kaboom") }))
+	if got != `{"error":"boom failed: kaboom"}` {
+		t.Errorf("answer = %s", got)
 	}
 }

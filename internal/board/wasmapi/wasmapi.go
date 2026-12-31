@@ -50,39 +50,46 @@ type deleteRequest struct {
 	ID   string                   `json:"id"`
 }
 
-var operations = map[string]func([]byte) any{
-	"limits": func([]byte) any {
-		return Limits{MaxFileBytes: board.MaxFileBytes, MaxIconBytes: board.MaxIconBytes}
-	},
-	// payload: the YAML file.
-	"parse": func(p []byte) any { return board.Parse(p) },
-	// payload: a board as JSON.
-	"marshal": marshal,
-	// payload: the image file.
-	"icon": func(p []byte) any {
-		name, url, err := board.NewIcon(p)
-		if err != nil {
-			return models.IconPick{Error: err.Error()}
-		}
-		return models.IconPick{Icon: name, URL: url}
-	},
-	"saveComponent":   saveComponent,
-	"deleteComponent": deleteComponent,
+// Call runs op on payload. It always answers JSON.
+func Call(op string, payload []byte) []byte {
+	return answer(op, func() any { return dispatch(op, payload) })
 }
 
-// Call runs op on payload. It always answers JSON: a panic would otherwise end
-// the Go runtime in the page, and every later call with it.
-func Call(op string, payload []byte) (out []byte) {
+// answer encodes what run returns. A panic would otherwise end the Go runtime
+// in the page, and every later call with it.
+func answer(op string, run func() any) (out []byte) {
 	defer func() {
 		if r := recover(); r != nil {
 			out = encode(failure{fmt.Sprintf("%s failed: %v", op, r)})
 		}
 	}()
-	run, ok := operations[op]
-	if !ok {
-		return encode(failure{fmt.Sprintf("unknown operation %q", op)})
+	return encode(run())
+}
+
+func dispatch(op string, payload []byte) any {
+	switch op {
+	case "limits":
+		return Limits{MaxFileBytes: board.MaxFileBytes, MaxIconBytes: board.MaxIconBytes}
+	case "parse": // payload: the YAML file
+		return board.Parse(payload)
+	case "marshal": // payload: a board as JSON
+		return marshal(payload)
+	case "icon": // payload: the image file
+		return icon(payload)
+	case "saveComponent":
+		return saveComponent(payload)
+	case "deleteComponent":
+		return deleteComponent(payload)
 	}
-	return encode(run(payload))
+	return failure{fmt.Sprintf("unknown operation %q", op)}
+}
+
+func icon(p []byte) any {
+	name, url, err := board.NewIcon(p)
+	if err != nil {
+		return models.IconPick{Error: err.Error()}
+	}
+	return models.IconPick{Icon: name, URL: url}
 }
 
 func encode(v any) []byte {
