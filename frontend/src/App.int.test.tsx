@@ -6,17 +6,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const events = vi.hoisted(() => {
   const w = window as unknown as { go: unknown; runtime: unknown; matchMedia: unknown };
   const on = new Map<string, () => void>();
-  // Every listener, for an event more than one part of the app hears.
-  const heard: [string, (payload: unknown) => void][] = [];
+  // Every listener still subscribed, for an event more than one part hears.
+  const live = new Map<string, Set<(payload: unknown) => void>>();
   const answer = (name: string) => (name === 'GetSettings' ? {} : /^(Load|List|Get|Pick)/.test(name) ? [] : '');
   w.go = { main: { App: new Proxy({}, { get: (_, k) => async () => answer(String(k)) }) } };
   w.runtime = new Proxy({}, {
     get: (_, k) => (k === 'EventsOn'
-      ? (name: string, f: () => void) => { on.set(name, f); heard.push([name, f]); return () => on.delete(name); }
+      ? (name: string, f: () => void) => {
+        const all = live.get(name) ?? new Set();
+        live.set(name, all.add(f));
+        on.set(name, f);
+        return () => { all.delete(f); on.delete(name); };
+      }
       : () => () => {}),
   });
   w.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
-  return Object.assign(on, { heard });
+  return Object.assign(on, { live });
 });
 
 import App from './App';
@@ -58,11 +63,9 @@ describe('readings from Go', () => {
     { name: 'take them away when measuring stops', readings: [running, stopped], shown: [] },
   ])('$name', async ({ readings, shown }) => {
     await new Promise((resolve) => setTimeout(resolve));
-    for (const reading of readings) {
-      for (const [name, hear] of events.heard) {
-        if (name === 'resource-stats') hear(reading);
-      }
-    }
+    const listeners = [...(events.live.get('resource-stats') ?? [])];
+    expect(listeners.length).toBeGreaterThan(0);
+    for (const reading of readings) listeners.forEach((hear) => hear(reading));
     expect([...resourceStats().keys()]).toEqual(shown);
   });
 });

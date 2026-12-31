@@ -8,6 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 // @ts-ignore
 import { tmpdir } from 'node:os';
+// @ts-ignore
+import { fileURLToPath } from 'node:url';
 import { startRules, type Call } from './rules';
 
 declare const process: { env: Record<string, string | undefined> };
@@ -19,7 +21,8 @@ export async function buildRules(): Promise<Call> {
   const dir: string = mkdtempSync(`${tmpdir()}/yv-rules-`);
   try {
     execFileSync('go', ['build', '-o', `${dir}/board.wasm`, './cmd/boardwasm'], {
-      cwd: new URL('../../..', import.meta.url).pathname,
+      // Not .pathname, which leaves a space in the checkout's path as %20.
+      cwd: fileURLToPath(new URL('../../..', import.meta.url)),
       env: { ...process.env, GOOS: 'js', GOARCH: 'wasm' },
     });
     const goroot = String(execFileSync('go', ['env', 'GOROOT'])).trim();
