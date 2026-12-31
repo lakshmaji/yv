@@ -114,8 +114,7 @@ Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-eval' 'wa
 
 - optionally cache `assets/` for good: every name there carries its hash.
 
-The design, and what was measured, is in
-[specs/003-live-board/design.md](./specs/003-live-board/design.md).
+The design, and what was measured, is in `specs/003-live-board/design.md`.
 
 ---
 
