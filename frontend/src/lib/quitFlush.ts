@@ -24,8 +24,12 @@ export async function runSavers(): Promise<void> {
   await Promise.allSettled([...savers].map(async (s) => s.save()));
 }
 
-export async function flushBeforeQuit(): Promise<void> {
-  // A field being typed in commits when it loses focus, so it is saved too.
+/** A field being typed in commits when it loses focus. */
+export function commitFocused(): void {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}
+
+export async function flushBeforeQuit(): Promise<void> {
+  commitFocused(); // so it is saved too
   await runSavers();
 }

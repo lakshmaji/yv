@@ -4,7 +4,7 @@ import { lazy, onCleanup, onMount, Suspense } from 'solid-js';
 import type { PanelControl } from '../board/components/panels';
 import type { BoardHost } from '../board/ports';
 import { guardBackdrops } from '../lib/backdrops';
-import { flushBeforeQuit, hasUnsaved, runSavers } from '../lib/quitFlush';
+import { commitFocused, flushBeforeQuit, hasUnsaved, runSavers } from '../lib/quitFlush';
 import { setAppMode } from '../store';
 import { webKeydown } from './keys';
 import './web.css';
@@ -27,6 +27,7 @@ export default function WebApp(p: { host: BoardHost; panels: PanelControl }) {
     // A save takes longer than a reload waits, so with one outstanding the
     // browser is asked to check first, and it is saved while the user decides.
     const closing = (e: BeforeUnloadEvent) => {
+      commitFocused(); // or a change still being typed is not counted
       if (!hasUnsaved()) return;
       e.preventDefault();
       e.returnValue = true; // what WebKit and older Chromium look at

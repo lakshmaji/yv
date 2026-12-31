@@ -67,6 +67,21 @@ describe('WebApp', () => {
     expect(save).toHaveBeenCalledTimes(unsaved ? 1 : 0);
   });
 
+  // A field commits when it loses focus, so until then nothing counts it.
+  it('commits the field being typed in before deciding whether to ask', () => {
+    const field = document.body.appendChild(document.createElement('input'));
+    let changed = false;
+    field.addEventListener('blur', () => (changed = true));
+    const release = saveBeforeQuit(async () => {}, () => changed);
+    mount();
+    field.focus();
+    const e = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(e);
+    release();
+    field.remove();
+    expect(e.defaultPrevented).toBe(true);
+  });
+
   it('stops listening once it is gone', () => {
     const save = vi.fn(async () => {});
     const release = saveBeforeQuit(save);
