@@ -113,17 +113,18 @@ export default function Splash() {
     typeof window !== 'undefined' && window.matchMedia?.(REDUCED_MOTION).matches === true;
 
   let leaving = false;
+  let autoLeave: ReturnType<typeof setTimeout> | undefined;
 
   /**
-   * Leaves. The ONLY thing that dismisses the splash — there is no timer behind
-   * it, so the fade is a response to the user rather than something they raced.
+   * Leaves: on a click, or once it has been left alone for a while.
    *
-   * Guarded, because click-anywhere and the button both land here and a second
-   * fade would restart the first one from full opacity.
+   * Guarded, because both can land here and a second fade would restart the
+   * first one from full opacity.
    */
   function leave(): void {
     if (leaving) return;
     leaving = true;
+    clearTimeout(autoLeave);
     timeline?.pause();
     animate(rootRef, {
       opacity: 0,
@@ -134,12 +135,21 @@ export default function Splash() {
     });
   }
 
+  function waitThenLeave(): void {
+    clearTimeout(autoLeave);
+    autoLeave = setTimeout(leave, SPLASH.autoLeave);
+  }
+
   function replay(): void {
     if (leaving || reduced) return;
     timeline?.restart();
+    waitThenLeave();
   }
 
   onMount(() => {
+    waitThenLeave();
+    onCleanup(() => clearTimeout(autoLeave));
+
     // Click anywhere continues, space replays. Both stay in the shipped app
     // rather than being review scaffolding: 2.5s is short, but it is 2.5s the
     // user did not ask for, and anyone who wants to watch the thing again
@@ -185,7 +195,7 @@ export default function Splash() {
     const drawables = svg.createDrawable(strokePaths, 0, 0);
 
     // No onComplete. The timeline finishing is not an event anything acts on —
-    // the splash settles and waits, and only the user ends it.
+    // the splash settles and waits for a click or `autoLeave`.
     timeline = createTimeline({ defaults: { ease: 'outQuad' } });
 
     // The strokes draw themselves on in boarStrokes order — skull, face, snout,
